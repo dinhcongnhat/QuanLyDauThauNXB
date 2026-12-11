@@ -1,0 +1,269 @@
+{
+  "run": "202611171910531417",
+  "bidIds": [
+    "59e4f486-490e-47ec-8b54-a5aff43bdf63",
+    "f5c8d051-e371-4a9e-8527-95b44a9ad2a2"
+  ],
+  "checks": [
+    {
+      "name": "Non-contractor create denied",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "WON seven ordered steps",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Other contractor read dossier denied",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "Other contractor read step denied",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "Other contractor read ZIP list denied",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "Other contractor download DOCX denied",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "Other contractor generate DOCX denied",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "Cannot complete contract before award",
+      "passed": true,
+      "detail": "HTTP400"
+    },
+    {
+      "name": "Invalid bid outcome rejected",
+      "passed": true,
+      "detail": "HTTP400"
+    },
+    {
+      "name": "Cannot award before preceding dossier steps",
+      "passed": true,
+      "detail": "HTTP400"
+    },
+    {
+      "name": "WON THONG_TIN_GOI_THAU complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON HO_SO_DU_THAU requires attachment",
+      "passed": true,
+      "detail": "HTTP400"
+    },
+    {
+      "name": "WON HO_SO_DU_THAU upload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Other contractor file signature denied WONHO_SO_DU_THAU",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "Cannot delete object from another bid WONHO_SO_DU_THAU",
+      "passed": true,
+      "detail": "HTTP404"
+    },
+    {
+      "name": "WON HO_SO_DU_THAU complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON TO_TRINH_XIN_Y_KIEN DOCX",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON TO_TRINH_XIN_Y_KIEN complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON QD_PHE_DUYET_HSDT DOCX",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON QD_PHE_DUYET_HSDT complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON HO_SO_DA_NOP requires attachment",
+      "passed": true,
+      "detail": "HTTP400"
+    },
+    {
+      "name": "WON HO_SO_DA_NOP upload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Other contractor file signature denied WONHO_SO_DA_NOP",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "Cannot delete object from another bid WONHO_SO_DA_NOP",
+      "passed": true,
+      "detail": "HTTP404"
+    },
+    {
+      "name": "WON HO_SO_DA_NOP complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON contract gating",
+      "passed": true,
+      "detail": "IN_PROGRESS"
+    },
+    {
+      "name": "Won contract DOCX",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Full won dossier ZIP",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Earlier completed bid step reopen/edit/recomplete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Repeated award preserves completed contract",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Changed award invalidates contract completion",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST seven ordered steps",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST THONG_TIN_GOI_THAU complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST HO_SO_DU_THAU requires attachment",
+      "passed": true,
+      "detail": "HTTP400"
+    },
+    {
+      "name": "LOST HO_SO_DU_THAU upload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Other contractor file signature denied LOSTHO_SO_DU_THAU",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "Cannot delete object from another bid LOSTHO_SO_DU_THAU",
+      "passed": true,
+      "detail": "HTTP404"
+    },
+    {
+      "name": "LOST HO_SO_DU_THAU complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST TO_TRINH_XIN_Y_KIEN DOCX",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST TO_TRINH_XIN_Y_KIEN complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST QD_PHE_DUYET_HSDT DOCX",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST QD_PHE_DUYET_HSDT complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST HO_SO_DA_NOP requires attachment",
+      "passed": true,
+      "detail": "HTTP400"
+    },
+    {
+      "name": "LOST HO_SO_DA_NOP upload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Other contractor file signature denied LOSTHO_SO_DA_NOP",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "Cannot delete object from another bid LOSTHO_SO_DA_NOP",
+      "passed": true,
+      "detail": "HTTP404"
+    },
+    {
+      "name": "LOST HO_SO_DA_NOP complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST contract gating",
+      "passed": true,
+      "detail": "NOT_STARTED"
+    },
+    {
+      "name": "Lost bid cannot complete contract",
+      "passed": true,
+      "detail": "HTTP400"
+    },
+    {
+      "name": "Lost bid cannot generate contract",
+      "passed": true,
+      "detail": "HTTP400"
+    },
+    {
+      "name": "Lost ZIP omits unawarded contract",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Credentials private",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

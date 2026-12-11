@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
-import * as Minio from 'minio';
+import { DeleteObjectsCommand, paginateListObjectsV2, S3Client } from '@aws-sdk/client-s3';
+import { createStorageClient, storageBucketExists } from '../src/minio/s3-client';
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -116,7 +117,7 @@ async function databaseRowCount(tables: DatabaseTable[]): Promise<bigint> {
 }
 
 function minioClient(): {
-  client: Minio.Client;
+  client: S3Client;
   bucket: string;
   endpointLabel: string;
 } {
@@ -141,55 +142,43 @@ function minioClient(): {
   const useSSL = process.env.MINIO_USE_SSL === 'true';
   const bucket = process.env.MINIO_BUCKET?.trim() || 'qldanxb';
   return {
-    client: new Minio.Client({
-      endPoint: endpoint,
-      port,
-      useSSL,
-      accessKey: requiredEnvironment('MINIO_ACCESS_KEY'),
-      secretKey: requiredEnvironment('MINIO_SECRET_KEY'),
-    }),
+    client: createStorageClient(endpoint, String(port)),
     bucket,
     endpointLabel: `${useSSL ? 'https' : 'http'}://${endpoint}:${port}/${bucket}`,
   };
 }
 
 async function countMinioObjects(
-  client: Minio.Client,
+  client: S3Client,
   bucket: string,
 ): Promise<number> {
-  if (!(await client.bucketExists(bucket))) return 0;
+  if (!(await storageBucketExists(client, bucket))) return 0;
 
   let count = 0;
-  const objects = client.listObjectsV2(bucket, '', true);
-  for await (const object of objects) {
-    if (object.name) count += 1;
+  for await (const page of paginateListObjectsV2({ client }, { Bucket: bucket })) {
+    count += (page.Contents || []).filter((object) => object.Key).length;
   }
   return count;
 }
 
 async function clearMinioBucket(
-  client: Minio.Client,
+  client: S3Client,
   bucket: string,
 ): Promise<number> {
-  if (!(await client.bucketExists(bucket))) return 0;
+  if (!(await storageBucketExists(client, bucket))) return 0;
 
   let removed = 0;
-  let batch: string[] = [];
-  const objects = client.listObjectsV2(bucket, '', true);
-
-  for await (const object of objects) {
-    if (!object.name) continue;
-    batch.push(object.name);
-    if (batch.length === 1000) {
-      await client.removeObjects(bucket, batch);
-      removed += batch.length;
-      batch = [];
+  for await (const page of paginateListObjectsV2({ client }, { Bucket: bucket })) {
+    const Objects = (page.Contents || []).flatMap(({ Key }) => Key ? [{ Key }] : []);
+    if (!Objects.length) continue;
+    const result = await client.send(new DeleteObjectsCommand({
+      Bucket: bucket,
+      Delete: { Objects, Quiet: true },
+    }));
+    if (result.Errors?.length) {
+      throw new Error(`MinIO could not remove ${result.Errors.length} objects from a batch`);
     }
-  }
-
-  if (batch.length > 0) {
-    await client.removeObjects(bucket, batch);
-    removed += batch.length;
+    removed += Objects.length;
   }
   return removed;
 }

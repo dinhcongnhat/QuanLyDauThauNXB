@@ -1,3 +1,4 @@
+import { requiredEnv } from '../utils/required-env';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
@@ -10,9 +11,12 @@ import { PermissionsGuard } from './permissions.guard';
 @Module({
   imports: [
     PassportModule,
-    JwtModule.register({
-      secret: process.env.JWT_SECRET || 'qlda-procurement-jwt-secret-key-2024',
-      signOptions: { expiresIn: '24h' },
+    JwtModule.registerAsync({
+      useFactory: () => ({
+        secret: requiredEnv('JWT_SECRET'),
+        signOptions: { expiresIn: '24h', algorithm: 'HS256' },
+        verifyOptions: { algorithms: ['HS256'] },
+      }),
     }),
   ],
   providers: [

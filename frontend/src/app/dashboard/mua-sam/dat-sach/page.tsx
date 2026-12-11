@@ -1,12 +1,12 @@
 'use client';
 
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Document as Doc } from '@/lib/types';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 
 export default function DatSachListPage() {
   const [approvedDuToan, setApprovedDuToan] = useState<Doc[]>([]);
@@ -66,14 +66,14 @@ export default function DatSachListPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Thầu Sách - Đặt sách</h1>
+        <h1 className="text-heading font-bold text-gray-900">Thầu Sách - Đặt sách</h1>
         <p className="text-gray-500 mt-1">Tạo và quản lý hồ sơ đặt sách cho Nhà xuất bản</p>
       </div>
 
       <div className="flex gap-2 flex-wrap">
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm"
+          className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm"
         >
           + Tạo dự án Đặt sách
         </button>
@@ -102,24 +102,24 @@ export default function DatSachListPage() {
               <div key={doc.id} className="bg-white rounded-xl p-5 shadow-sm border hover:border-primary-300 transition-all">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-xs font-medium px-2 py-1 rounded bg-blue-50 text-blue-700">
+                    <span className="text-sm font-medium px-2 py-1 rounded bg-slate-50 text-slate-700">
                       QĐ Dự toán
                     </span>
-                    <span className="text-xs text-gray-400 ml-2">{doc.data?.soQuyetDinh}</span>
-                    <h3 className="text-lg font-semibold text-gray-900 mt-2">
+                    <span className="text-sm text-gray-400 ml-2">{doc.data?.soQuyetDinh}</span>
+                    <h3 className="text-base font-semibold text-gray-900 mt-2">
                       {doc.data?.tenChuDauTu || doc.data?.tenDuAn || 'Tài liệu đặt sách'}
                     </h3>
                     <p className="text-sm text-gray-500 mt-1">
                       Giá trị: {doc.data?.giaTriDuToanDuyet?.toLocaleString('vi-VN')} đồng
                     </p>
-                    <p className="text-xs text-gray-400 mt-1">
-                      Người tạo: {doc.creator?.name} • {format(new Date(doc.createdAt), 'dd/MM/yyyy', { locale: vi })}
+                    <p className="text-sm text-gray-400 mt-1">
+                      Người tạo: {doc.creator?.name} • {displayDate(doc.createdAt, 'dd/MM/yyyy')}
                     </p>
                   </div>
                   <div className="flex flex-col gap-2 items-end">
                     <button
                       onClick={() => { setSelectedParentId(doc.id); setShowCreateModal(true); }}
-                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm"
+                      className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm"
                     >
                       + Tạo Đặt sách
                     </button>
@@ -135,7 +135,7 @@ export default function DatSachListPage() {
       {showCreateModal && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => setShowCreateModal(false)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-4">Tạo dự án Thầu Sách</h3>
+            <h3 className="text-base font-semibold mb-4">Tạo dự án Thầu Sách</h3>
             <div className="space-y-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">QĐ Dự toán</label>
@@ -176,7 +176,7 @@ export default function DatSachListPage() {
             </div>
             <div className="flex gap-2 mt-6 justify-end">
               <button onClick={() => setShowCreateModal(false)} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm">Hủy</button>
-              <button onClick={handleCreate} disabled={creating} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm disabled:opacity-50">
+              <button onClick={handleCreate} disabled={creating} className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm disabled:opacity-50">
                 {creating ? 'Đang tạo...' : 'Tạo dự án'}
               </button>
             </div>

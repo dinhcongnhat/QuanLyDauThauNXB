@@ -30,17 +30,19 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setLoginError('');
     try {
       const res = await api.login(email, password);
       login(res.access_token, res.user);
       toast.success('Đăng nhập thành công');
       router.push('/dashboard');
     } catch (err: any) {
-      toast.error(err.message || 'Đăng nhập thất bại');
+      setLoginError(err.message || 'Đăng nhập thất bại');
     } finally {
       setLoading(false);
     }
@@ -59,7 +61,7 @@ export default function LoginPage() {
               <Image src="/logo.png" alt="Biểu trưng Nhà xuất bản" width={52} height={52} priority />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/65">Cơ quan chủ quản</p>
+              <p className="text-sm font-semibold uppercase tracking-[0.14em] text-white/65">Cơ quan chủ quản</p>
               <p className="mt-1 max-w-sm text-sm font-semibold leading-snug text-white">
                 Nhà xuất bản Chính trị quốc gia Sự thật
               </p>
@@ -68,11 +70,11 @@ export default function LoginPage() {
         </div>
 
         <div className="relative z-10 px-12 py-12 xl:px-16">
-          <div className="mb-5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-white/65">
+          <div className="mb-5 flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.16em] text-white/65">
             <Landmark className="h-4 w-4" />
             Nền tảng nghiệp vụ nội bộ
           </div>
-          <h1 className="max-w-xl text-4xl font-semibold leading-[1.2] tracking-tight text-white xl:text-[42px]">
+          <h1 className="max-w-xl text-heading font-semibold leading-[1.2] tracking-tight text-white xl:text-heading">
             Hệ thống Quản lý Đấu thầu
           </h1>
           <p className="mt-5 max-w-xl text-base leading-7 text-white/75">
@@ -91,7 +93,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <p className="relative z-10 px-12 pb-8 text-xs text-white/45 xl:px-16">
+        <p className="relative z-10 px-12 pb-8 text-sm text-white/45 xl:px-16">
           Hệ thống dành cho cán bộ, viên chức và người dùng được cấp quyền.
         </p>
       </section>
@@ -103,15 +105,15 @@ export default function LoginPage() {
               <Image src="/logo.png" alt="Biểu trưng Nhà xuất bản" width={44} height={44} priority />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary-800">Hệ thống QLĐT</p>
-              <p className="mt-0.5 text-xs leading-snug text-[#667085]">Nhà xuất bản Chính trị quốc gia Sự thật</p>
+              <p className="text-sm font-semibold uppercase tracking-[0.12em] text-primary-800">Hệ thống QLĐT</p>
+              <p className="mt-0.5 text-sm leading-snug text-[#667085]">Nhà xuất bản Chính trị quốc gia Sự thật</p>
             </div>
           </div>
 
           <div className="rounded-lg border border-[#E4E7EC] bg-white p-6 shadow-[0_1px_3px_rgba(16,24,40,0.06)] sm:p-8">
             <div className="mb-7">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary-700">Cổng nghiệp vụ nội bộ</p>
-              <h2 className="mt-2 text-2xl font-semibold text-[#1F2328]">Đăng nhập hệ thống</h2>
+              <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary-700">Cổng nghiệp vụ nội bộ</p>
+              <h2 className="mt-2 text-heading font-semibold text-[#1F2328]">Đăng nhập hệ thống</h2>
               <p className="mt-2 text-sm text-[#667085]">Sử dụng tài khoản đã được cơ quan cấp để tiếp tục.</p>
             </div>
 
@@ -128,7 +130,10 @@ export default function LoginPage() {
                     type="email"
                     autoComplete="username"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setLoginError('');
+                    }}
                     className="h-11 w-full rounded-md border border-[#D0D5DD] bg-white pl-10 pr-3 text-sm outline-none transition focus:border-primary-700 focus:ring-4 focus:ring-primary-100"
                     placeholder="ten.nguoidung@donvi.vn"
                     required
@@ -165,6 +170,11 @@ export default function LoginPage() {
                 </div>
               </div>
 
+              {loginError && (
+                <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+                  {loginError}
+                </p>
+              )}
               <button type="submit" disabled={loading} className="btn-primary h-11 w-full">
                 {loading ? (
                   <>
@@ -177,13 +187,13 @@ export default function LoginPage() {
               </button>
             </form>
 
-            <div className="mt-6 flex items-start gap-2.5 border-t border-[#E4E7EC] pt-5 text-xs leading-5 text-[#667085]">
+            <div className="mt-6 flex items-start gap-2.5 border-t border-[#E4E7EC] pt-5 text-sm leading-5 text-[#667085]">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary-700" />
               <p>Không chia sẻ tài khoản. Mọi thao tác trên hệ thống được ghi nhận để bảo đảm an toàn và truy vết.</p>
             </div>
           </div>
 
-          <p className="mt-6 text-center text-xs text-[#667085]">
+          <p className="mt-6 text-center text-sm text-[#667085]">
             © {new Date().getFullYear()} Nhà xuất bản Chính trị quốc gia Sự thật
           </p>
         </div>

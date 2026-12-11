@@ -1,6 +1,33 @@
 import * as path from 'path';
+import { normalizeDocxRuns, resolveFileMauPath } from '../utils/docx-template-renderer';
 
 const AdmZip = require('adm-zip');
+
+/** Normalize known defects in the supplied samples without changing FileMau. */
+export function prepareDatSachTemplateXml(xml: string, templateName: string): string {
+  let content = normalizeDocxRuns(xml);
+  if (templateName === 'giay_de_nghi_in.docx') {
+    // The first duplicate stock placeholder belongs to the cover-price column.
+    content = content.replace('{{SoLuongTon}}', '{{GiaBia}}');
+  }
+  if (templateName === 'quyet_dinh.docx') {
+    content = content
+      .replace('Quản trị công ty thực chiến - Bản án và bình luận', '{{TenSach}}')
+      .replace('57 ngày 05 tháng 01 năm 2026', '{{SoGiayXacNhan}} {{NgayGiayXacNhan}}')
+      .replace('(Xuất bản lần thứ hai, có sửa chữa, bổ sung)', '{{ThongTinLanXuatBan}}')
+      .replace('8-2026/CXBIPH/16-436/CTQG', '{{SoDangKyXuatBan}}')
+      .replace('đến ngày 31 tháng 12 năm 2026', 'đến {{NgayHetHanQuyetDinh}}');
+  }
+  return content
+    .replace(/Phạm Thị Hồng/g, '{{PhoVuTruong}}')
+    .replace(/Nguyễn Thái Bình/g, '{{PhoGiamDoc}}')
+    .replace(/Vũ Trọng Lâm/g, '{{GiamDocTongBienTap}}');
+}
+
+export function formatDatSachDate(value: string): string {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `ngày ${match[3]} tháng ${match[2]} năm ${match[1]}` : String(value || '');
+}
 
 function cleanXmlPlaceholders(xml: string): string {
   let result = xml;
@@ -59,11 +86,7 @@ function generateFromTemplate(
   templateName: string,
   replacements: Record<string, string>,
 ): Buffer {
-  const templatePath = path.resolve(
-    process.env.FILEMAU_PATH || '/app/FileMau',
-    'DatSach',
-    templateName,
-  );
+  const templatePath = resolveFileMauPath('DatSach', templateName);
   const zip = new AdmZip(templatePath);
   const entry = zip.getEntry('word/document.xml');
   if (!entry) {
@@ -72,7 +95,7 @@ function generateFromTemplate(
   zip.updateFile(
     'word/document.xml',
     Buffer.from(
-      replacePlaceholdersInXml(entry.getData().toString('utf8'), replacements),
+      replacePlaceholdersInXml(prepareDatSachTemplateXml(entry.getData().toString('utf8'), templateName), replacements),
       'utf8',
     ),
   );
@@ -123,6 +146,7 @@ export function generateGdnInDocx(
     GhiChu: data.ghiChu || data.GhiChu || '',
     VuKHTKBT: data.vuKHTKBT || data.VuKHTKBT || '',
     BanBienTap: data.banBienTap || data.BanBienTap || '',
+    GiamDocTongBienTap: data.giamDocTongBienTap || data.nguoiPheDuyet || '',
   });
 }
 
@@ -149,6 +173,9 @@ export function generatePcdiDocx(data: Record<string, any>): Buffer {
     ThongSoKyThuat: data.thongSoKyThuat || data.ThongSoKyThuat || '',
     KyTen: data.kyTen || data.KyTen || '',
     ThuTruongDonVi: data.thuTruongDonVi || data.ThuTruongDonVi || '',
+    PhoVuTruong: data.phoVuTruong || '',
+    PhoGiamDoc: data.phoGiamDoc || '',
+    GiamDocTongBienTap: data.giamDocTongBienTap || data.nguoiPheDuyet || '',
   });
 }
 
@@ -162,10 +189,17 @@ export function generateDatSachDecisionDocx(
     Nam: data.nam || data.Nam || data.namBanHanh || defaults.nam,
     So: data.soQuyetDinh || data.SoQuyetDinh || '',
     SoQuyetDinh: data.soQuyetDinh || data.SoQuyetDinh || '',
+    TenSach: data.tenSach || data.TenSach || '',
+    SoGiayXacNhan: data.soGiayXacNhan || '',
+    NgayGiayXacNhan: formatDatSachDate(data.ngayGiayXacNhan),
+    ThongTinLanXuatBan: data.thongTinLanXuatBan || '',
+    SoDangKyXuatBan: data.soDangKyXuatBan || '',
+    NgayHetHanQuyetDinh: formatDatSachDate(data.ngayHetHanQuyetDinh),
+    GiamDocTongBienTap: data.nguoiPheDuyet || data.giamDocTongBienTap || '',
     VeViec: data.veViec || data.VeViec || 'V/v in/tái bản sách',
     TacGia: data.tacGia || data.TacGia || '',
     NgonNgu: data.ngonNgu || data.NgonNgu || '',
-    khuonKho: data.khuonKho || data.KhuonKho || '',
+    khuonKho: data.khuonKho || data.KhuonKho || data.khoSach || data.KhoSach || '',
     SoTrangCuaXuatBanPhamIn:
       data.soTrangCuaXuatBanPhamIn ||
       data.SoTrangCuaXuatBanPhamIn ||

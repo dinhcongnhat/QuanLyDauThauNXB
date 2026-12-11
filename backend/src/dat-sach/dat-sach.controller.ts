@@ -1,4 +1,5 @@
 import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards, Request, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { prepareDatSachTemplateXml, formatDatSachDate } from './dat-sach-docx-generator';
 import { DatSachService } from './dat-sach.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -76,6 +77,9 @@ function replacePlaceholdersInXML(content: string, replacements: Record<string, 
 }
 
 function generateFromTemplate(templatePath: string, replacements: Record<string, string>): Buffer {
+  if (!fs.existsSync(templatePath)) {
+    throw new NotFoundException(`Không tìm thấy file mẫu: ${templatePath}`);
+  }
   const zip = new AdmZip(templatePath);
   const zipEntries = zip.getEntries();
   let docContent = '';
@@ -85,7 +89,7 @@ function generateFromTemplate(templatePath: string, replacements: Record<string,
     }
   }
   if (!docContent) throw new Error('word/document.xml not found in template: ' + templatePath);
-  const newDocContent = replacePlaceholdersInXML(docContent, replacements);
+  const newDocContent = replacePlaceholdersInXML(prepareDatSachTemplateXml(docContent, path.basename(templatePath)), replacements);
   zip.updateFile('word/document.xml', Buffer.from(newDocContent, 'utf8'));
   return zip.toBuffer();
 }
@@ -119,6 +123,7 @@ function buildGDNReplacements(data: any, totalSL: number = 0): Record<string, st
     GhiChu: data.ghiChu || data.GhiChu || '',
     VuKHTKBT: data.vuKHTKBT || data.VuKHTKBT || '',
     BanBienTap: data.banBienTap || data.BanBienTap || '',
+    GiamDocTongBienTap: data.giamDocTongBienTap || data.nguoiPheDuyet || '',
   };
 }
 
@@ -146,6 +151,9 @@ function buildPCDIReplacements(data: any): Record<string, string> {
     ThongSoKyThuat: data.thongSoKyThuat || data.ThongSoKyThuat || '',
     KyTen: data.kyTen || data.KyTen || '',
     ThuTruongDonVi: data.thuTruongDonVi || data.ThuTruongDonVi || '',
+    PhoVuTruong: data.phoVuTruong || '',
+    PhoGiamDoc: data.phoGiamDoc || '',
+    GiamDocTongBienTap: data.giamDocTongBienTap || data.nguoiPheDuyet || '',
   };
 }
 
@@ -161,10 +169,17 @@ function buildQDReplacements(data: any): Record<string, string> {
     Nam: data.nam || data.Nam || data.namBanHanh || defaultNam,
     So: data.soQuyetDinh || data.SoQuyetDinh || '',
     SoQuyetDinh: data.soQuyetDinh || data.SoQuyetDinh || '',
+    TenSach: data.tenSach || data.TenSach || '',
+    SoGiayXacNhan: data.soGiayXacNhan || '',
+    NgayGiayXacNhan: formatDatSachDate(data.ngayGiayXacNhan),
+    ThongTinLanXuatBan: data.thongTinLanXuatBan || '',
+    SoDangKyXuatBan: data.soDangKyXuatBan || '',
+    NgayHetHanQuyetDinh: formatDatSachDate(data.ngayHetHanQuyetDinh),
+    GiamDocTongBienTap: data.nguoiPheDuyet || data.giamDocTongBienTap || '',
     VeViec: data.veViec || data.VeViec || 'V/v in/tái bản sách',
     TacGia: data.tacGia || data.TacGia || '',
     NgonNgu: data.ngonNgu || data.NgonNgu || '',
-    khuonKho: data.khuonKho || data.KhuonKho || '',
+    khuonKho: data.khuonKho || data.KhuonKho || data.khoSach || data.KhoSach || '',
     SoTrangCuaXuatBanPhamIn: data.soTrangCuaXuatBanPhamIn || data.SoTrangCuaXuatBanPhamIn || data.soTrang || data.SoTrang || '',
     SoLuongIn: String(data.soLuongIn ?? ''),
     DoiTacLienKetXuatBan: data.doiTacLienKet || data.doiTacLienKetXuatBan || '',
@@ -191,13 +206,13 @@ export class DatSachController {
   // ─── Projects ───────────────────────────────────────────────
 
   @Get('projects')
-  async getProjects(@Query('parentId') parentId: string) {
-    return this.datSachService.getProjectsByParent(parentId);
+  async getProjects(@Query('parentId') parentId: string, @Request() req: any) {
+    return this.datSachService.getProjectsByParent(parentId, req.user.userId);
   }
 
   @Get('projects/:id')
-  async getProject(@Param('id') id: string) {
-    return this.datSachService.getProject(id);
+  async getProject(@Param('id') id: string, @Request() req: any) {
+    return this.datSachService.getProject(id, req.user.userId);
   }
 
   @Post('projects')
@@ -235,8 +250,9 @@ export class DatSachController {
   async updateGDN(
     @Param('id') id: string,
     @Body() body: { data: any },
+    @Request() req: any,
   ) {
-    return this.datSachService.updateGDNInSach(id, body.data);
+    return this.datSachService.updateGDNInSach(id, body.data, req.user.userId);
   }
 
   @Post('gdn/:id/assign')
@@ -313,6 +329,21 @@ export class DatSachController {
     return this.datSachService.reworkPCDI(id, req.user.userId, body.comment);
   }
 
+  @Post('gdn/:id/reopen')
+  async reopenGDN(@Param('id') id: string, @Request() req: any) {
+    return this.datSachService.reopenGDN(id, req.user.userId);
+  }
+
+  @Post('pcdi/:id/reopen')
+  async reopenPCDI(@Param('id') id: string, @Request() req: any) {
+    return this.datSachService.reopenPCDI(id, req.user.userId);
+  }
+
+  @Post('project/:id/reopen')
+  async reopenProject(@Param('id') id: string, @Request() req: any) {
+    return this.datSachService.reopenProject(id, req.user.userId);
+  }
+
   @Post('project/:id/submit-review')
   async submitQDForReview(
     @Param('id') id: string,
@@ -368,6 +399,7 @@ export class DatSachController {
       include: { assignments: true },
     });
     if (!gdn) throw new NotFoundException('Không tìm thấy GDN');
+    await this.datSachService.assertProjectAccess(gdn.datSachProjectId, req.user.userId, false, gdn.createdBy, id);
 
     const data: any = { ...(gdn.data as object), assignments: gdn.assignments };
     const totalSL = (data.assignments || []).reduce((sum: number, a: any) => sum + (a.soLuong || 0), 0);
@@ -395,14 +427,16 @@ export class DatSachController {
   async updatePCDI(
     @Param('id') id: string,
     @Body() body: { data: any },
+    @Request() req: any,
   ) {
-    return this.datSachService.updatePCDI(id, body.data);
+    return this.datSachService.updatePCDI(id, body.data, req.user.userId);
   }
 
   @Get('pcdi/:id/download')
   async downloadPCDI(@Param('id') id: string, @Request() req: any) {
     const pcdi = await this.datSachService['prisma'].pCDICoSoIn.findUnique({ where: { id } });
     if (!pcdi) throw new NotFoundException('Không tìm thấy PCDI');
+    await this.datSachService.assertProjectAccess(pcdi.datSachProjectId, req.user.userId, false, pcdi.createdBy);
 
     const data: any = pcdi.data as object;
     const templatePath = path.resolve(process.env.FILEMAU_PATH || '/app/FileMau', 'DatSach/phieu_chi_dinh_co_so_in.docx');
@@ -416,13 +450,13 @@ export class DatSachController {
   }
 
   @Patch('project/:id/qd')
-  async saveQdData(@Param('id') id: string, @Body() body: { qdData: any }) {
-    return this.datSachService.saveQdData(id, body.qdData);
+  async saveQdData(@Param('id') id: string, @Body() body: { qdData: any }, @Request() req: any) {
+    return this.datSachService.saveQdData(id, body.qdData, req.user.userId);
   }
 
   @Get('project/:id/download-qd')
   async downloadQD(@Param('id') id: string, @Request() req: any) {
-    const project = await this.datSachService.getProjectForGenerate(id);
+    const project = await this.datSachService.getProjectForGenerate(id, req.user.userId);
     const gdn = project.gdnDocuments?.[0];
     const pcdi = project.pcdiDocuments?.[0];
     const qdData: any = project.qdData as object || {};
@@ -447,18 +481,18 @@ export class DatSachController {
 
   // ─── OnlyOffice Config ──────────────────────────────────────
   @Get('gdn/:id/onlyoffice-config')
-  async getOnlyofficeConfigForGdn(@Param('id') id: string) {
-    return this.datSachService.getOnlyofficeConfigForGdn(id);
+  async getOnlyofficeConfigForGdn(@Param('id') id: string, @Request() req: any) {
+    return this.datSachService.getOnlyofficeConfigForGdn(id, req.user.userId);
   }
 
   @Get('pcdi/:id/onlyoffice-config')
-  async getOnlyofficeConfigForPcdi(@Param('id') id: string) {
-    return this.datSachService.getOnlyofficeConfigForPcdi(id);
+  async getOnlyofficeConfigForPcdi(@Param('id') id: string, @Request() req: any) {
+    return this.datSachService.getOnlyofficeConfigForPcdi(id, req.user.userId);
   }
 
   @Get('project/:id/onlyoffice-config')
-  async getOnlyofficeConfigForQD(@Param('id') id: string) {
-    return this.datSachService.getOnlyofficeConfigForQD(id);
+  async getOnlyofficeConfigForQD(@Param('id') id: string, @Request() req: any) {
+    return this.datSachService.getOnlyofficeConfigForQD(id, req.user.userId);
   }
 
   // ─── Public Download (for OnlyOffice) ────────────────────────
@@ -546,8 +580,8 @@ export class DatSachController {
   // ─── Auto-fill Endpoints ───────────────────────────────────
 
   @Get('project/:projectId/auto-fill/pcdi')
-  async getAutoFillForPCDI(@Param('projectId') projectId: string) {
-    const data = await this.datSachService.getAutoFillForPCDI(projectId);
+  async getAutoFillForPCDI(@Param('projectId') projectId: string, @Request() req: any) {
+    const data = await this.datSachService.getAutoFillForPCDI(projectId, req.user.userId);
     if (!data) {
       throw new BadRequestException(
         'Cần tạo và lưu GDN trước khi auto-fill PCDI',
@@ -557,8 +591,8 @@ export class DatSachController {
   }
 
   @Get('project/:projectId/auto-fill/dutoan')
-  async getAutoFillForDutoan(@Param('projectId') projectId: string) {
-    const data = await this.datSachService.getAutoFillForDutoan(projectId);
+  async getAutoFillForDutoan(@Param('projectId') projectId: string, @Request() req: any) {
+    const data = await this.datSachService.getAutoFillForDutoan(projectId, req.user.userId);
     if (!data) {
       throw new BadRequestException(
         'Cần hoàn thành và duyệt GDN trước khi auto-fill Dự toán',
@@ -568,15 +602,15 @@ export class DatSachController {
   }
 
   @Get('project/:projectId/auto-fill/khlcnt')
-  async getAutoFillForKHLcnt(@Param('projectId') projectId: string) {
-    return this.datSachService.getAutoFillForKHLcnt(projectId);
+  async getAutoFillForKHLcnt(@Param('projectId') projectId: string, @Request() req: any) {
+    return this.datSachService.getAutoFillForKHLcnt(projectId, req.user.userId);
   }
 
   // ─── Generate Quyết Định ───────────────────────────────────
 
   @Get('project/:id/generate')
   async generateQuyetDinh(@Param('id') id: string, @Request() req: any) {
-    const project = await this.datSachService.getProjectForGenerate(id);
+    const project = await this.datSachService.getProjectForGenerate(id, req.user.userId);
     const gdn = project.gdnDocuments?.[0];
     const pcdi = project.pcdiDocuments?.[0];
     if (!gdn || !pcdi) {

@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { AttachmentPreview } from '@/components/AttachmentPreview';
+
+import { displayDate } from '@/lib/display-date';
+
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const METHOD_LABELS: Record<string, string> = {
@@ -14,83 +16,17 @@ const METHOD_LABELS: Record<string, string> = {
   DAU_THAU_RONG_RAI: 'Đấu thầu rộng rãi',
 };
 
-declare global {
-  interface Window { DocsAPI?: any; }
-}
-
-function HopDongOnlyOfficePreview({ objectPath, onClose }: { objectPath: string; onClose: () => void }) {
-  const editorRef = useRef<any>(null);
-  const containerRef = useRef<string>('oo-hd-' + Date.now());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let destroyed = false;
-    const init = async () => {
-      try {
-        const { onlyofficeUrl, editorConfig } = await api.getLCNTOnlyofficeConfig(objectPath);
-        if (destroyed) return;
-        if (!window.DocsAPI) {
-          await new Promise<void>((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = onlyofficeUrl + '/web-apps/apps/api/documents/api.js';
-            script.onload = () => resolve();
-            script.onerror = () => reject(new Error('Không thể tải OnlyOffice'));
-            document.head.appendChild(script);
-          });
-        }
-        if (destroyed) return;
-        editorRef.current = new window.DocsAPI.DocEditor(containerRef.current, {
-          ...editorConfig,
-          height: '100%',
-          width: '100%',
-          events: {
-            onAppReady: () => { if (!destroyed) setLoading(false); },
-            onError: (e: any) => { if (!destroyed) setError(e?.data?.message || 'Lỗi OnlyOffice'); },
-          },
-        });
-      } catch (err: any) {
-        if (!destroyed) { setError(err.message || 'Lỗi tải cấu hình'); setLoading(false); }
-      }
-    };
-    init();
-    return () => { destroyed = true; if (editorRef.current?.destroyEditor) editorRef.current.destroyEditor(); };
-  }, [objectPath]);
-
-  return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
-      <div className="bg-white rounded-2xl shadow-xl w-[95vw] h-[90vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3 border-b shrink-0">
-          <h3 className="text-lg font-semibold">Xem trước tài liệu</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
-        </div>
-        <div className="flex-1 relative">
-          {loading && !error && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-50">
-              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary-600" />
-            </div>
-          )}
-          {error && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-50">
-              <p className="text-red-500">{error}</p>
-            </div>
-          )}
-          <div id={containerRef.current} className="w-full h-full" />
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
 function displayFilename(path: string): string {
   const raw = path.split('/').pop() || path;
   try { return decodeURIComponent(raw); } catch { return raw; }
 }
 
 export default function HopDongPage() {
-  const { activeView } = useAuthStore();
-  const isNT = activeView === 'nha-thau';
+  const { activeView, user } = useAuthStore();
+  const buyer = user?.role === 'ADMIN' ||
+    user?.permissions?.some(permission => permission.startsWith('feature:')) ||
+    (!user?.permissions?.length && user?.isInvestor);
+  const isNT = activeView === 'nha-thau' || Boolean(user?.isContractor && !buyer);
   const [contracts, setContracts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -176,7 +112,7 @@ export default function HopDongPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Hợp đồng</h1>
+        <h1 className="text-heading font-bold text-gray-900">Hợp đồng</h1>
         <p className="mt-1 text-sm text-gray-500">
           {isNT ? 'Danh sách hợp đồng từ các gói thầu đã trúng thầu' : 'Danh sách các hợp đồng đã hoàn thành trong quy trình lựa chọn nhà thầu'}
         </p>
@@ -215,9 +151,9 @@ export default function HopDongPage() {
                         <h3 className="font-semibold text-gray-900">{item.tenGoiThau || 'Hợp đồng'}</h3>
                         <div className="flex flex-wrap gap-3 mt-2 text-sm text-gray-500">
                           <span>🏛 CĐT: {item.tenChuDauTu || '—'}</span>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700">Trúng thầu</span>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-sm font-medium bg-green-100 text-green-700">Trúng thầu</span>
                           {item.createdAt && (
-                            <span>📅 Ngày tạo: {format(new Date(item.createdAt), 'dd/MM/yyyy', { locale: vi })}</span>
+                            <span>📅 Ngày tạo: {displayDate(item.createdAt, 'dd/MM/yyyy')}</span>
                           )}
                         </div>
                         {goiThauData.giaGoiThau && (
@@ -237,7 +173,7 @@ export default function HopDongPage() {
                         <div className="px-5 pb-5 border-t border-gray-100 pt-4 space-y-4">
                           {dataEntries.length > 0 && (
                             <div className="p-3 bg-gray-50 rounded-lg">
-                              <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">Thông tin hợp đồng</p>
+                              <p className="text-sm font-semibold text-gray-500 mb-2 uppercase tracking-wide">Thông tin hợp đồng</p>
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1.5">
                                 {dataEntries.map(([k, v]) => (
                                   <div key={k} className="flex text-sm">
@@ -251,17 +187,17 @@ export default function HopDongPage() {
 
                           {attachments.length > 0 && (
                             <div className="p-3 bg-gray-50 rounded-lg">
-                              <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">📎 File đính kèm</p>
+                              <p className="text-sm font-semibold text-gray-500 mb-2 uppercase tracking-wide">📎 File đính kèm</p>
                               <div className="space-y-1.5">
                                 {attachments.map((att: string, i: number) => (
                                   <div key={i} className="flex items-center gap-2 text-sm">
                                     <span className="text-gray-600 truncate flex-1">{displayFilename(att)}</span>
                                     <button onClick={() => handlePreviewFile(att)}
-                                      className="text-xs text-blue-600 hover:text-blue-700 px-2 py-1 bg-blue-50 rounded">
+                                      className="text-sm text-slate-600 hover:text-slate-700 px-2 py-1 bg-slate-50 rounded">
                                       👁 Xem
                                     </button>
                                     <button onClick={() => handleDownloadFile(att)}
-                                      className="text-xs text-green-600 hover:text-green-700 px-2 py-1 bg-green-50 rounded">
+                                      className="text-sm text-green-600 hover:text-green-700 px-2 py-1 bg-green-50 rounded">
                                       📥 Tải
                                     </button>
                                   </div>
@@ -301,11 +237,11 @@ export default function HopDongPage() {
                       <h3 className="font-semibold text-gray-900">{sel.tenGoiThau || 'Hợp đồng'}</h3>
                       <div className="flex flex-wrap gap-3 mt-2 text-sm text-gray-500">
                         <span>📋 {qdData.tenDuAn || '—'}</span>
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-indigo-700">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-sm font-medium bg-slate-100 text-slate-700">
                           {METHOD_LABELS[sel.procurementMethod] || sel.procurementMethod}
                         </span>
                         {step.completedAt && (
-                          <span>✅ Hoàn thành: {format(new Date(step.completedAt), 'dd/MM/yyyy HH:mm', { locale: vi })}</span>
+                          <span>✅ Hoàn thành: {displayDate(step.completedAt, 'dd/MM/yyyy HH:mm')}</span>
                         )}
                       </div>
                       {(stepData.nhaThau || stepData.giaTriHopDong) && (
@@ -332,7 +268,7 @@ export default function HopDongPage() {
                         {/* Contract data */}
                         {dataEntries.length > 0 && (
                           <div className="p-3 bg-gray-50 rounded-lg">
-                            <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">Thông tin hợp đồng</p>
+                            <p className="text-sm font-semibold text-gray-500 mb-2 uppercase tracking-wide">Thông tin hợp đồng</p>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1.5">
                               {dataEntries.map(([k, v]) => (
                                 <div key={k} className="flex text-sm">
@@ -347,18 +283,18 @@ export default function HopDongPage() {
                         {/* Attachments */}
                         {attachments.length > 0 && (
                           <div className="p-3 bg-gray-50 rounded-lg">
-                            <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">📎 File đính kèm</p>
+                            <p className="text-sm font-semibold text-gray-500 mb-2 uppercase tracking-wide">📎 File đính kèm</p>
                             <div className="space-y-1.5">
                               {attachments.map((att, i) => {
                                 return (
                                   <div key={i} className="flex items-center gap-2 text-sm">
                                     <span className="text-gray-600 truncate flex-1">{displayFilename(att)}</span>
                                     <button onClick={() => handlePreviewFile(att)}
-                                      className="text-xs text-blue-600 hover:text-blue-700 px-2 py-1 bg-blue-50 rounded">
+                                      className="text-sm text-slate-600 hover:text-slate-700 px-2 py-1 bg-slate-50 rounded">
                                       👁 Xem
                                     </button>
                                     <button onClick={() => handleDownloadFile(att)}
-                                      className="text-xs text-green-600 hover:text-green-700 px-2 py-1 bg-green-50 rounded">
+                                      className="text-sm text-green-600 hover:text-green-700 px-2 py-1 bg-green-50 rounded">
                                       📥 Tải
                                     </button>
                                   </div>
@@ -371,15 +307,15 @@ export default function HopDongPage() {
                         {/* Generated PDF */}
                         {step.attachmentPath && (
                           <div className="p-3 bg-gray-50 rounded-lg">
-                            <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">📄 File hợp đồng</p>
+                            <p className="text-sm font-semibold text-gray-500 mb-2 uppercase tracking-wide">📄 File hợp đồng</p>
                             <div className="flex items-center gap-2">
                               <span className="text-sm text-gray-600 flex-1 truncate">{displayFilename(step.attachmentPath)}</span>
                               <button onClick={() => handlePreviewFile(step.attachmentPath)}
-                                className="text-xs text-blue-600 hover:text-blue-700 px-2 py-1 bg-blue-50 rounded">
+                                className="text-sm text-slate-600 hover:text-slate-700 px-2 py-1 bg-slate-50 rounded">
                                 👁 Xem
                               </button>
                               <button onClick={() => handleDownloadPdf(step.id)}
-                                className="text-xs text-green-600 hover:text-green-700 px-2 py-1 bg-green-50 rounded">
+                                className="text-sm text-green-600 hover:text-green-700 px-2 py-1 bg-green-50 rounded">
                                 📥 Tải PDF
                               </button>
                             </div>
@@ -402,7 +338,7 @@ export default function HopDongPage() {
       {/* File preview */}
       <AnimatePresence>
         {previewPath && (
-          <HopDongOnlyOfficePreview objectPath={previewPath} onClose={() => setPreviewPath(null)} />
+          <AttachmentPreview path={previewPath} source={isNT ? "bid" : "lcnt"} onClose={() => setPreviewPath(null)} />
         )}
       </AnimatePresence>
     </div>

@@ -1,86 +1,70 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import * as Minio from 'minio';
+import {
+  DeleteBucketPolicyCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createStorageClient, ensureStorageBucket } from './s3-client';
 
 @Injectable()
 export class MinioService implements OnModuleInit {
-  private client: Minio.Client;
-  private bucket: string;
-
-  constructor() {
-    this.bucket = process.env.MINIO_BUCKET || 'qldanxb';
-    this.client = new Minio.Client({
-      endPoint: process.env.MINIO_ENDPOINT || 'jtscminio.duckdns.org',
-      port: parseInt(process.env.MINIO_PORT || '443', 10),
-      useSSL: process.env.MINIO_USE_SSL === 'true',
-      accessKey: process.env.MINIO_ACCESS_KEY || 'jtsc',
-      secretKey: process.env.MINIO_SECRET_KEY || 'jtsc12345',
-    });
-  }
+  private readonly client = createStorageClient();
+  private readonly bucket = process.env.MINIO_BUCKET || 'qldanxb';
 
   async onModuleInit() {
+    await ensureStorageBucket(this.client, this.bucket);
+    // A legacy anonymous policy must be removed before the API serves files.
     try {
-      const exists = await this.client.bucketExists(this.bucket);
-      if (!exists) {
-        await this.client.makeBucket(this.bucket);
-      }
-      const policy = {
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Effect: 'Allow',
-            Principal: { AWS: ['*'] },
-            Action: ['s3:GetObject'],
-            Resource: [`arn:aws:s3:::${this.bucket}/*`],
-          },
-        ],
-      };
-      await this.client.setBucketPolicy(this.bucket, JSON.stringify(policy));
-      console.log('[MinioService] Bucket ready and policy set to public:', this.bucket);
-    } catch (err: any) {
-      console.warn('[MinioService] MinIO unavailable at startup:', err.message);
+      await this.client.send(new DeleteBucketPolicyCommand({ Bucket: this.bucket }));
+    } catch (error) {
+      if (!(error instanceof Error && error.name === 'NoSuchBucketPolicy')) throw error;
     }
+    console.log('[MinioService] Private bucket ready:', this.bucket);
   }
 
   async upload(objectName: string, buffer: Buffer, contentType: string): Promise<string> {
-    try {
-      await this.client.putObject(this.bucket, objectName, buffer, buffer.length, {
-        'Content-Type': contentType,
-      });
-      return objectName;
-    } catch (err: any) {
-      console.error('[MinioService] Upload failed:', err.message);
-      throw new Error('File storage unavailable: ' + err.message);
-    }
+    await this.client.send(new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: objectName,
+      Body: buffer,
+      ContentLength: buffer.length,
+      ContentType: contentType,
+    }));
+    return objectName;
   }
 
   async download(objectName: string): Promise<Buffer> {
-    const stream = await this.client.getObject(this.bucket, objectName);
-    const chunks: Buffer[] = [];
-    return new Promise((resolve, reject) => {
-      stream.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
-      stream.on('end', () => resolve(Buffer.concat(chunks)));
-      stream.on('error', reject);
-    });
+    const result = await this.client.send(new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: objectName,
+    }));
+    if (!result.Body) throw new Error('Storage returned no object body');
+    return Buffer.from(await result.Body.transformToByteArray());
   }
 
   async getPresignedUrl(objectName: string, expiry = 3600): Promise<string> {
-    const url = await this.client.presignedGetObject(this.bucket, objectName, expiry);
-    const appUrl = process.env.APP_URL || 'https://demo.jtsc.vn';
-    if (appUrl.startsWith('https://') || appUrl.includes('demo.jtsc.vn')) {
-      const publicUrl = appUrl.replace(/\/$/, '');
-      const urlObj = new URL(url);
-      return `${publicUrl}${urlObj.pathname}${urlObj.search}`;
+    const signed = await getSignedUrl(this.client, new GetObjectCommand({
+      Bucket: this.bucket,
+      Key: objectName,
+    }), { expiresIn: expiry });
+    const appUrl = process.env.APP_URL || '';
+    if (appUrl && !appUrl.includes('localhost:4000')) {
+      const url = new URL(signed);
+      return `${url.pathname}${url.search}`;
     }
-    return url;
+    return signed;
   }
 
   async delete(objectName: string): Promise<void> {
-    await this.client.removeObject(this.bucket, objectName);
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: objectName }));
   }
 
   async exists(objectName: string): Promise<boolean> {
     try {
-      await this.client.statObject(this.bucket, objectName);
+      await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: objectName }));
       return true;
     } catch {
       return false;

@@ -48,10 +48,11 @@ function getBreadcrumbs(pathname: string) {
 }
 
 function hasPermission(user: User, permission: string) {
-  return user.role === 'ADMIN' || !!user.permissions?.includes(permission);
+  return !!user.permissions?.includes(permission);
 }
 
 function firstAllowedRoute(user: User) {
+  if (user.role === 'ADMIN') return '/dashboard';
   if (
     hasPermission(user, 'approval:review') ||
     hasPermission(user, 'approval:final') ||
@@ -73,7 +74,9 @@ function firstAllowedRoute(user: User) {
 }
 
 function canOpenRoute(user: User, pathname: string) {
-  if (user.role === 'ADMIN') return true;
+  const isManagementRoute = /^\/dashboard\/(admin|quan-ly)(\/|$)/.test(pathname);
+  if (user.role === 'ADMIN') return pathname === '/dashboard' || isManagementRoute;
+  if (isManagementRoute) return false;
   const canApprove =
     !!user.canApprove ||
     hasPermission(user, 'approval:review') ||
@@ -88,7 +91,6 @@ function canOpenRoute(user: User, pathname: string) {
     hasPermission(user, 'feature:equipment-procurement') ||
     ((user.permissions?.length || 0) === 0 && !!user.isInvestor);
 
-  if (pathname.startsWith('/dashboard/quan-ly') || pathname.startsWith('/dashboard/admin')) return false;
   if (
     pathname.startsWith('/dashboard/phe-duyet') ||
     pathname.startsWith('/dashboard/approvals')
@@ -125,7 +127,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [notifOpen, setNotifOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileReady, setProfileReady] = useState(false);
+  const [profileError, setProfileError] = useState(false);
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const breadcrumbs = useMemo(() => getBreadcrumbs(pathname), [pathname]);
+  const routeAllowed = !!user && canOpenRoute(user, pathname);
 
   useEffect(() => {
     hydrate();
@@ -141,6 +146,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (isLoading || !user) return;
 
     let cancelled = false;
+    setProfileError(false);
     api
       .getProfile()
       .then((profile) => {
@@ -151,15 +157,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       })
       .catch(() => {
         if (!cancelled) {
-          logout();
-          router.replace('/login');
+          if (localStorage.getItem('token')) setProfileError(true);
+          else { logout(); router.replace('/login'); }
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isLoading, user?.id, logout, router, setUser]);
+  }, [isLoading, user?.id, logout, router, setUser, profileAttempt]);
 
   useEffect(() => {
     if (!profileReady || !user) return;
@@ -168,16 +174,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       router.replace(target);
       return;
     }
-    if (!canOpenRoute(user, pathname)) {
+    if (!routeAllowed) {
       router.replace(target);
     }
-  }, [pathname, profileReady, router, user]);
+  }, [pathname, profileReady, routeAllowed, router, user]);
 
   useEffect(() => {
     setSidebarOpen(false);
   }, [pathname]);
 
-  if (isLoading || (user && !profileReady)) {
+  if (profileError) return <main className="mx-auto mt-12 max-w-lg rounded-lg border bg-white p-6" role="alert">
+    <h1>Không thể tải thông tin tài khoản</h1>
+    <button type="button" className="btn-primary mt-4" onClick={() => setProfileAttempt(value => value + 1)}>Thử lại</button>
+  </main>;
+
+  if (isLoading || (user && (!profileReady || !routeAllowed))) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F7F7F8]" role="status" aria-label="Đang tải hệ thống">
         <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-primary-100 border-t-primary-700" />
@@ -239,21 +250,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </nav>
           </div>
 
-          <div className="hidden items-center gap-2 text-xs font-medium text-[#667085] md:flex">
-            <Landmark className="h-4 w-4 text-primary-700" />
-            <span>Môi trường nghiệp vụ nội bộ</span>
+          <div className="flex shrink-0 items-center gap-3 text-sm font-medium text-[#475467]">
+            <Landmark className="hidden h-4 w-4 text-primary-700 md:block" />
+            <span className="hidden md:block">Môi trường nghiệp vụ nội bộ</span>
+            {user.role !== 'ADMIN' && <ProjectChat />}
           </div>
         </header>
 
         <main className="min-w-0 flex-1 overflow-y-auto bg-[#F7F7F8]">
-          <div className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-6 xl:px-7 xl:py-7">
+          <div className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-6 xl:px-7 xl:py-7 pb-24 sm:pb-24 xl:pb-24">
             {children}
           </div>
         </main>
       </div>
 
       <NotificationPanel isOpen={notifOpen} onClose={() => setNotifOpen(false)} />
-      <ProjectChat />
     </div>
   );
 }

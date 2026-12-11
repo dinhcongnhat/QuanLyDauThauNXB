@@ -1,13 +1,13 @@
 'use client';
 
+import { RowActions } from '@/components/RowActions';
+
 import {
   BookOpen,
-  Edit3,
   Eye,
   Loader2,
   Plus,
   Search,
-  Trash2,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -232,7 +232,7 @@ export default function ThuVienVanBanPage() {
         <div>
           <div className="flex items-center gap-2">
             <BookOpen className="h-6 w-6 text-primary-600" />
-            <h1 className="text-2xl font-bold text-gray-900">
+            <h1 className="text-heading font-bold text-gray-900">
               Thư viện văn bản pháp lý
             </h1>
           </div>
@@ -254,7 +254,7 @@ export default function ThuVienVanBanPage() {
       </div>
 
       {!isAdmin && (
-        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800">
           Bạn có thể tìm kiếm và sử dụng thư viện. Chỉ quản trị viên được
           thêm, sửa hoặc xóa văn bản.
         </div>
@@ -309,29 +309,29 @@ export default function ThuVienVanBanPage() {
 
       <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="min-w-[1180px] w-full">
+          <table className="min-w-[760px] w-full">
             <thead className="border-b border-gray-200 bg-gray-50">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">
+                <th className="px-4 py-3 text-left text-sm font-semibold uppercase tracking-wide text-gray-600">
                   Số hiệu
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">
+                <th className="px-4 py-3 text-left text-sm font-semibold uppercase tracking-wide text-gray-600">
                   Cơ quan ban hành
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">
+                <th className="px-4 py-3 text-left text-sm font-semibold uppercase tracking-wide text-gray-600">
                   Hình thức văn bản
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">
+                <th className="px-4 py-3 text-left text-sm font-semibold uppercase tracking-wide text-gray-600">
                   Lĩnh vực
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">
+                <th className="px-4 py-3 text-left text-sm font-semibold uppercase tracking-wide text-gray-600">
                   Trích yếu nội dung
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">
+                <th className="px-4 py-3 text-left text-sm font-semibold uppercase tracking-wide text-gray-600">
                   Ngày ban hành
                 </th>
                 {isAdmin && (
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">
+                  <th className="px-4 py-3 text-right text-sm font-semibold uppercase tracking-wide text-gray-600">
                     Thao tác
                   </th>
                 )}
@@ -383,11 +383,11 @@ export default function ThuVienVanBanPage() {
                           {document.tenCanCu}
                         </span>
                       )}
-                      {document.trichYeuNoiDung}
+                      <p className="line-clamp-2">{document.trichYeuNoiDung}</p>
                       <button
                         type="button"
                         onClick={() => setDetailDocumentId(document.id)}
-                        className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-primary-700 hover:bg-primary-50"
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-sm font-medium text-primary-700 hover:bg-primary-50"
                       >
                         <Eye className="h-3.5 w-3.5" />
                         Xem chi tiết
@@ -398,22 +398,10 @@ export default function ThuVienVanBanPage() {
                     </td>
                     {isAdmin && (
                       <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(document)}
-                          className="rounded-lg p-2 text-blue-600 hover:bg-blue-50"
-                          title="Sửa"
-                        >
-                          <Edit3 className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(document)}
-                          className="ml-1 rounded-lg p-2 text-red-600 hover:bg-red-50"
-                          title="Xóa"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        <RowActions label={document.soHieu} items={[
+                          { label: 'Sửa', run: () => openEdit(document) },
+                          { label: 'Xóa', destructive: true, run: () => handleDelete(document) },
+                        ]} />
                       </td>
                     )}
                   </tr>
@@ -484,12 +472,12 @@ export default function ThuVienVanBanPage() {
           <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-xl">
             <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-6 py-4">
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">
+                <h2 className="text-base font-semibold text-gray-900">
                   {editing
                     ? 'Cập nhật văn bản pháp lý'
                     : 'Thêm văn bản pháp lý'}
                 </h2>
-                <p className="mt-0.5 text-xs text-gray-500">
+                <p className="mt-0.5 text-sm text-gray-500">
                   Có thể dùng OCR để tự điền, sau đó kiểm tra đủ sáu trường
                   pháp lý trước khi lưu.
                 </p>
@@ -512,7 +500,7 @@ export default function ThuVienVanBanPage() {
                 disabled={saving}
               />
               {sourceFile && (
-                <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800">
+                <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">
                   Tệp gốc sẽ được lưu cùng văn bản:{' '}
                   <strong>{sourceFile.name}</strong> (
                   {(sourceFile.size / (1024 * 1024)).toFixed(1)} MB)
@@ -529,7 +517,7 @@ export default function ThuVienVanBanPage() {
                   placeholder="Ví dụ: Nghị định về lựa chọn nhà đầu tư"
                   className={FORM_INPUT_CLASS}
                 />
-                <span className="mt-1 block text-xs text-gray-500">
+                <span className="mt-1 block text-sm text-gray-500">
                   Tên gợi nhớ do Admin đặt; người dùng có thể tìm theo tên này.
                   Tên không được đưa vào câu viện dẫn Word.
                 </span>
@@ -618,14 +606,14 @@ export default function ThuVienVanBanPage() {
               </div>
 
               {citationPreview && (
-                <div className="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">
+                <div className="rounded-lg border border-slate-100 bg-slate-50 px-4 py-3">
+                  <p className="text-sm font-semibold uppercase tracking-wide text-slate-700">
                     Câu viện dẫn
                   </p>
                   <p className="mt-1 text-sm italic leading-6 text-gray-800">
                     {citationPreview}
                   </p>
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="mt-1 text-sm text-gray-500">
                     Lĩnh vực chỉ dùng để tìm kiếm và không xuất hiện trong
                     câu viện dẫn.
                   </p>

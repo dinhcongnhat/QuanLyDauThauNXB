@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import { api } from '@/lib/api';
 import { motion } from 'framer-motion';
-import { loadOnlyOfficeApi } from '@/lib/onlyoffice-loader';
+import { useOnlyOfficeEditor } from '@/lib/use-onlyoffice-editor';
 
 export type PreviewType = 'document' | 'gdn' | 'pcdi' | 'qd';
 
@@ -11,12 +11,6 @@ interface Props {
   documentId: string;
   onClose: () => void;
   type?: PreviewType;
-}
-
-declare global {
-  interface Window {
-    DocsAPI?: any;
-  }
 }
 
 function getDownloadHandler(type: PreviewType, documentId: string) {
@@ -40,105 +34,16 @@ function getDownloadFilename(type: PreviewType, documentId: string) {
   }
 }
 
-import React from 'react';
-
-const OnlyOfficeContainer = React.memo(({ containerId }: { containerId: string }) => {
-  return <div id={containerId} className="w-full h-full" />;
-}, () => true);
-OnlyOfficeContainer.displayName = 'OnlyOfficeContainer';
-
 export function OnlyOfficePreview({ documentId, onClose, type = 'document' }: Props) {
-  const [mounted, setMounted] = useState(false);
-  const editorRef = useRef<any>(null);
-  const containerId = useRef<string>(`oo-editor-${documentId.slice(0, 8)}-${Date.now()}`);
-  const [loading, setLoading] = useState(true);
-  const [slow, setSlow] = useState(false);
-  const [retryKey, setRetryKey] = useState(0);
-  const [error, setError] = useState('');
-  const [onlyofficeUrl, setOnlyofficeUrl] = useState('');
-  const [editorConfig, setEditorConfig] = useState<any>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
-    let destroyed = false;
-
-    const init = async () => {
-      try {
-        const config = await (async () => {
-          switch (type) {
-            case 'gdn': return api.getOnlyofficeConfigForGdn(documentId);
-            case 'pcdi': return api.getOnlyofficeConfigForPcdi(documentId);
-            case 'qd': return api.getOnlyofficeConfigForQD(documentId);
-            default: return api.getOnlyofficeConfig(documentId);
-          }
-        })();
-
-        if (destroyed) return;
-
-        setOnlyofficeUrl(config.onlyofficeUrl);
-        setEditorConfig(config.editorConfig);
-
-        await loadOnlyOfficeApi(config.onlyofficeUrl);
-
-        if (destroyed) return;
-
-        if (window.DocsAPI) {
-          editorRef.current = new window.DocsAPI.DocEditor(containerId.current, {
-            ...config.editorConfig,
-            height: '100%',
-            width: '100%',
-            events: {
-              onAppReady: () => {
-                if (!destroyed) {
-                  setLoading(false);
-                  setSlow(false);
-                }
-              },
-              onDocumentReady: () => {
-                if (!destroyed) {
-                  setLoading(false);
-                  setSlow(false);
-                }
-              },
-              onError: (e: any) => {
-                if (!destroyed) {
-                  setError(e?.data?.message || 'Lỗi bất ngờ từ OnlyOffice');
-                  setLoading(false);
-                }
-              },
-            },
-          });
-        } else {
-          setLoading(false);
-        }
-      } catch (err: any) {
-        if (!destroyed) {
-          setError(err.message || 'Lỗi tải cấu hình');
-          setLoading(false);
-        }
-      }
-    };
-
-    setError('');
-    setLoading(true);
-    setSlow(false);
-    const slowTimer = window.setTimeout(() => {
-      if (!destroyed) setSlow(true);
-    }, 8_000);
-    init();
-
-    return () => {
-      destroyed = true;
-      window.clearTimeout(slowTimer);
-      if (editorRef.current?.destroyEditor) {
-        try { editorRef.current.destroyEditor(); } catch {}
-      }
-    };
-  }, [documentId, type, mounted, retryKey]);
+  const loadConfig = useCallback(() => {
+    switch (type) {
+      case 'gdn': return api.getOnlyofficeConfigForGdn(documentId);
+      case 'pcdi': return api.getOnlyofficeConfigForPcdi(documentId);
+      case 'qd': return api.getOnlyofficeConfigForQD(documentId);
+      default: return api.getOnlyofficeConfig(documentId);
+    }
+  }, [documentId, type]);
+  const { container, loading, slow, error, retry } = useOnlyOfficeEditor(loadConfig);
 
   const handleDownload = async () => {
     try {
@@ -156,10 +61,11 @@ export function OnlyOfficePreview({ documentId, onClose, type = 'document' }: Pr
     }
   };
 
-  if (!mounted) return null;
-
   return (
     <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Xem trước tài liệu"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -168,29 +74,24 @@ export function OnlyOfficePreview({ documentId, onClose, type = 'document' }: Pr
       <div className="bg-white rounded-2xl shadow-xl w-[95vw] h-[90vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b shrink-0">
           <div className="flex items-center gap-3">
-            <h3 className="text-lg font-semibold">Xem trước tài liệu</h3>
-            {onlyofficeUrl && (
-              <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded">
-                {onlyofficeUrl}
-              </span>
-            )}
+            <h3 className="text-base font-semibold">Xem trước tài liệu</h3>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+          <button type="button" aria-label="Đóng" onClick={onClose} className="text-gray-400 hover:text-gray-600 text-heading leading-none">&times;</button>
         </div>
         <div className="flex-1 relative">
           {loading && !error && (
             <div className="absolute inset-0 flex items-center justify-center bg-white z-10">
               <div className="text-center">
                 <div className="animate-spin h-8 w-8 border-4 border-green-500 border-t-transparent rounded-full mx-auto mb-3" />
-                <p className="text-gray-600 text-sm">Đang tải trình soạn thảo OnlyOffice...</p>
+                <p className="text-gray-600 text-sm" role="status">Đang mở tài liệu Word…</p>
                 {slow && (
                   <>
-                    <p className="mt-2 text-xs text-amber-700">
+                    <p className="mt-2 text-sm text-amber-700">
                       Máy chủ soạn thảo đang phản hồi chậm.
                     </p>
                     <button
                       onClick={handleDownload}
-                      className="mt-3 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
+                      className="mt-3 rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
                     >
                       📥 Tải DOCX ngay
                     </button>
@@ -202,18 +103,18 @@ export function OnlyOfficePreview({ documentId, onClose, type = 'document' }: Pr
           {error && (
             <div className="absolute inset-0 flex items-center justify-center bg-white z-10">
               <div className="text-center max-w-md px-4">
-                <div className="text-red-500 mb-2 text-4xl">⚠️</div>
+                <div className="text-red-500 mb-2 text-heading">⚠️</div>
                 <p className="text-red-600 font-medium mb-2">Không thể mở tài liệu trong trình duyệt</p>
-                <p className="text-gray-600 text-sm mb-4 whitespace-pre-wrap">{error}</p>
+                <p className="text-gray-600 text-sm mb-4 whitespace-pre-wrap" role="alert">{error}</p>
                 <div className="flex gap-2 justify-center">
                   <button
                     onClick={handleDownload}
-                    className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700"
+                    className="px-4 py-2 bg-slate-700 text-white rounded-lg text-sm hover:bg-slate-700"
                   >
                     📥 Tải DOCX
                   </button>
                   <button
-                    onClick={() => setRetryKey(value => value + 1)}
+                    onClick={retry}
                     className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm hover:bg-gray-200"
                   >
                     🔄 Thử lại
@@ -228,9 +129,7 @@ export function OnlyOfficePreview({ documentId, onClose, type = 'document' }: Pr
               </div>
             </div>
           )}
-          <div style={{ display: error ? 'none' : 'block' }} className="w-full h-full">
-            <OnlyOfficeContainer containerId={containerId.current} />
-          </div>
+          <div ref={container} className="w-full h-full" />
         </div>
       </div>
     </motion.div>

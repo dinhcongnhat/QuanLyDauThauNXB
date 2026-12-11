@@ -6,6 +6,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
 import { IsString, IsObject, IsOptional } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Public } from '../auth/public.decorator';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
 import { PaymentService } from './payment.service';
@@ -28,7 +29,7 @@ class UpdateStepDto {
   'feature:equipment-procurement',
 )
 export class PaymentController {
-  constructor(private readonly svc: PaymentService) {}
+  constructor(private readonly svc: PaymentService) { }
 
   // ====================== LIST ======================
 
@@ -140,7 +141,7 @@ export class PaymentController {
     const tenGoiThau = step.payment?.contractorSelection?.tenGoiThau || 'document';
     const filename = `${step.title} - ${tenGoiThau}.pdf`;
     const docxBuffer = await this.svc.generateStepDocx(stepId);
-    const pdfBuffer = convertDocxToPdf(docxBuffer);
+    const pdfBuffer = await convertDocxToPdf(docxBuffer);
     const encoded = encodeURIComponent(filename);
     res.set({
       'Content-Type': 'application/pdf',
@@ -157,7 +158,7 @@ export class PaymentController {
     @Res() res: Response,
   ) {
     const docxBuffer = await this.svc.generateStepDocx(stepId, dto.data);
-    const pdfBuffer = convertDocxToPdf(docxBuffer);
+    const pdfBuffer = await convertDocxToPdf(docxBuffer);
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': 'inline; filename="preview.pdf"',
@@ -232,8 +233,38 @@ export class PaymentController {
   // ====================== FILE SERVING ======================
 
   @Get('file/url')
-  async getFileUrl(@Query('path') objectPath: string) {
+  async getFileUrl(@Query('path') objectPath: string, @Request() req: any) {
+    await this.svc.assertAttachmentAccess(objectPath, req.user.sub);
     const url = await this.svc.getFileUrl(objectPath);
     return { url };
+  }
+
+  @Get('file/onlyoffice-config')
+  async getOnlyofficeConfigForFile(@Query('path') objectPath: string, @Request() req: any) {
+    await this.svc.assertAttachmentAccess(objectPath, req.user.sub);
+    return this.svc.getOnlyofficeConfigForFile(objectPath);
+  }
+
+  @Public()
+  @Get('file/download-public')
+  async downloadPublicFile(@Query('token') token: string, @Res() res: Response) {
+    const objectPath = this.svc.verifyFileDownloadToken(token);
+    const buffer = await this.svc.downloadFile(objectPath);
+    const filename = objectPath.split('/').pop() || 'document.docx';
+    const ext = filename.split('.').pop()?.toLowerCase() || '';
+    const contentTypeMap: Record<string, string> = {
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      doc: 'application/msword',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      xls: 'application/vnd.ms-excel',
+      pdf: 'application/pdf',
+    };
+    const encoded = encodeURIComponent(filename);
+    res.set({
+      'Content-Type': contentTypeMap[ext] || 'application/octet-stream',
+      'Content-Disposition': `inline; filename="${encoded}"; filename*=UTF-8''${encoded}`,
+      'Content-Length': buffer.length,
+    });
+    res.end(buffer);
   }
 }

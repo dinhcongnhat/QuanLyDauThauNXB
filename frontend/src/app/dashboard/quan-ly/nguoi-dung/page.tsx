@@ -1,12 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { RowActions } from '@/components/RowActions';
+
+import { displayDate } from '@/lib/display-date';
+
+import { useState } from 'react';
+import { UserDirectoryControls, useUserDirectory } from '@/components/UserDirectoryControls';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { User, Role } from '@/lib/types';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const roleLabels: Record<Role, string> = {
@@ -16,15 +19,15 @@ const roleLabels: Record<Role, string> = {
 
 const roleColors: Record<Role, string> = {
   ADMIN: 'bg-red-100 text-red-700',
-  USER: 'bg-blue-100 text-blue-700',
+  USER: 'bg-slate-100 text-slate-700',
 };
 
 type ModalType = 'create' | 'edit' | 'detail' | 'resetPw' | null;
 
 export default function UserManagementPage() {
   const { user: currentUser } = useAuthStore();
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
+  const directory = useUserDirectory();
+  const { users: filtered, loading, refresh: fetchUsers } = directory;
   const [modal, setModal] = useState<ModalType>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [form, setForm] = useState({
@@ -49,21 +52,6 @@ export default function UserManagementPage() {
     canApprove: false
   });
   const [resetPw, setResetPw] = useState('');
-  const [search, setSearch] = useState('');
-
-  const fetchUsers = async () => {
-    try {
-      setLoading(true);
-      const result = await api.getUsers(1, 100);
-      const userList = result.users || result;
-      setUsers(userList);
-    }
-    catch (err: any) { toast.error(err.message); }
-    finally { setLoading(false); }
-  };
-
-  useEffect(() => { fetchUsers(); }, []);
-
   const handleCreate = async () => {
     if (!form.name || !form.email || !form.password) {
       toast.error('Vui lòng điền đầy đủ thông tin bắt buộc');
@@ -163,24 +151,11 @@ export default function UserManagementPage() {
     return <div className="text-center py-20 text-gray-400">Bạn không có quyền truy cập trang này</div>;
   }
 
-  if (loading) {
-    return <div className="flex items-center justify-center h-64">
-      <div className="animate-spin h-8 w-8 border-4 border-primary-500 border-t-transparent rounded-full" />
-    </div>;
-  }
-
-  const filtered = users.filter(u =>
-    u.name.toLowerCase().includes(search.toLowerCase()) ||
-    u.email.toLowerCase().includes(search.toLowerCase()) ||
-    (u.department || '').toLowerCase().includes(search.toLowerCase()) ||
-    (u.position || '').toLowerCase().includes(search.toLowerCase())
-  );
-
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Quản lý người dùng</h1>
+          <h1 className="text-heading font-bold text-gray-900">Quản lý người dùng</h1>
           <p className="text-gray-500 mt-1">Thêm, sửa, xóa và phân quyền cho người dùng trong hệ thống</p>
         </div>
         <button
@@ -198,115 +173,52 @@ export default function UserManagementPage() {
         </button>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <p className="text-sm text-gray-500">Quản trị viên</p>
-          <p className="text-2xl font-bold text-red-600 mt-1">{users.filter(u => u.role === 'ADMIN').length}</p>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <p className="text-sm text-gray-500">Người dùng</p>
-          <p className="text-2xl font-bold text-blue-600 mt-1">{users.filter(u => u.role === 'USER').length}</p>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <p className="text-sm text-gray-500">Có thể phê duyệt</p>
-          <p className="text-2xl font-bold text-violet-600 mt-1">{users.filter(u => u.canApprove).length}</p>
-        </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <p className="text-sm text-gray-500">Tổng số</p>
-          <p className="text-2xl font-bold text-gray-700 mt-1">{users.length}</p>
-        </div>
-      </div>
+      <UserDirectoryControls directory={directory} />
 
-      {/* Search */}
-      <div className="bg-white rounded-xl shadow-sm border px-4 py-3">
-        <input
-          className="w-full text-sm outline-none"
-          placeholder="🔍 Tìm kiếm theo tên, email, phòng ban, chức vụ..."
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
-      </div>
-
-      {/* Users Table */}
-      <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-        <table className="w-full">
-          <thead className="bg-gray-50">
+      <div className="overflow-x-auto rounded-xl border bg-white shadow-sm">
+        <table className="w-full min-w-[710px] table-fixed text-sm">
+          <thead className="bg-gray-50 text-slate-700">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Họ tên</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Phòng ban</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Chức vụ</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Vai trò</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Phê duyệt</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ngày tạo</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Thao tác</th>
+              <th scope="col" className="w-[34%] px-3 py-3 text-left xl:w-[18%]">
+                Họ tên<span className="xl:hidden"> và email</span>
+              </th>
+              <th scope="col" className="hidden w-[23%] px-3 py-3 text-left xl:table-cell">Email</th>
+              <th scope="col" className="px-3 py-3 text-left">Phòng ban</th>
+              <th scope="col" className="px-3 py-3 text-left">Chức vụ</th>
+              <th scope="col" className="w-24 px-3 py-3 text-left">Vai trò</th>
+              <th scope="col" className="w-24 px-3 py-3 text-left">Phê duyệt</th>
+              <th scope="col" className="w-28 px-3 py-3 text-left">Ngày tạo</th>
+              <th scope="col" className="sticky right-0 w-12 bg-gray-50 px-2 py-3">
+                <span className="sr-only">Thao tác</span>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {filtered.map(u => (
-              <tr key={u.id} className="hover:bg-gray-50">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-primary-100 flex items-center justify-center text-primary-700 font-bold text-sm">
-                      {u.name.charAt(0)}
-                    </div>
-                    <span className="text-sm font-medium text-gray-900">{u.name}</span>
-                  </div>
-                </td>
-                <td className="px-4 py-3 text-sm text-gray-600">{u.email}</td>
-                <td className="px-4 py-3 text-sm text-gray-600">{u.department || '-'}</td>
-                <td className="px-4 py-3 text-sm text-gray-600">{u.position || '-'}</td>
-                <td className="px-4 py-3">
-                  <span className={`text-xs font-medium px-2 py-1 rounded ${roleColors[u.role]}`}>
-                    {roleLabels[u.role]}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  {u.canApprove ? (
-                    <span className="text-xs font-medium px-2 py-1 rounded bg-green-100 text-green-700">Có</span>
-                  ) : (
-                    <span className="text-xs font-medium px-2 py-1 rounded bg-gray-100 text-gray-600">Không</span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-sm text-gray-500">
-                  {u.createdAt ? format(new Date(u.createdAt), 'dd/MM/yyyy', { locale: vi }) : '-'}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => openDetail(u)}
-                      className="text-xs px-2 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200"
-                    >
-                      Chi tiết
-                    </button>
-                    <button
-                      onClick={() => openEdit(u)}
-                      className="text-xs px-2 py-1 bg-blue-50 text-blue-700 rounded hover:bg-blue-100"
-                    >
-                      Sửa
-                    </button>
-                    <button
-                      onClick={() => openResetPw(u)}
-                      className="text-xs px-2 py-1 bg-yellow-50 text-yellow-700 rounded hover:bg-yellow-100"
-                    >
-                      Đổi MK
-                    </button>
-                    {u.id !== currentUser?.id && (
-                      <button
-                        onClick={() => handleDelete(u)}
-                        className="text-xs px-2 py-1 bg-red-50 text-red-700 rounded hover:bg-red-100"
-                      >
-                        Xóa
-                      </button>
-                    )}
-                  </div>
+              <tr key={u.id} className="group hover:bg-gray-50">
+                <th scope="row" className="break-words px-3 py-3 text-left font-semibold">
+                  {u.name}
+                  <p className="break-all font-normal text-slate-600 xl:hidden">{u.email}</p>
+                </th>
+                <td className="hidden break-all px-3 py-3 xl:table-cell">{u.email}</td>
+                <td className="break-words px-3 py-3">{u.department || '—'}</td>
+                <td className="break-words px-3 py-3">{u.position || '—'}</td>
+                <td className="px-3 py-3">{roleLabels[u.role]}</td>
+                <td className="px-3 py-3">{u.canApprove ? 'Có' : 'Không'}</td>
+                <td className="px-3 py-3">{displayDate(u.createdAt)}</td>
+                <td className="sticky right-0 bg-white px-2 py-3 group-hover:bg-gray-50">
+                  <RowActions label={u.name} items={[
+                    { label: 'Chi tiết', run: () => openDetail(u) },
+                    { label: 'Sửa', run: () => openEdit(u) },
+                    { label: 'Đổi mật khẩu', run: () => openResetPw(u) },
+                    ...(u.id !== currentUser.id ? [{ label: 'Xóa', run: () => handleDelete(u), destructive: true }] : []),
+                  ]} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {filtered.length === 0 && (
+        {!loading && !directory.error && filtered.length === 0 && (
           <div className="py-8 text-center text-gray-400">
             Không tìm thấy người dùng nào
           </div>
@@ -334,7 +246,7 @@ export default function UserManagementPage() {
               {/* Create Modal */}
               {modal === 'create' && (
                 <>
-                  <h3 className="text-lg font-semibold mb-4">Tạo người dùng mới</h3>
+                  <h3 className="text-base font-semibold mb-4">Tạo người dùng mới</h3>
                   <div className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Họ tên *</label>
@@ -388,11 +300,11 @@ export default function UserManagementPage() {
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">Vai trò hệ thống</label>
                       <div className="flex gap-4">
-                        <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-blue-50"
+                        <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-slate-50"
                           style={{ borderColor: form.role === 'USER' ? '#2563eb' : '#d1d5db', backgroundColor: form.role === 'USER' ? '#eff6ff' : '' }}>
                           <input type="radio" name="createRole" checked={form.role === 'USER'}
                             onChange={() => setForm({ ...form, role: 'USER' })}
-                            className="w-4 h-4 text-blue-600" />
+                            className="w-4 h-4 text-slate-600" />
                           <span className="text-sm font-medium text-gray-700">Người dùng</span>
                         </label>
                         <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-red-50"
@@ -405,14 +317,14 @@ export default function UserManagementPage() {
                       </div>
                     </div>
                     <div>
-                      <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-violet-50"
+                      <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-slate-50"
                         style={{ borderColor: form.canApprove ? '#7c3aed' : '#d1d5db', backgroundColor: form.canApprove ? '#f5f3ff' : '' }}>
                         <input type="checkbox" checked={form.canApprove}
                           onChange={e => setForm({ ...form, canApprove: e.target.checked })}
-                          className="w-4 h-4 text-violet-600 rounded" />
+                          className="w-4 h-4 text-slate-600 rounded" />
                         <span className="text-sm font-medium text-gray-700">Có quyền phê duyệt</span>
                       </label>
-                      <p className="text-xs text-gray-400 mt-1 ml-1">Cho phép người dùng phê duyệt tài liệu và quy trình</p>
+                      <p className="text-sm text-gray-400 mt-1 ml-1">Cho phép người dùng phê duyệt tài liệu và quy trình</p>
                     </div>
                   </div>
                   <div className="flex gap-2 mt-6 justify-end">
@@ -425,7 +337,7 @@ export default function UserManagementPage() {
               {/* Edit Modal */}
               {modal === 'edit' && selectedUser && (
                 <>
-                  <h3 className="text-lg font-semibold mb-4">Chỉnh sửa người dùng</h3>
+                  <h3 className="text-base font-semibold mb-4">Chỉnh sửa người dùng</h3>
                   <div className="space-y-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Họ tên</label>
@@ -465,11 +377,11 @@ export default function UserManagementPage() {
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">Vai trò hệ thống</label>
                       <div className="flex gap-4">
-                        <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-blue-50"
+                        <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-slate-50"
                           style={{ borderColor: editForm.role === 'USER' ? '#2563eb' : '#d1d5db', backgroundColor: editForm.role === 'USER' ? '#eff6ff' : '' }}>
                           <input type="radio" name="editRole" checked={editForm.role === 'USER'}
                             onChange={() => setEditForm({ ...editForm, role: 'USER' })}
-                            className="w-4 h-4 text-blue-600" />
+                            className="w-4 h-4 text-slate-600" />
                           <span className="text-sm font-medium text-gray-700">Người dùng</span>
                         </label>
                         <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-red-50"
@@ -482,11 +394,11 @@ export default function UserManagementPage() {
                       </div>
                     </div>
                     <div>
-                      <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-violet-50"
+                      <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-slate-50"
                         style={{ borderColor: editForm.canApprove ? '#7c3aed' : '#d1d5db', backgroundColor: editForm.canApprove ? '#f5f3ff' : '' }}>
                         <input type="checkbox" checked={editForm.canApprove}
                           onChange={e => setEditForm({ ...editForm, canApprove: e.target.checked })}
-                          className="w-4 h-4 text-violet-600 rounded" />
+                          className="w-4 h-4 text-slate-600 rounded" />
                         <span className="text-sm font-medium text-gray-700">Có quyền phê duyệt</span>
                       </label>
                     </div>
@@ -502,16 +414,16 @@ export default function UserManagementPage() {
               {modal === 'detail' && selectedUser && (
                 <>
                   <div className="flex items-center gap-4 mb-5">
-                    <div className="w-14 h-14 rounded-full bg-primary-100 flex items-center justify-center text-primary-700 font-bold text-xl">
+                    <div className="w-14 h-14 rounded-full bg-primary-100 flex items-center justify-center text-primary-700 font-bold text-base">
                       {selectedUser.name.charAt(0)}
                     </div>
                     <div>
-                      <h3 className="text-lg font-semibold text-gray-900">{selectedUser.name}</h3>
-                      <span className={`text-xs font-medium px-2 py-1 rounded ${roleColors[selectedUser.role]}`}>
+                      <h3 className="text-base font-semibold text-gray-900">{selectedUser.name}</h3>
+                      <span className={`text-sm font-medium px-2 py-1 rounded ${roleColors[selectedUser.role]}`}>
                         {roleLabels[selectedUser.role]}
                       </span>
                       {selectedUser.canApprove && (
-                        <span className="text-xs font-medium px-2 py-1 rounded bg-violet-100 text-violet-700 ml-1">Phê duyệt</span>
+                        <span className="text-sm font-medium px-2 py-1 rounded bg-slate-100 text-slate-700 ml-1">Phê duyệt</span>
                       )}
                     </div>
                   </div>
@@ -530,22 +442,22 @@ export default function UserManagementPage() {
                     </div>
                     <div className="flex justify-between py-2 border-b">
                       <span className="text-gray-500">Vai trò hệ thống</span>
-                      <span className={`text-xs font-medium px-2 py-1 rounded ${roleColors[selectedUser.role]}`}>
+                      <span className={`text-sm font-medium px-2 py-1 rounded ${roleColors[selectedUser.role]}`}>
                         {roleLabels[selectedUser.role]}
                       </span>
                     </div>
                     <div className="flex justify-between items-center py-2 border-b">
                       <span className="text-gray-500">Quyền phê duyệt</span>
                       {selectedUser.canApprove ? (
-                        <span className="text-xs font-medium px-2 py-1 rounded bg-green-100 text-green-700">Có</span>
+                        <span className="text-sm font-medium px-2 py-1 rounded bg-green-100 text-green-700">Có</span>
                       ) : (
-                        <span className="text-xs font-medium px-2 py-1 rounded bg-gray-100 text-gray-600">Không</span>
+                        <span className="text-sm font-medium px-2 py-1 rounded bg-gray-100 text-gray-600">Không</span>
                       )}
                     </div>
                     <div className="flex justify-between py-2">
                       <span className="text-gray-500">Ngày tạo</span>
                       <span className="font-medium">
-                        {selectedUser.createdAt ? format(new Date(selectedUser.createdAt), 'dd/MM/yyyy HH:mm', { locale: vi }) : '-'}
+                        {selectedUser.createdAt ? displayDate(selectedUser.createdAt, 'dd/MM/yyyy HH:mm') : '-'}
                       </span>
                     </div>
                   </div>
@@ -559,7 +471,7 @@ export default function UserManagementPage() {
               {/* Reset Password Modal */}
               {modal === 'resetPw' && selectedUser && (
                 <>
-                  <h3 className="text-lg font-semibold mb-2">Đặt lại mật khẩu</h3>
+                  <h3 className="text-base font-semibold mb-2">Đặt lại mật khẩu</h3>
                   <p className="text-sm text-gray-500 mb-4">
                     Đặt mật khẩu mới cho <span className="font-medium text-gray-700">{selectedUser.name}</span>
                   </p>
@@ -575,7 +487,7 @@ export default function UserManagementPage() {
                   </div>
                   <div className="flex gap-2 mt-5 justify-end">
                     <button onClick={() => setModal(null)} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm">Hủy</button>
-                    <button onClick={handleResetPassword} className="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 text-sm">Đặt lại mật khẩu</button>
+                    <button onClick={handleResetPassword} className="px-4 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-700 text-sm">Đặt lại mật khẩu</button>
                   </div>
                 </>
               )}

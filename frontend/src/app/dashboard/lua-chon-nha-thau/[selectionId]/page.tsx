@@ -1,18 +1,20 @@
 'use client';
 
+import { AttachmentPreview } from '@/components/AttachmentPreview';
+
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import { useRecallApproval } from '@/lib/use-recall-approval';
 import { ContractorSelection, ProcurementStep } from '@/lib/types';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { SmartFormField, FieldDef } from '@/components/SmartFormField';
 import { LegalBasisField } from '@/components/LegalBasisField';
 import { getFieldsForStep, ATTACHMENT_ONLY } from '@/lib/lcnt-field-defs';
 import { ZipDownloadModal } from '@/components/ZipDownloadModal';
 import { HistoryModal } from '@/components/HistoryModal';
-import { OnlyOfficeFilePreview } from '@/components/OnlyOfficeFilePreview';
 import { motion } from 'framer-motion';
 import { WorkflowArrowStepper } from '@/components/WorkflowDocumentUI';
 import {
@@ -37,12 +39,12 @@ const STEP_STATUS_LABELS: Record<string, string> = {
 };
 const STEP_STATUS_COLORS: Record<string, string> = {
   NOT_STARTED: 'bg-gray-200 text-gray-600',
-  IN_PROGRESS: 'bg-blue-100 text-blue-700',
+  IN_PROGRESS: 'bg-slate-100 text-slate-700',
   COMPLETED: 'bg-green-100 text-green-700',
 };
 const APPROVAL_STATUS_COLORS: Record<string, string> = {
   NO_APPROVAL_REQUIRED: 'bg-gray-100 text-gray-500',
-  PENDING_APPROVAL: 'bg-orange-100 text-orange-700',
+  PENDING_APPROVAL: 'bg-slate-100 text-slate-700',
   APPROVED: 'bg-green-100 text-green-700',
   REJECTED: 'bg-red-100 text-red-700',
 };
@@ -64,6 +66,7 @@ export default function LCNTProcessDetailPage() {
   const selectionId = params.selectionId as string;
 
   const [selection, setSelection] = useState<ContractorSelection | null>(null);
+  const recall = useRecallApproval(selection?.steps?.filter(step => step.approvalStatus === 'PENDING_APPROVAL').map(step => step.id).join(',') || '');
   const [loading, setLoading] = useState(true);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -411,7 +414,7 @@ export default function LCNTProcessDetailPage() {
             className="text-sm text-gray-500 hover:text-gray-700 mb-1">
             ← Quay lại danh sách gói thầu
           </button>
-          <h1 className="text-xl font-bold text-gray-900">{selection.tenGoiThau}</h1>
+          <h1 className="text-base font-bold text-gray-900">{selection.tenGoiThau}</h1>
           <p className="text-sm text-gray-500">
             {METHOD_LABELS[selection.procurementMethod]}
             {selection.qdKhlcnt && ` · QĐ: ${((selection.qdKhlcnt.data as any)?.tenDuAn) || ''}`}
@@ -421,7 +424,7 @@ export default function LCNTProcessDetailPage() {
           {selection.projectId && (
             <button
               onClick={() => setShowHistory(true)}
-              className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-colors border border-indigo-100"
+              className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-colors border border-slate-100"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -431,7 +434,7 @@ export default function LCNTProcessDetailPage() {
           )}
           {steps.every(s => s.status === 'COMPLETED') && (
             <button onClick={() => setShowZipModal(true)}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 flex items-center gap-2">
+              className="px-4 py-2 bg-primary-600 text-white rounded-lg text-sm font-medium hover:bg-primary-700 flex items-center gap-2">
               📦 Tải toàn bộ file
             </button>
           )}
@@ -462,30 +465,34 @@ export default function LCNTProcessDetailPage() {
           getFieldsForStep(currentStep.stepKey, selection.procurementMethod),
           templateFieldKeys,
         );
-        const canEdit = currentStep.status !== 'COMPLETED';
-        const canRequestApproval = currentStep.requiresApproval && currentStep.approvalStatus === 'NO_APPROVAL_REQUIRED';
+        const canEdit = currentStep.status !== 'COMPLETED' &&
+          currentStep.approvalStatus !== 'APPROVED' && currentStep.approvalStatus !== 'PENDING_APPROVAL';
+        const canRequestApproval =
+          currentStep.requiresApproval &&
+          (currentStep.approvalStatus === 'NO_APPROVAL_REQUIRED' ||
+            currentStep.approvalStatus === 'REJECTED');
         const canApproveStep = currentStep.approvalStatus === 'PENDING_APPROVAL';
-        const canComplete = currentStep.status !== 'COMPLETED' && !canRequestApproval;
+        const canComplete = currentStep.status !== 'COMPLETED' && (!currentStep.requiresApproval || currentStep.approvalStatus === 'APPROVED');
         const attachments = getAttachments(currentStep);
 
         return (
           <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
             {/* Step header */}
-            <div className="px-6 py-4 bg-indigo-50 border-b flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50 border-b flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-semibold text-indigo-900">{currentStep.title}</h3>
+                <h3 className="text-base font-semibold text-slate-900">{currentStep.title}</h3>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${STEP_STATUS_COLORS[currentStep.status]}`}>
+                  <span className={`text-sm px-2 py-0.5 rounded-full ${STEP_STATUS_COLORS[currentStep.status]}`}>
                     {STEP_STATUS_LABELS[currentStep.status]}
                   </span>
                   {currentStep.requiresApproval && (
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${APPROVAL_STATUS_COLORS[currentStep.approvalStatus]}`}>
+                    <span className={`text-sm px-2 py-0.5 rounded-full ${APPROVAL_STATUS_COLORS[currentStep.approvalStatus]}`}>
                       {APPROVAL_STATUS_LABELS[currentStep.approvalStatus]}
                     </span>
                   )}
                   {currentStep.completedAt && (
-                    <span className="text-xs text-gray-400">
-                      Hoàn thành: {format(new Date(currentStep.completedAt), 'dd/MM/yyyy HH:mm', { locale: vi })}
+                    <span className="text-sm text-gray-400">
+                      Hoàn thành: {displayDate(currentStep.completedAt, 'dd/MM/yyyy HH:mm')}
                     </span>
                   )}
                 </div>
@@ -493,14 +500,14 @@ export default function LCNTProcessDetailPage() {
               <div className="flex gap-2">
                 {canEdit && canComplete && (
                   <button onClick={handleComplete}
-                    className="text-xs px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700">
+                    className="text-sm px-3 py-1.5 bg-slate-700 text-white rounded-lg hover:bg-slate-700">
                     ✓ Hoàn thành
                   </button>
                 )}
-                {currentStep.status === 'COMPLETED' && (
+                {(currentStep.status === 'COMPLETED' || currentStep.approvalStatus === 'APPROVED') && (
                   <button onClick={handleReopen}
-                    className="text-xs px-3 py-1.5 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600">
-                    ↺ Mở lại
+                    className="text-sm px-3 py-1.5 bg-slate-700 text-white rounded-lg hover:bg-slate-700">
+                    ↺ Mở lại để sửa
                   </button>
                 )}
               </div>
@@ -509,8 +516,8 @@ export default function LCNTProcessDetailPage() {
             <div className="p-6 space-y-5">
               {/* Auto-fill notice */}
               {Object.keys(autoFillData).length > 0 && currentStep.status === 'NOT_STARTED' && (
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                  <p className="text-sm text-blue-700">💡 Các trường thông tin đã được tự động điền từ bước trước.</p>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-sm text-slate-700">💡 Các trường thông tin đã được tự động điền từ bước trước.</p>
                 </div>
               )}
 
@@ -519,7 +526,7 @@ export default function LCNTProcessDetailPage() {
                 <div className="bg-red-50 border border-red-200 rounded-lg p-3">
                   <p className="text-sm font-medium text-red-800">⚠️ Bước đã bị từ chối</p>
                   {currentStep.approvalComment && (
-                    <p className="text-xs text-red-600 mt-1">Lý do: {currentStep.approvalComment}</p>
+                    <p className="text-sm text-red-600 mt-1">Lý do: {currentStep.approvalComment}</p>
                   )}
                 </div>
               )}
@@ -527,19 +534,19 @@ export default function LCNTProcessDetailPage() {
               {/* Approval history */}
               {currentStep.approvalRequests && currentStep.approvalRequests.length > 0 && (
                 <div>
-                  <p className="text-xs font-semibold text-gray-500 mb-2">Lịch sử phê duyệt:</p>
+                  <p className="text-sm font-semibold text-gray-500 mb-2">Lịch sử phê duyệt:</p>
                   <div className="space-y-1.5">
                     {currentStep.approvalRequests.map((ar: any) => (
-                      <div key={ar.id} className="flex items-center gap-2 text-xs bg-gray-50 rounded-lg px-3 py-2">
+                      <div key={ar.id} className="flex items-center gap-2 text-sm bg-gray-50 rounded-lg px-3 py-2">
                         <span className={'font-medium ' + (
                           ar.action === 'APPROVED' ? 'text-green-600' :
-                          ar.action === 'REJECTED' ? 'text-red-600' : 'text-orange-600'
+                          ar.action === 'REJECTED' ? 'text-red-600' : 'text-slate-600'
                         )}>
                           {ar.action === 'APPROVED' ? '✅ Phê duyệt' :
                            ar.action === 'REJECTED' ? '❌ Từ chối' : '⏳ Trình duyệt'}
                         </span>
                         <span className="text-gray-500">{ar.user?.name || ar.userId}</span>
-                        <span className="text-gray-400">{format(new Date(ar.createdAt), 'dd/MM/yyyy HH:mm', { locale: vi })}</span>
+                        <span className="text-gray-400">{displayDate(ar.createdAt, 'dd/MM/yyyy HH:mm')}</span>
                         {ar.comment && <span className="text-gray-400 italic">- {ar.comment}</span>}
                       </div>
                     ))}
@@ -575,7 +582,7 @@ export default function LCNTProcessDetailPage() {
                           </div>
                         ) : (
                           <div key={f.key} className="col-span-2">
-                            <label className="block text-xs font-medium text-gray-500 mb-1">
+                            <label className="block text-sm font-medium text-gray-500 mb-1">
                               {f.label}
                             </label>
                             {legalBasis.length > 0 ? (
@@ -606,7 +613,7 @@ export default function LCNTProcessDetailPage() {
                         />
                       ) : (
                         <div key={f.key} className={f.type === 'textarea' ? 'col-span-2' : ''}>
-                          <label className="block text-xs font-medium text-gray-500 mb-1">{f.label}</label>
+                          <label className="block text-sm font-medium text-gray-500 mb-1">{f.label}</label>
                           <p className="text-sm">{String(stepFormData[f.key] ?? '') || '-'}</p>
                         </div>
                       );
@@ -626,7 +633,7 @@ export default function LCNTProcessDetailPage() {
                         )}
                         {cdtFields.length > 0 && (
                           <div className="border-l-4 border-l-blue-500 pl-4">
-                            <h4 className="text-sm font-semibold text-blue-700 mb-3">🏛 Thông tin Chủ đầu tư</h4>
+                            <h4 className="text-sm font-semibold text-slate-700 mb-3">🏛 Thông tin Chủ đầu tư</h4>
                             {renderFields(cdtFields)}
                           </div>
                         )}
@@ -656,11 +663,11 @@ export default function LCNTProcessDetailPage() {
                         <div key={idx} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border">
                           <div className="min-w-0">
                             <p className="text-sm font-medium text-gray-700 truncate">{att.fileName}</p>
-                            {att.ghiChu && <p className="text-xs text-gray-400 italic">Ghi chú: {att.ghiChu}</p>}
+                            {att.ghiChu && <p className="text-sm text-gray-400 italic">Ghi chú: {att.ghiChu}</p>}
                           </div>
                           <div className="flex gap-1 shrink-0 ml-2">
                             <button onClick={() => handlePreviewFile(att.path)}
-                              className="text-xs px-2.5 py-1 bg-blue-50 text-blue-700 rounded hover:bg-blue-100">👁 Xem</button>
+                              className="text-sm px-2.5 py-1 bg-slate-50 text-slate-700 rounded hover:bg-slate-100">👁 Xem</button>
                             <button onClick={async () => {
                               try {
                                 const { url } = await api.getLCNTFileUrl(att.path);
@@ -668,10 +675,10 @@ export default function LCNTProcessDetailPage() {
                                 a.href = url; a.download = att.fileName || displayFilename(att.path); a.click();
                               } catch { toast.error('Lỗi tải file'); }
                             }}
-                              className="text-xs px-2.5 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200">📥</button>
+                              className="text-sm px-2.5 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200">📥</button>
                             {canEdit && (
                               <button onClick={() => handleDeleteAttachment(att.path)}
-                                className="text-xs px-2.5 py-1 bg-red-50 text-red-600 rounded hover:bg-red-100">🗑️ Xóa</button>
+                                className="text-sm px-2.5 py-1 bg-red-50 text-red-600 rounded hover:bg-red-100">🗑️ Xóa</button>
                             )}
                           </div>
                         </div>
@@ -684,11 +691,11 @@ export default function LCNTProcessDetailPage() {
                   {canEdit && (
                     <div className="flex gap-3">
                       <button onClick={() => fileInputRef.current?.click()} disabled={uploading}
-                        className="px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-500 hover:border-indigo-400 hover:text-indigo-600 transition-colors disabled:opacity-50">
+                        className="px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-500 hover:border-slate-400 hover:text-slate-600 transition-colors disabled:opacity-50">
                         {uploading ? 'Đang tải lên...' : '📎 Chọn file tải lên'}
                       </button>
                       <input type="text"
-                        className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-200"
+                        className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-700"
                         placeholder="Ghi chú (tùy chọn)"
                         value={uploadGhiChu} onChange={e => setUploadGhiChu(e.target.value)} disabled={uploading} />
                     </div>
@@ -701,7 +708,7 @@ export default function LCNTProcessDetailPage() {
                 <div>
                   <h4 className="text-sm font-semibold text-gray-700 mb-2">Loại gói thầu (cho Thanh toán)</h4>
                   <select
-                    className="w-full md:w-1/2 border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-200"
+                    className="w-full md:w-1/2 border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-700"
                     value={contractPackageType}
                     onChange={e => setContractPackageType(e.target.value)}
                   >
@@ -723,14 +730,21 @@ export default function LCNTProcessDetailPage() {
                 )}
                 {canRequestApproval && fields.length > 0 && (
                   <button onClick={() => { setApprovalMode('request'); setShowApprovalModal(true); }}
-                    className="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm">
+                    className="px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 text-sm">
                     📤 Trình phê duyệt
+                  </button>
+                )}
+                {recall.canRecall(currentStep.id) && canApproveStep && (
+                  <button type="button" disabled={!!recall.recallingId}
+                    onClick={() => recall.recall(currentStep.id, loadSelection)}
+                    className="btn-secondary disabled:opacity-50">
+                    {recall.recallingId ? 'Đang thu hồi…' : 'Thu hồi để chỉnh sửa'}
                   </button>
                 )}
                 {canApproveStep && (
                   <>
                     <button onClick={() => { setApprovalMode('approve'); setApprovalComment(''); setShowApprovalModal(true); }}
-                      className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm">
+                      className="px-4 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-700 text-sm">
                       ✅ Phê duyệt
                     </button>
                     <button onClick={() => { setApprovalMode('reject'); setApprovalComment(''); setShowApprovalModal(true); }}
@@ -744,12 +758,12 @@ export default function LCNTProcessDetailPage() {
                     <button
                       onClick={() => void handlePreviewGeneratedDocx(currentStep)}
                       disabled={saving}
-                      className="px-4 py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-700 text-sm disabled:opacity-50"
+                      className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm disabled:opacity-50"
                     >
                       👁 Xem DOCX
                     </button>
                     <button onClick={handleDownloadDocx}
-                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+                      className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm">
                       📥 Tải DOCX
                     </button>
                   </>
@@ -771,7 +785,7 @@ export default function LCNTProcessDetailPage() {
       {showApprovalModal && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6">
-            <h3 className="text-lg font-semibold mb-4">
+            <h3 className="text-base font-semibold mb-4">
               {approvalMode === 'request' ? '📤 Trình phê duyệt' :
                approvalMode === 'approve' ? '✅ Phê duyệt bước' :
                '❌ Từ chối bước'}
@@ -809,9 +823,9 @@ export default function LCNTProcessDetailPage() {
                 onClick={approvalMode === 'request' ? handleRequestApproval :
                          approvalMode === 'approve' ? handleApprove : handleReject}
                 className={'px-4 py-2 text-white rounded-lg text-sm font-medium ' + (
-                  approvalMode === 'approve' ? 'bg-green-600 hover:bg-green-700' :
+                  approvalMode === 'approve' ? 'bg-slate-700 hover:bg-slate-700' :
                   approvalMode === 'reject' ? 'bg-red-500 hover:bg-red-600' :
-                  'bg-orange-500 hover:bg-orange-600'
+                  'bg-primary-500 hover:bg-primary-600'
                 )}>
                 {approvalMode === 'request' ? 'Gửi phê duyệt' :
                  approvalMode === 'approve' ? 'Phê duyệt' : 'Từ chối'}
@@ -836,7 +850,7 @@ export default function LCNTProcessDetailPage() {
         title="Lịch sử Lựa chọn nhà thầu"
       />
       {previewPath && (
-        <OnlyOfficeFilePreview objectPath={previewPath} onClose={() => setPreviewPath(null)} />
+        <AttachmentPreview source="lcnt" path={previewPath} onClose={() => setPreviewPath(null)} />
       )}
     </div>
   );

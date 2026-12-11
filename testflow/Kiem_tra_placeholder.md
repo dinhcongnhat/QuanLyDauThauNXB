@@ -1,46 +1,52 @@
-# Báo cáo kiểm thử luồng hồ sơ
+# Kiểm thử mẫu Word trong luồng thiết bị
 
-- Ngày sinh bộ kiểm thử: 2026-07-31T02:46:28.544Z
-- Dự án: Dự án đầu tư trang thiết bị công nghệ thông tin năm 2026
-- Gói thầu được nối xuyên suốt: Gói thầu tư vấn lập hồ sơ mời thầu và đánh giá hồ sơ dự thầu
-- Số hợp đồng dùng để nối thanh toán: 12/2026/HĐTV-NXB
-- Số căn cứ pháp lý: 4
-- Số DOCX đã xuất: 17
+DOCX sinh thành công: 43. Không có placeholder còn sót.
+Hai phiếu trình ký nhận thông tin người soạn, thủ trưởng đơn vị, ngày ký và danh sách gói thầu.
+Dự toán: ghép phụ lục chứa bảng và ảnh thành công. LCNT: đủ 3 hình thức. Thanh toán: đủ 3 loại gói.
+Bảng tiến độ cung cấp sử dụng tệp đính kèm.
 
-## Kết quả placeholder
+## File được xuất
 
-- Không còn placeholder dạng `{{...}}` trong `document.xml`, header hoặc footer của tất cả file đã xuất.
-- Bốn căn cứ tạo thành bốn Word paragraph độc lập trong các mẫu có `{{CanCu}}`.
-- Bốn mẫu Thanh toán/Gói thầu tư vấn không có `{{CanCu}}`, vì vậy không hiển thị hoặc tự chèn căn cứ.
-- Ba gói thầu được nối bằng dấu phẩy tại `{{TenCacGoiThau}}`, tạo đủ ba hàng bảng và ba dòng chi phí.
-- Tên gói thầu tư vấn và số hợp đồng được nối từ Chỉ định thầu xuống bốn hồ sơ Thanh toán.
-- Phụ lục khái toán đã được ghép vào Quyết định phê duyệt Dự toán; marker ghép và tên file tạm không còn trong kết quả.
-
-## Danh sách căn cứ
-
-1. Căn cứ Luật số 22/2023/QH15 ngày 23 tháng 6 năm 2023 của Quốc hội khóa XV, Kỳ họp thứ 5 đấu thầu;
-2. Căn cứ Luật số 57/2024/QH15 ngày 29 tháng 11 năm 2024 của Quốc hội sửa đổi, bổ sung một số điều của Luật Quy hoạch, Luật Đầu tư, Luật Đầu tư theo phương thức đối tác công tư và Luật Đấu thầu;
-3. Căn cứ Luật số 90/2025/QH15 ngày 25 tháng 6 năm 2025 của Quốc hội sửa đổi, bổ sung một số điều của Luật Đấu thầu, Luật Đầu tư theo phương thức đối tác công tư, Luật Hải quan, Luật thuế giá trị gia tăng, Luật thuế xuất khẩu, thuế nhập khẩu, Luật Đầu tư, Luật Đầu tư công, Luật Quản lý, sử dụng tài sản công;
-4. Căn cứ Nghị định số 214/2025/NĐ-CP ngày 04 tháng 8 năm 2025 của Chính phủ quy định chi tiết một số điều và biện pháp thi hành Luật Đấu thầu về lựa chọn nhà thầu;
-
-## Danh sách file
-
-| STT | File | Hồ sơ | Dung lượng | Placeholder còn sót |
-|---:|---|---|---:|---:|
-| 1 | 01_Phieu_trinh_ky_Du_toan.docx | Phiếu trình ký Dự toán | 380.467 byte | 0 |
-| 2 | 02_To_trinh_phe_duyet_Du_toan.docx | Tờ trình Dự toán | 787.311 byte | 0 |
-| 3 | 02b_To_trinh_phe_duyet_Du_toan_kem_Phu_luc.docx | Tờ trình Dự toán kèm phụ lục khái toán | 793.700 byte | 0 |
-| 4 | 05_To_trinh_phe_duyet_KHLCNT.docx | Tờ trình KHLCNT | 913.021 byte | 0 |
-| 5 | 04_Phieu_trinh_ky_KHLCNT.docx | Phiếu trình ký KHLCNT | 470.242 byte | 0 |
-| 6 | 06_Quyet_dinh_phe_duyet_KHLCNT.docx | Quyết định KHLCNT | 787.575 byte | 0 |
-| 7 | 03_Quyet_dinh_phe_duyet_Du_toan_kem_Phu_luc.docx | Quyết định Dự toán kèm phụ lục khái toán | 722.778 byte | 0 |
-| 8 | 00_Phu_luc_khai_toan_dinh_kem.docx | Phụ lục khái toán đầu vào | 9.472 byte | 0 |
-| 9 | 07_Thu_moi_hoan_thien_hop_dong.docx | Chỉ định thầu - thu_moi_hoan_thien | 717.143 byte | 0 |
-| 10 | 08_Bien_ban_hoan_thien_hop_dong.docx | Chỉ định thầu - bien_ban_hoan_thien | 734.498 byte | 0 |
-| 11 | 09_To_trinh_ket_qua_LCNT.docx | Chỉ định thầu - to_trinh_kqlcnt | 719.171 byte | 0 |
-| 12 | 10_Quyet_dinh_ket_qua_LCNT.docx | Chỉ định thầu - quyet_dinh_kqlcnt | 706.100 byte | 0 |
-| 13 | 11_Hop_dong_tu_van.docx | Chỉ định thầu - hop_dong | 752.598 byte | 0 |
-| 14 | 12_Bien_ban_ban_giao_san_pham.docx | Thanh toán - ban_giao_san_pham | 699.681 byte | 0 |
-| 15 | 13_Bien_ban_nghiem_thu_san_pham.docx | Thanh toán - nghiem_thu_san_pham | 728.062 byte | 0 |
-| 16 | 14_Bang_xac_dinh_gia_tri_khoi_luong_Mau_08a.docx | Thanh toán - mau_08a | 710.808 byte | 0 |
-| 17 | 15_Bien_ban_thanh_ly_hop_dong.docx | Thanh toán - thanh_ly_hop_dong | 702.631 byte | 0 |
+- Phiếu trình ký Dự toán.docx: 32696 bytes
+- Phiếu trình ký KHLCNT.docx: 32777 bytes
+- TT_DUTOAN.docx: 7743453 bytes
+- TT_DUTOAN_kem_phu_luc.docx: 7746099 bytes
+- QD_DUTOAN.docx: 159576 bytes
+- QD_DUTOAN_kem_phu_luc.docx: 162222 bytes
+- TT_KHLCNT.docx: 54711 bytes
+- QD_KHLCNT.docx: 53721 bytes
+- CHI_DINH_THAU_thu_moi_hoan_thien.docx: 862589 bytes
+- CHI_DINH_THAU_bien_ban_hoan_thien.docx: 518155 bytes
+- CHI_DINH_THAU_to_trinh_kqlcnt.docx: 743768 bytes
+- CHI_DINH_THAU_quyet_dinh_kqlcnt.docx: 2501295 bytes
+- CHI_DINH_THAU_hop_dong.docx: 602248 bytes
+- CHAO_HANG_CANH_TRANH_to_trinh_hsmt.docx: 764099 bytes
+- CHAO_HANG_CANH_TRANH_quyet_dinh_hsmt.docx: 706017 bytes
+- CHAO_HANG_CANH_TRANH_to_trinh_kqlcnt.docx: 855811 bytes
+- CHAO_HANG_CANH_TRANH_quyet_dinh_lcnt.docx: 753984 bytes
+- CHAO_HANG_CANH_TRANH_hop_dong.docx: 1298844 bytes
+- DAU_THAU_RONG_RAI_to_trinh_hsmt.docx: 752762 bytes
+- DAU_THAU_RONG_RAI_quyet_dinh_hsmt.docx: 705793 bytes
+- DAU_THAU_RONG_RAI_to_trinh_kqlcnt.docx: 652067 bytes
+- DAU_THAU_RONG_RAI_quyet_dinh_lcnt.docx: 762881 bytes
+- DAU_THAU_RONG_RAI_hop_dong.docx: 1253425 bytes
+- GOI_THAU_TU_VAN_ban_giao_san_pham.docx: 863245 bytes
+- GOI_THAU_TU_VAN_nghiem_thu_san_pham.docx: 731335 bytes
+- GOI_THAU_TU_VAN_mau_08a.docx: 447746 bytes
+- GOI_THAU_TU_VAN_thanh_ly_hop_dong.docx: 410997 bytes
+- GOI_THAU_PHI_TU_VAN_ban_giao_dich_vu.docx: 771323 bytes
+- GOI_THAU_PHI_TU_VAN_nghiem_thu_dich_vu.docx: 515092 bytes
+- GOI_THAU_PHI_TU_VAN_van_hanh_thu.docx: 771296 bytes
+- GOI_THAU_PHI_TU_VAN_mau_08a.docx: 450526 bytes
+- GOI_THAU_PHI_TU_VAN_thanh_ly_hop_dong.docx: 783866 bytes
+- GOI_THAU_TRIEN_KHAI_kiem_tra_dieu_kien.docx: 453016 bytes
+- GOI_THAU_TRIEN_KHAI_kiem_tra_nang_luc.docx: 466795 bytes
+- GOI_THAU_TRIEN_KHAI_kiem_tra_vat_tu.docx: 486722 bytes
+- GOI_THAU_TRIEN_KHAI_nghiem_thu_cai_dat.docx: 487442 bytes
+- GOI_THAU_TRIEN_KHAI_nghiem_thu_dao_tao.docx: 543870 bytes
+- GOI_THAU_TRIEN_KHAI_van_hanh_thu.docx: 526080 bytes
+- GOI_THAU_TRIEN_KHAI_nghiem_thu_tong_the.docx: 492665 bytes
+- GOI_THAU_TRIEN_KHAI_nhat_ky_cong_tac.docx: 456181 bytes
+- GOI_THAU_TRIEN_KHAI_nhat_ky_giam_sat.docx: 781434 bytes
+- GOI_THAU_TRIEN_KHAI_mau_08a.docx: 450786 bytes
+- GOI_THAU_TRIEN_KHAI_thanh_ly_hop_dong.docx: 783866 bytes

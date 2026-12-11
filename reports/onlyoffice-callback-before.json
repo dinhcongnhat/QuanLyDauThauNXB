@@ -1,0 +1,16 @@
+{
+  "testedAt": "2026-11-17T18:49:19.964625+00:00",
+  "checks": [
+    {
+      "name": "OnlyOffice callback contract HTTP 200",
+      "passed": false,
+      "detail": {
+        "http": 201
+      }
+    }
+  ],
+  "evidence": {
+    "dossierId": "b2ab859d-15d1-4195-9cf5-5897bac761e6",
+    "itemId": "24f3f7e3-1c99-418c-a0bc-8c65f33165a5"
+  }
+}

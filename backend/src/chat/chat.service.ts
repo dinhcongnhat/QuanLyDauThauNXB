@@ -1,3 +1,5 @@
+import { getChatAttachmentMimeType } from './chat-attachment-mime';
+import { requiredEnv } from '../utils/required-env';
 import {
   BadRequestException,
   ForbiddenException,
@@ -12,7 +14,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { randomUUID } from 'crypto';
-import { Server } from 'socket.io';
+import { Namespace } from 'socket.io';
 import { MinioService } from '../minio/minio.service';
 import { NotificationService } from '../notifications/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,16 +24,6 @@ const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const OFFICE_EXTENSIONS = new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']);
 const VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'ogg']);
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp']);
-const ALLOWED_EXTENSIONS = new Set([
-  ...OFFICE_EXTENSIONS,
-  ...VIDEO_EXTENSIONS,
-  ...IMAGE_EXTENSIONS,
-  'pdf',
-  'txt',
-  'zip',
-  'rar',
-  '7z',
-]);
 const ALLOWED_REACTIONS = new Set(['👍', '❤️', '😂', '😮', '😢', '🎉']);
 
 export type ChatMentionInput = {
@@ -81,7 +73,7 @@ const messageInclude = {
 
 @Injectable()
 export class ChatService {
-  private server?: Server;
+  private server?: Namespace;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -90,7 +82,7 @@ export class ChatService {
     private readonly jwtService: JwtService,
   ) {}
 
-  setServer(server: Server) {
+  setServer(server: Namespace) {
     this.server = server;
   }
 
@@ -107,6 +99,26 @@ export class ChatService {
     // messages for audit/filter compatibility, but realtime delivery is
     // shared across every page and workflow module of that project.
     return `project:${projectId}`;
+  }
+
+  async getAuthorizedRoomSockets(projectId: string, excludedSocketId?: string) {
+    const server = this.server;
+    if (!server) return undefined;
+    const sockets = await server.in(this.room(projectId)).fetchSockets();
+    const activeSockets = sockets.filter(({ id, data }) =>
+      id !== excludedSocketId && typeof data.userId === 'string' && data.sessionExpiresAt > Date.now(),
+    );
+    const userIds = [...new Set(activeSockets.map(({ data }) => data.userId as string))];
+    if (!userIds.length) return undefined;
+    const members = await this.prisma.projectMember.findMany({
+      where: { projectId, userId: { in: userIds } },
+      select: { userId: true, user: { select: { sessionVersion: true } } },
+    });
+    const versions = new Map(members.map(({ userId, user }) => [userId, user.sessionVersion]));
+    const recipients = activeSockets
+      .filter(({ data }) => versions.get(data.userId) === data.sessionVersion)
+      .map(({ id }) => id);
+    return recipients.length ? server.to(recipients) : undefined;
   }
 
   async assertProjectMember(projectId: string, userId: string) {
@@ -375,9 +387,10 @@ export class ChatService {
     }
 
     const message = await this.serializeMessage(created);
-    this.server?.to(this.room(projectId, moduleKey)).emit('message:new', message);
+    const recipients = await this.getAuthorizedRoomSockets(projectId);
+    recipients?.emit('message:new', message);
     // Compatibility event for clients during rolling deployment.
-    this.server?.to(this.room(projectId, moduleKey)).emit('new-message', message);
+    recipients?.emit('new-message', message);
 
     await this.notifyRecipients(
       projectId,
@@ -530,7 +543,8 @@ export class ChatService {
       orderBy: { createdAt: 'asc' },
     });
     const payload = { projectId, messageId, reactions };
-    this.server?.to(this.room(projectId)).emit('reaction:update', payload);
+    const recipients = await this.getAuthorizedRoomSockets(projectId);
+    recipients?.emit('reaction:update', payload);
     return payload;
   }
 
@@ -554,45 +568,21 @@ export class ChatService {
     }
     const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
     const extension = originalName.split('.').pop()?.toLowerCase() || '';
-    if (!ALLOWED_EXTENSIONS.has(extension)) {
+    const mimeType = getChatAttachmentMimeType(originalName);
+    if (!mimeType) {
       throw new BadRequestException('Định dạng tệp không được hỗ trợ');
-    }
-    const mimeType = (file.mimetype || '').toLowerCase();
-    const mimeMatches =
-      (IMAGE_EXTENSIONS.has(extension) && mimeType.startsWith('image/'))
-      || (VIDEO_EXTENSIONS.has(extension) && mimeType.startsWith('video/'))
-      || (extension === 'pdf' && mimeType === 'application/pdf')
-      || (
-        OFFICE_EXTENSIONS.has(extension)
-        && (
-          mimeType.includes('word')
-          || mimeType.includes('document')
-          || mimeType.includes('excel')
-          || mimeType.includes('sheet')
-          || mimeType.includes('powerpoint')
-          || mimeType.includes('presentation')
-          || mimeType === 'application/octet-stream'
-        )
-      )
-      || (
-        ['txt', 'zip', 'rar', '7z'].includes(extension)
-        && !mimeType.startsWith('image/')
-        && !mimeType.startsWith('video/')
-      );
-    if (!mimeMatches) {
-      throw new BadRequestException('MIME của tệp không khớp với phần mở rộng');
     }
 
     await this.cleanupOrphanAttachments();
     const objectPath = `chat/${projectId}/${randomUUID()}.${extension}`;
-    await this.minioService.upload(objectPath, file.buffer, file.mimetype);
+    await this.minioService.upload(objectPath, file.buffer, mimeType);
     const attachment = await this.prisma.projectMessageAttachment.create({
       data: {
         projectId,
         uploaderId: userId,
         objectPath,
         originalName,
-        mimeType: file.mimetype || 'application/octet-stream',
+        mimeType,
         size: file.size,
         kind: this.attachmentKind(extension),
       },
@@ -662,7 +652,7 @@ export class ChatService {
         lang: 'vi',
       },
     };
-    const secret = process.env.ONLYOFFICE_JWT_SECRET || 'onlyoffice-secret';
+    const secret = requiredEnv('ONLYOFFICE_JWT_SECRET');
     editorConfig.token = this.jwtService.sign(editorConfig, {
       secret,
       expiresIn: '1h',

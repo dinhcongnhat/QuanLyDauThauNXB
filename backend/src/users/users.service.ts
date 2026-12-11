@@ -7,16 +7,23 @@ import * as bcrypt from 'bcrypt';
 export class UsersService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(page: number = 1, limit: number = 50) {
+  async findAll(page = 1, limit = 50, query = '') {
+    const q = query.trim().slice(0, 200);
+    const where = q ? {
+      OR: ['name', 'email', 'department', 'position'].map(key => ({
+        [key]: { contains: q, mode: 'insensitive' as const },
+      })),
+    } : undefined;
     const skip = (page - 1) * limit;
     const [users, total] = await Promise.all([
       this.prisma.user.findMany({
+        where,
         select: { id: true, name: true, email: true, role: true, isInvestor: true, isContractor: true, department: true, position: true, createdAt: true, canApprove: true },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         take: limit,
         skip,
       }),
-      this.prisma.user.count(),
+      this.prisma.user.count({ where }),
     ]);
     return {
       users,
@@ -96,7 +103,11 @@ export class UsersService {
     const valid = await bcrypt.compare(oldPassword, user.password);
     if (!valid) throw new BadRequestException('Mật khẩu cũ không đúng');
     const hash = await bcrypt.hash(newPassword, 12);
-    await this.prisma.user.update({ where: { id: userId }, data: { password: hash } });
+    const updated = await this.prisma.user.updateMany({
+      where: { id: userId, sessionVersion: user.sessionVersion },
+      data: { password: hash, sessionVersion: { increment: 1 } },
+    });
+    if (updated.count !== 1) throw new BadRequestException('Mật khẩu đã thay đổi. Vui lòng thử lại.');
     return { message: 'Password changed' };
   }
 
@@ -104,7 +115,10 @@ export class UsersService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
     const hash = await bcrypt.hash(newPassword, 12);
-    await this.prisma.user.update({ where: { id: userId }, data: { password: hash } });
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { password: hash, sessionVersion: { increment: 1 } },
+    });
     return { message: 'Password reset' };
   }
 

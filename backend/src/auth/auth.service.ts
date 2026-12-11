@@ -15,12 +15,12 @@ export class AuthService {
   async login(email: string, password: string) {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException('Email hoặc mật khẩu không đúng.');
     }
 
     const valid = await bcrypt.compare(password, user.password);
     if (!valid) {
-      throw new UnauthorizedException('Invalid credentials');
+      throw new UnauthorizedException('Email hoặc mật khẩu không đúng.');
     }
 
     const resolved = await this.effectivePermissions.resolve(user.id);
@@ -33,6 +33,7 @@ export class AuthService {
 
     const payload = {
       sub: user.id,
+      sessionVersion: user.sessionVersion,
       email: user.email,
       role: user.role,
       permissions: effectivePermissions,

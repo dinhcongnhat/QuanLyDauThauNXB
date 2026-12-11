@@ -1,5 +1,7 @@
 'use client';
 
+import { displayDate } from '@/lib/display-date';
+
 import { OnlyOfficeFilePreview } from '@/components/OnlyOfficeFilePreview';
 import { OnlyOfficePreview } from '@/components/OnlyOfficePreview';
 import { ApprovalDossierWorkspace } from '@/components/ApprovalDossierWorkspace';
@@ -17,10 +19,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 
-type Mode = 'PENDING' | 'PROCESSED';
+type Mode = 'PENDING' | 'OUTGOING' | 'PROCESSED';
 type Category = 'ALL' | 'DAT_SACH' | 'DU_TOAN' | 'KHLCNT' | 'LCNT';
 
 const categoryLabels: Record<Category, string> = {
@@ -35,14 +37,13 @@ const statusLabels: Record<string, string> = {
   PENDING: 'Chờ xử lý',
   APPROVED: 'Đã duyệt',
   REJECTED: 'Đã từ chối',
+  CANCELLED: 'Đã thu hồi',
+  REWORK: 'Cần chỉnh sửa',
 };
 
 function formatTime(value?: string) {
   if (!value) return '—';
-  return new Intl.DateTimeFormat('vi-VN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  }).format(new Date(value));
+  return displayDate(value);
 }
 
 function dossierCategory(workflowType?: string): Category {
@@ -71,6 +72,7 @@ export default function ApprovalPage() {
   const [dossier, setDossier] = useState<any | null>(null);
   const [forwarding, setForwarding] = useState(false);
   const [forwardApproverId, setForwardApproverId] = useState('');
+  const deepLinkOpenedRef = useRef<string | null>(null);
 
   const canUseApproval =
     user?.role === 'ADMIN' ||
@@ -131,13 +133,20 @@ export default function ApprovalPage() {
             submittedAt: item.updatedAt,
           }));
         setRequests([...(data.requests || []), ...rework]);
+      } else if (mode === 'OUTGOING') {
+        const outgoing = await api.getOutgoingApprovals();
+        const keyword = query.trim().toLocaleLowerCase('vi');
+        setRequests(outgoing
+          .filter(item => [item.title, item.label, item.approver?.name]
+            .some(value => String(value ?? '').toLocaleLowerCase('vi').includes(keyword)))
+          .map(item => ({ ...item, isOutgoing: true })));
       } else {
         if (!canUseApproval) {
           setRequests([]);
           await countRequest;
           return;
         }
-        const [approved, rejected] = await Promise.all([
+        const [approved, rejected, cancelled] = await Promise.all([
           api.getApprovalRequests({
             status: 'APPROVED',
             q: query.trim() || undefined,
@@ -148,9 +157,14 @@ export default function ApprovalPage() {
             q: query.trim() || undefined,
             limit: 100,
           }),
+          api.getApprovalRequests({
+            status: 'CANCELLED',
+            q: query.trim() || undefined,
+            limit: 100,
+          }),
         ]);
         setRequests(
-          [...(approved.requests || []), ...(rejected.requests || [])].sort(
+          [...(approved.requests || []), ...(rejected.requests || []), ...(cancelled.requests || [])].sort(
             (a, b) =>
               new Date(b.decidedAt || b.submittedAt).getTime()
               - new Date(a.decidedAt || a.submittedAt).getTime(),
@@ -171,6 +185,33 @@ export default function ApprovalPage() {
     return () => window.clearTimeout(timer);
   }, [loadRequests]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !canAccessAssignedDossiers || loading) return;
+    const params = new URLSearchParams(window.location.search);
+    const reqParam = params.get('request');
+    const dossierParam = params.get('dossier');
+    const targetKey = reqParam ? `req:${reqParam}` : dossierParam ? `dos:${dossierParam}` : null;
+    if (!targetKey || deepLinkOpenedRef.current === targetKey) return;
+    deepLinkOpenedRef.current = targetKey;
+
+    const matched = requests.find((item) =>
+      reqParam ? item.id === reqParam : item.dossierId === dossierParam,
+    );
+    if (matched) {
+      void openDetail(matched);
+      return;
+    }
+    if (reqParam) {
+      void openDetail({ id: reqParam });
+    } else if (dossierParam) {
+      void openDetail({
+        id: `dossier:${dossierParam}`,
+        dossierId: dossierParam,
+        isDossierRework: true,
+      });
+    }
+  }, [canAccessAssignedDossiers, loading, requests]);
+
   const filtered = useMemo(
     () =>
       category === 'ALL'
@@ -188,6 +229,10 @@ export default function ApprovalPage() {
     setForwardApproverId('');
     setDossier(null);
     try {
+      if (request.isOutgoing) {
+        if (request.dossierId) setDossier(await api.getApprovalDossier(request.dossierId));
+        return;
+      }
       if (request.isDossierRework) {
         const assigned = await api.getApprovalDossier(request.dossierId);
         setDossier(assigned);
@@ -250,6 +295,28 @@ export default function ApprovalPage() {
     if (!dossier?.id) return;
     setDossier(await api.getApprovalDossier(dossier.id));
   }, [dossier?.id]);
+
+  const handleRecalledDossier = (updated: any) => {
+    setDossier(updated);
+    setSelected((request: any) => request ? { ...request, status: 'REWORK' } : null);
+    void loadRequests();
+  };
+
+  const recallLegacyRequest = async () => {
+    if (!selected) return;
+    setActionLoading(true);
+    try {
+      await api.recallApprovalRequest(selected.id);
+      toast.success('Đã thu hồi hồ sơ để chỉnh sửa');
+      setSelected(null);
+      await loadRequests();
+    } catch (error: any) {
+      toast.error(error.message || 'Không thể thu hồi hồ sơ');
+      await loadRequests();
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   const forwardDossier = async () => {
     if (!selected || !dossier || !forwardApproverId) {
@@ -331,15 +398,15 @@ export default function ApprovalPage() {
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-950">
-            <FileCheck2 className="h-7 w-7 text-blue-600" />
+          <h1 className="flex items-center gap-2 text-heading font-bold text-slate-950">
+            <FileCheck2 className="h-7 w-7 text-slate-600" />
             Danh sách Phê duyệt
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             Xử lý trọn bộ hồ sơ được giao, xem chuỗi chuyển tiếp và lịch sử phiên bản.
           </p>
         </div>
-        <div className="rounded-2xl border border-blue-100 bg-blue-50 px-5 py-3 text-sm font-semibold text-blue-700">
+        <div className="rounded-2xl border border-slate-100 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-700">
           {pendingCount} chờ duyệt
         </div>
       </div>
@@ -349,6 +416,7 @@ export default function ApprovalPage() {
           <div className="inline-flex w-fit rounded-xl bg-slate-100 p-1">
             {([
               ['PENDING', 'Cần xử lý'],
+              ['OUTGOING', 'Đã gửi'],
               ['PROCESSED', 'Đã xử lý'],
             ] as const).map(([value, label]) => (
               <button
@@ -356,7 +424,7 @@ export default function ApprovalPage() {
                 onClick={() => setMode(value)}
                 className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
                   mode === value
-                    ? 'bg-white text-blue-700 shadow-sm'
+                    ? 'bg-white text-slate-700 shadow-sm'
                     : 'text-slate-500'
                 }`}
               >
@@ -370,7 +438,7 @@ export default function ApprovalPage() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Tìm dự án, người gửi..."
-              className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+              className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-primary-700"
             />
           </div>
         </div>
@@ -380,9 +448,9 @@ export default function ApprovalPage() {
             <button
               key={value}
               onClick={() => setCategory(value)}
-              className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold ${
+              className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold ${
                 category === value
-                  ? 'bg-blue-600 text-white'
+                  ? 'bg-primary-600 text-white'
                   : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
               }`}
             >
@@ -395,7 +463,7 @@ export default function ApprovalPage() {
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {loading ? (
           <div className="flex h-64 items-center justify-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-500 border-t-transparent" />
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex h-64 flex-col items-center justify-center text-slate-400">
@@ -412,11 +480,11 @@ export default function ApprovalPage() {
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-blue-50 px-2 py-1 text-[10px] font-bold uppercase text-blue-700">
+                    <span className="rounded-md bg-slate-50 px-2 py-1 text-sm font-bold uppercase text-slate-700">
                       {categoryLabels[request.category as Category] || request.category}
                     </span>
                     <span
-                      className={`rounded-md px-2 py-1 text-[10px] font-bold ${
+                      className={`rounded-md px-2 py-1 text-sm font-bold ${
                         request.status === 'APPROVED'
                           ? 'bg-emerald-50 text-emerald-700'
                           : request.status === 'REJECTED'
@@ -435,13 +503,13 @@ export default function ApprovalPage() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-400">Người gửi</p>
+                  <p className="text-sm text-slate-400">Người gửi</p>
                   <p className="mt-1 truncate text-sm font-medium text-slate-700">
                     {request.requester?.name || '—'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-400">Thời điểm gửi</p>
+                  <p className="text-sm text-slate-400">Thời điểm gửi</p>
                   <p className="mt-1 text-sm text-slate-600">
                     {formatTime(request.submittedAt)}
                   </p>
@@ -463,10 +531,10 @@ export default function ApprovalPage() {
           <aside className="fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-4xl flex-col bg-white shadow-2xl">
             <header className="flex items-start justify-between border-b px-6 py-5">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-blue-600">
+                <p className="text-sm font-bold uppercase tracking-wide text-slate-600">
                   {selected.label}
                 </p>
-                <h2 className="mt-1 text-xl font-bold text-slate-950">
+                <h2 className="mt-1 text-base font-bold text-slate-950">
                   {selected.title}
                 </h2>
               </div>
@@ -481,24 +549,24 @@ export default function ApprovalPage() {
             <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
               {detailLoading ? (
                 <div className="flex h-40 items-center justify-center">
-                  <div className="h-7 w-7 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
+                  <div className="h-7 w-7 animate-spin rounded-full border-4 border-slate-500 border-t-transparent" />
                 </div>
               ) : (
                 <>
                   <div className="grid gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
                     <div>
-                      <p className="text-xs text-slate-400">Người gửi</p>
+                      <p className="text-sm text-slate-400">Người gửi</p>
                       <p className="mt-1 text-sm font-semibold">{selected.requester?.name}</p>
-                      <p className="text-xs text-slate-500">{selected.requester?.department || selected.requester?.email}</p>
+                      <p className="text-sm text-slate-500">{selected.requester?.department || selected.requester?.email}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400">Gửi lúc</p>
+                      <p className="text-sm text-slate-400">Gửi lúc</p>
                       <p className="mt-1 text-sm font-semibold">
                         {formatTime(selected.submittedAt)}
                       </p>
                     </div>
                     <div className="sm:col-span-2">
-                      <p className="text-xs text-slate-400">Ghi chú gửi duyệt</p>
+                      <p className="text-sm text-slate-400">Ghi chú gửi duyệt</p>
                       <p className="mt-1 text-sm text-slate-700">
                         {selected.submitComment || 'Không có ghi chú'}
                       </p>
@@ -509,6 +577,7 @@ export default function ApprovalPage() {
                     <ApprovalDossierWorkspace
                       dossier={dossier}
                       onRefresh={refreshDossier}
+                      onRecall={handleRecalledDossier}
                     />
                   ) : (
                     <>
@@ -561,7 +630,7 @@ export default function ApprovalPage() {
                       <button
                         onClick={openPreview}
                         disabled={previewLoading}
-                        className="w-full rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-100"
                       >
                         {previewLoading ? 'Đang tạo bản xem trước...' : 'Xem trước Quyết định'}
                       </button>
@@ -586,7 +655,7 @@ export default function ApprovalPage() {
                             <p className="text-sm font-semibold">
                               {statusLabels[item.status]} · {item.approver?.name}
                             </p>
-                            <p className="text-xs text-slate-400">
+                            <p className="text-sm text-slate-400">
                               {formatTime(item.decidedAt || item.submittedAt)}
                             </p>
                             {(item.decisionComment || item.submitComment) && (
@@ -603,7 +672,17 @@ export default function ApprovalPage() {
               )}
             </div>
 
-            {(selected.status === 'PENDING' || dossier?.status === 'REWORK') && (
+            {!detailLoading && selected.isOutgoing && !selected.dossierId && (
+              <footer className="flex justify-end border-t bg-white px-6 py-4">
+                <button type="button" disabled={actionLoading} onClick={recallLegacyRequest} className="btn-secondary disabled:opacity-50">
+                  {actionLoading ? 'Đang thu hồi…' : 'Thu hồi để chỉnh sửa'}
+                </button>
+              </footer>
+            )}
+            {!detailLoading && (
+              (selected.status === 'PENDING' && (dossier?.actions?.canReject || (!selected.dossierId && !selected.isOutgoing)))
+              || (dossier?.status === 'REWORK' && dossier.actions?.canEdit)
+            ) && (
               <footer className="border-t bg-white px-6 py-4">
                 <textarea
                   value={decisionComment}
@@ -616,7 +695,7 @@ export default function ApprovalPage() {
                         : 'Ý kiến phê duyệt (không bắt buộc)...'
                   }
                   rows={3}
-                  className="w-full resize-none rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                  className="w-full resize-none rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-primary-700"
                 />
                 <div className="mt-3 flex justify-end gap-2">
                   {rejecting ? (
@@ -660,7 +739,7 @@ export default function ApprovalPage() {
                           type="button"
                           disabled={actionLoading || !forwardApproverId}
                           onClick={forwardDossier}
-                          className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50"
+                          className="inline-flex items-center gap-2 rounded-xl bg-primary-600 px-5 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
                         >
                           <Send className="h-4 w-4" />
                           {dossier.status === 'REWORK'
@@ -693,7 +772,7 @@ export default function ApprovalPage() {
                         <button
                           type="button"
                           onClick={() => setForwarding(true)}
-                          className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-100"
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
                         >
                           <Send className="h-4 w-4" />
                           {dossier?.status === 'REWORK' ? 'Gửi lại bộ hồ sơ' : 'Duyệt và chuyển tiếp'}
@@ -703,7 +782,7 @@ export default function ApprovalPage() {
                         <button
                           disabled={actionLoading}
                           onClick={() => decide('approve')}
-                          className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                          className="rounded-xl bg-primary-600 px-5 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
                         >
                           {actionLoading
                             ? 'Đang xử lý...'
@@ -750,7 +829,7 @@ function Prerequisite({ label, status }: { label: string; status: string }) {
     <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5">
       <span className="text-sm font-medium text-slate-700">{label}</span>
       <span
-        className={`rounded-full px-2 py-1 text-[10px] font-bold ${
+        className={`rounded-full px-2 py-1 text-sm font-bold ${
           complete
             ? 'bg-emerald-50 text-emerald-700'
             : 'bg-amber-50 text-amber-700'

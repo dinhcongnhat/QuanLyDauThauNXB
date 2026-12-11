@@ -13,6 +13,7 @@ export class EffectivePermissionsService {
         email: true,
         role: true,
         canApprove: true,
+        sessionVersion: true,
       },
     });
     if (!user) throw new NotFoundException('User not found');

@@ -1,3 +1,4 @@
+import { getChatAttachmentMimeType } from './chat-attachment-mime';
 import {
   BadRequestException,
   Body,
@@ -105,7 +106,9 @@ export class ChatController {
       await this.chatService.downloadAttachmentWithToken(token);
     const encoded = encodeURIComponent(attachment.originalName);
     res.set({
-      'Content-Type': attachment.mimeType || 'application/octet-stream',
+      'Content-Type': getChatAttachmentMimeType(attachment.originalName) || 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': 'sandbox; default-src \'none\'',
       'Content-Disposition':
         `inline; filename="${encoded}"; filename*=UTF-8''${encoded}`,
       'Content-Length': buffer.length,

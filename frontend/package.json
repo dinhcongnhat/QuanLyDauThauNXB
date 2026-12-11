@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "test:legal-document-ocr": "node scripts/test-legal-document-ocr.js"
   },
@@ -12,24 +12,27 @@
     "date-fns": "^3.3.1",
     "framer-motion": "^11.18.2",
     "lucide-react": "^1.17.0",
-    "next": "^14.1.0",
-    "pdfjs-dist": "^3.11.174",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "next": "^16.4.6",
+    "pdfjs-dist": "^5.5.207",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "react-hot-toast": "^2.4.1",
-    "sharp": "^0.34.5",
-    "socket.io-client": "^4.7.4",
+    "sharp": "^0.35.5",
+    "socket.io-client": "^4.8.4",
     "tesseract.js": "^7.0.0",
-    "zod": "^3.22.4",
+    "zod": "^4.6.7",
     "zustand": "^4.5.0"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
-    "@types/react": "^18.2.48",
-    "@types/react-dom": "^18.2.18",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
     "autoprefixer": "^10.4.17",
     "postcss": "^8.4.33",
     "tailwindcss": "^3.4.1",
     "typescript": "^5.3.3"
+  },
+  "overrides": {
+    "ws": "^8.23.2"
   }
 }

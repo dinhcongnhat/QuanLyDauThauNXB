@@ -71,7 +71,7 @@ export default function PermissionsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Phân quyền</h1>
+        <h1 className="text-heading font-bold text-gray-900">Phân quyền</h1>
         <p className="text-gray-500 mt-1">Cấu hình quyền hạn theo vai trò</p>
       </div>
 
@@ -91,7 +91,7 @@ export default function PermissionsPage() {
         <div className="flex items-center justify-center h-32"><div className="animate-spin h-8 w-8 border-4 border-primary-500 border-t-transparent rounded-full" /></div>
       ) : (
         <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
-          <h3 className="text-lg font-semibold mb-4">Quyền của {roleLabels[selectedRole]}</h3>
+          <h3 className="text-base font-semibold mb-4">Quyền của {roleLabels[selectedRole]}</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {allPermissions.map((p) => (
               <label key={p.key} className="flex items-center gap-3 p-3 rounded-lg border border-gray-100 hover:bg-gray-50 cursor-pointer">
@@ -99,7 +99,7 @@ export default function PermissionsPage() {
                   className="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500" />
                 <div>
                   <p className="text-sm font-medium text-gray-700">{p.label}</p>
-                  <p className="text-xs text-gray-400">{p.key}</p>
+                  <p className="text-sm text-gray-400">{p.key}</p>
                 </div>
               </label>
             ))}

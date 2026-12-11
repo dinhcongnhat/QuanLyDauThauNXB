@@ -78,6 +78,7 @@ const rolePermissions: Record<string, string[]> = {
   ke_toan: [
     'doc:read', 'budget:read', 'budget:create', 'payment:read', 'payment:create', 'payment:approve',
     'datsach:read',
+    'feature:projects', 'feature:book-procurement', 'feature:equipment-procurement',
   ],
   du_toan: [
     'doc:read', 'doc:create', 'doc:edit',
@@ -85,10 +86,12 @@ const rolePermissions: Record<string, string[]> = {
     'plan:read', 'plan:create',
     'datsach:read', 'datsach:create',
     'lcnt:read', 'lcnt:create',
+    'feature:projects', 'feature:book-procurement', 'feature:equipment-procurement',
   ],
   nhan_vien: [
     'doc:read', 'budget:read', 'plan:read', 'datsach:read',
     'payment:read',
+    'feature:projects', 'feature:book-procurement', 'feature:equipment-procurement',
   ],
   quan_ly_du_an: [
     'doc:read', 'doc:create', 'doc:edit',
@@ -97,7 +100,7 @@ const rolePermissions: Record<string, string[]> = {
     'datsach:read', 'datsach:create',
     'payment:read', 'payment:create',
     'lcnt:read', 'lcnt:create',
-    'feature:projects',
+    'feature:projects', 'feature:book-procurement', 'feature:equipment-procurement',
   ],
   thau_thiet_bi: [
     'doc:read', 'doc:create', 'doc:edit',

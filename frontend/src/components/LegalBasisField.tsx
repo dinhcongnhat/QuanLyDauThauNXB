@@ -177,7 +177,7 @@ export function LegalBasisField({
         <label className="block text-sm font-semibold text-gray-800">
           {label}
         </label>
-        <p className="mt-0.5 text-xs text-gray-500">
+        <p className="mt-0.5 text-sm text-gray-500">
           {description
             || (allowManual
               ? 'Có thể chọn từ thư viện hoặc nhập căn cứ chưa có trong thư viện.'
@@ -202,9 +202,9 @@ export function LegalBasisField({
                 Căn cứ {index + 1}
               </span>
               <span
-                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                className={`rounded-full px-2 py-0.5 text-sm font-medium ${
                   item.source === 'LIBRARY'
-                    ? 'bg-blue-50 text-blue-700'
+                    ? 'bg-slate-50 text-slate-700'
                     : 'bg-amber-50 text-amber-700'
                 }`}
               >
@@ -264,7 +264,7 @@ export function LegalBasisField({
                   <button
                     type="button"
                     onClick={() => openPicker(index)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
                   >
                     <BookOpen className="h-4 w-4" />
                     Đổi văn bản
@@ -318,7 +318,7 @@ export function LegalBasisField({
                 <button
                   type="button"
                   onClick={() => openPicker(index)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   <BookOpen className="h-4 w-4" />
                   Chọn từ thư viện
@@ -357,7 +357,7 @@ export function LegalBasisField({
                 <h3 className="font-semibold text-gray-900">
                   Chọn căn cứ {pickerIndex + 1}
                 </h3>
-                <p className="mt-0.5 text-xs text-gray-500">
+                <p className="mt-0.5 text-sm text-gray-500">
                   Tìm theo tên căn cứ, số hiệu, cơ quan, hình thức, lĩnh vực
                   hoặc trích yếu.
                 </p>
@@ -407,10 +407,10 @@ export function LegalBasisField({
                 {results.map((document) => (
                   <div
                     key={document.id}
-                    className="rounded-xl border border-gray-200 p-3 hover:border-blue-300 hover:bg-blue-50"
+                    className="rounded-xl border border-gray-200 p-3 hover:border-slate-300 hover:bg-slate-50"
                   >
                     {document.tenCanCu && (
-                      <p className="mb-1 font-medium text-blue-800">
+                      <p className="mb-1 font-medium text-slate-800">
                         {document.tenCanCu}
                       </p>
                     )}
@@ -418,7 +418,7 @@ export function LegalBasisField({
                       <span className="font-semibold text-gray-900">
                         {document.soHieu}
                       </span>
-                      <span className="text-xs text-gray-500">
+                      <span className="text-sm text-gray-500">
                         {document.hinhThucVanBan} · {document.linhVuc}
                       </span>
                     </div>
@@ -429,7 +429,7 @@ export function LegalBasisField({
                       <button
                         type="button"
                         onClick={() => selectDocument(document)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-700"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700"
                       >
                         <BookOpen className="h-3.5 w-3.5" />
                         Chọn văn bản
@@ -437,7 +437,7 @@ export function LegalBasisField({
                       <button
                         type="button"
                         onClick={() => setDetailDocumentId(document.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
                       >
                         <Eye className="h-3.5 w-3.5" />
                         Xem chi tiết

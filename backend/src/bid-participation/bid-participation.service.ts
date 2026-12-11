@@ -1,3 +1,6 @@
+import { JwtService } from '@nestjs/jwt';
+import { createHash } from 'node:crypto';
+import { getOnlyOfficeAppUrl } from '../utils/onlyoffice-url';
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MinioService } from '../minio/minio.service';
@@ -21,9 +24,24 @@ export class BidParticipationService {
     private prisma: PrismaService,
     private minio: MinioService,
     private notificationService: NotificationService,
+    private jwtService: JwtService,
   ) {}
 
+  private async assertContractorAccess(userId: string, ownerId?: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, isContractor: true },
+    });
+    if (!user || (user.role !== 'ADMIN' && !user.isContractor)) {
+      throw new ForbiddenException('Chỉ tài khoản Nhà thầu hoặc Quản trị viên mới có quyền thực hiện');
+    }
+    if (ownerId && user.role !== 'ADMIN' && ownerId !== userId) {
+      throw new ForbiddenException('Bạn không có quyền thao tác hồ sơ của nhà thầu khác');
+    }
+  }
+
   async create(userId: string, data: { maThongBaoMoiThau: string; tenChuDauTu: string; tenGoiThau?: string }) {
+    await this.assertContractorAccess(userId);
     const bid = await this.prisma.bidParticipation.create({
       data: {
         maThongBaoMoiThau: data.maThongBaoMoiThau,
@@ -66,7 +84,7 @@ export class BidParticipationService {
     });
   }
 
-  async getOne(id: string) {
+  async getOne(id: string, userId: string) {
     const bid = await this.prisma.bidParticipation.findUnique({
       where: { id },
       include: {
@@ -75,21 +93,27 @@ export class BidParticipationService {
       },
     });
     if (!bid) throw new NotFoundException('Không tìm thấy hồ sơ tham dự');
+    await this.assertContractorAccess(userId, bid.createdBy);
     return bid;
   }
 
-  async getStep(stepId: string) {
+  async getStep(stepId: string, userId: string) {
     const step = await this.prisma.bidStep.findUnique({
       where: { id: stepId },
       include: { bidParticipation: true },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
+    await this.assertContractorAccess(userId, step.bidParticipation.createdBy);
     return step;
   }
 
-  async updateStep(stepId: string, data: any) {
-    const step = await this.prisma.bidStep.findUnique({ where: { id: stepId } });
+  async updateStep(stepId: string, data: any, userId?: string) {
+    const step = await this.prisma.bidStep.findUnique({
+      where: { id: stepId },
+      include: { bidParticipation: { select: { createdBy: true } } },
+    });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
+    if (userId) await this.assertContractorAccess(userId, step.bidParticipation.createdBy);
 
     return this.prisma.bidStep.update({
       where: { id: stepId },
@@ -97,14 +121,24 @@ export class BidParticipationService {
     });
   }
 
-  async completeStep(stepId: string) {
+  async completeStep(stepId: string, userId?: string) {
     const step = await this.prisma.bidStep.findUnique({
       where: { id: stepId },
       include: { bidParticipation: { include: { steps: { orderBy: { stepOrder: 'asc' } } } } },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
+    if (userId) await this.assertContractorAccess(userId, step.bidParticipation.createdBy);
 
     // Complete current step
+    if (step.stepKey === 'HOP_DONG_THUC_HIEN' && step.bidParticipation.result !== 'WON') {
+      throw new BadRequestException('Chỉ được hoàn thành hợp đồng khi đã trúng thầu');
+    }
+    if (step.bidParticipation.steps.some(previous => previous.stepOrder < step.stepOrder && previous.status !== 'COMPLETED')) {
+      throw new BadRequestException('Cần hoàn thành các bước trước trước khi tiếp tục');
+    }
+    if (['HO_SO_DU_THAU', 'HO_SO_DA_NOP'].includes(step.stepKey) && !((step.attachments as any[]) || []).length) {
+      throw new BadRequestException('Cần đính kèm hồ sơ trước khi hoàn thành bước');
+    }
     await this.prisma.bidStep.update({
       where: { id: stepId },
       data: { status: 'COMPLETED', completedAt: new Date() },
@@ -144,49 +178,50 @@ export class BidParticipationService {
     return { message: 'Completed' };
   }
 
-  async reopenStep(stepId: string) {
+  async reopenStep(stepId: string, userId?: string) {
+    const step = await this.prisma.bidStep.findUnique({
+      where: { id: stepId },
+      include: { bidParticipation: { select: { createdBy: true } } },
+    });
+    if (!step) throw new NotFoundException('Không tìm thấy bước');
+    if (userId) await this.assertContractorAccess(userId, step.bidParticipation.createdBy);
     return this.prisma.bidStep.update({
       where: { id: stepId },
       data: { status: 'IN_PROGRESS', completedAt: null },
     });
   }
 
-  async setBidResult(bidId: string, result: 'WON' | 'LOST') {
+  async setBidResult(bidId: string, result: 'WON' | 'LOST', userId?: string) {
+    if (result !== 'WON' && result !== 'LOST') {
+      throw new BadRequestException('Kết quả đấu thầu không hợp lệ');
+    }
     const bid = await this.prisma.bidParticipation.findUnique({
       where: { id: bidId },
       include: { steps: { orderBy: { stepOrder: 'asc' } } },
     });
     if (!bid) throw new NotFoundException('Không tìm thấy hồ sơ');
+    if (userId) await this.assertContractorAccess(userId, bid.createdBy);
 
     const ketQuaStep = bid.steps.find(s => s.stepKey === 'KET_QUA_DAU_THAU');
     if (!ketQuaStep) throw new BadRequestException('Bước kết quả không tồn tại');
+    if (bid.steps.some(previous => previous.stepOrder < ketQuaStep.stepOrder && previous.status !== 'COMPLETED')) {
+      throw new BadRequestException('Cần hoàn thành hồ sơ trước khi ghi nhận kết quả');
+    }
 
-    // Update bid result
-    await this.prisma.bidParticipation.update({
-      where: { id: bidId },
-      data: { result },
-    });
-
-    // Complete the KetQua step
-    await this.prisma.bidStep.update({
-      where: { id: ketQuaStep.id },
-      data: {
-        status: 'COMPLETED',
-        completedAt: new Date(),
-        data: { result },
-      },
-    });
-
-    if (result === 'WON') {
-      // Advance HopDong step
-      const hopDongStep = bid.steps.find(s => s.stepKey === 'HOP_DONG_THUC_HIEN');
-      if (hopDongStep) {
-        await this.prisma.bidStep.update({
-          where: { id: hopDongStep.id },
-          data: { status: 'IN_PROGRESS' },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.bidParticipation.update({ where: { id: bidId }, data: { result } });
+      await tx.bidStep.update({
+        where: { id: ketQuaStep.id },
+        data: { status: 'COMPLETED', completedAt: new Date(), data: { result } },
+      });
+      const contract = bid.steps.find(step => step.stepKey === 'HOP_DONG_THUC_HIEN');
+      if (contract && result !== bid.result) {
+        await tx.bidStep.update({
+          where: { id: contract.id },
+          data: { status: result === 'WON' ? 'IN_PROGRESS' : 'NOT_STARTED', completedAt: null },
         });
       }
-    }
+    });
 
     const resultMessage = result === 'WON'
       ? `Hồ sơ "${bid.tenGoiThau || bid.tenChuDauTu}" đã trúng thầu. Chúc mừng bạn!`
@@ -202,7 +237,8 @@ export class BidParticipationService {
     return { result };
   }
 
-  async uploadAttachment(stepId: string, file: Express.Multer.File) {
+  async uploadAttachment(stepId: string, file: Express.Multer.File, userId?: string) {
+    if (!file) throw new BadRequestException('Vui lòng chọn tệp đính kèm');
     // File type validation - whitelist only safe document types
     const ALLOWED_EXTENSIONS = new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png']);
     const ALLOWED_MIME_TYPES = new Set([
@@ -233,6 +269,7 @@ export class BidParticipationService {
       include: { bidParticipation: true },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
+    if (userId) await this.assertContractorAccess(userId, step.bidParticipation.createdBy);
 
     const objectName = `bid/${step.bidParticipation.id}/${step.stepKey}/${Date.now()}_${file.originalname}`;
     await this.minio.upload(objectName, file.buffer, file.mimetype);
@@ -254,10 +291,17 @@ export class BidParticipationService {
     return { objectName, originalName: file.originalname };
   }
 
-  async deleteAttachment(stepId: string, objectName: string) {
-    const step = await this.prisma.bidStep.findUnique({ where: { id: stepId } });
+  async deleteAttachment(stepId: string, objectName: string, userId?: string) {
+    const step = await this.prisma.bidStep.findUnique({
+      where: { id: stepId },
+      include: { bidParticipation: { select: { createdBy: true } } },
+    });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
+    if (userId) await this.assertContractorAccess(userId, step.bidParticipation.createdBy);
 
+    if (!((step.attachments as any[]) || []).some(attachment => attachment.objectName === objectName)) {
+      throw new NotFoundException('Tệp không thuộc bước tham dự thầu này');
+    }
     await this.minio.delete(objectName);
 
     const currentAttachments = ((step.attachments as any[]) || []).filter(
@@ -271,18 +315,73 @@ export class BidParticipationService {
     return { message: 'Deleted' };
   }
 
-  async getFileUrl(objectPath: string) {
-    const url = await this.minio.getPresignedUrl(objectPath, 3600);
-    return { url };
+  private async assertAttachmentAccess(objectPath: string, userId: string) {
+    const bidId = /^bid\/([^/]+)\//.exec(objectPath || '')?.[1];
+    if (!bidId) throw new BadRequestException('Đường dẫn tệp tham dự thầu không hợp lệ');
+    const bid = await this.getOne(bidId, userId);
+    if (!bid.steps.some(step => Array.isArray(step.attachments) &&
+      step.attachments.some((attachment: any) => attachment?.objectName === objectPath))) {
+      throw new NotFoundException('Không tìm thấy tệp trong hồ sơ tham dự thầu');
+    }
   }
 
-  async generateDocx(stepId: string) {
+  async getFileUrl(objectPath: string, userId: string) {
+    await this.assertAttachmentAccess(objectPath, userId);
+    return { url: await this.minio.getPresignedUrl(objectPath, 3600) };
+  }
+
+  async getOnlyOfficeConfig(objectPath: string, userId: string) {
+    await this.assertAttachmentAccess(objectPath, userId);
+    const contentToken = this.jwtService.sign(
+      { path: objectPath, purpose: 'bid-preview' }, { expiresIn: '1h' },
+    );
+    const title = objectPath.split('/').pop() || 'Tài liệu';
+    const fileType = title.split('.').pop()?.toLowerCase() || '';
+    if (!['doc', 'docx', 'xls', 'xlsx'].includes(fileType)) {
+      throw new BadRequestException('Định dạng tệp không hỗ trợ xem trong OnlyOffice');
+    }
+    const secret = process.env.ONLYOFFICE_JWT_SECRET;
+    if (!secret) throw new BadRequestException('Chưa cấu hình máy chủ xem tài liệu');
+    const config = {
+      document: {
+        title,
+        fileType,
+        key: createHash('sha256').update(objectPath).digest('hex'),
+        url: `${getOnlyOfficeAppUrl()}/api/bid-participation/file/preview-content?token=${encodeURIComponent(contentToken)}`,
+        permissions: { edit: false },
+      },
+      documentType: fileType.startsWith('xls') ? 'cell' : 'word',
+      editorConfig: { mode: 'view', lang: 'vi', customization: {} },
+    };
+    return {
+      onlyofficeUrl: process.env.ONLYOFFICE_URL || '/onlyoffice',
+      editorConfig: { ...config, token: this.jwtService.sign(config, { secret, expiresIn: '1h' }) },
+    };
+  }
+
+  async getPreviewContent(token: string) {
+    let path: string;
+    try {
+      const claims = this.jwtService.verify(token);
+      if (claims.purpose !== 'bid-preview' || typeof claims.path !== 'string') throw new Error();
+      path = claims.path;
+    } catch {
+      throw new ForbiddenException('Liên kết xem tài liệu không hợp lệ hoặc đã hết hạn');
+    }
+    return this.minio.download(path);
+  }
+
+  async generateDocx(stepId: string, userId: string) {
     const step = await this.prisma.bidStep.findUnique({
       where: { id: stepId },
       include: { bidParticipation: true },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
 
+    await this.assertContractorAccess(userId, step.bidParticipation.createdBy);
+    if (step.stepKey === 'HOP_DONG_THUC_HIEN' && step.bidParticipation.result !== 'WON') {
+      throw new BadRequestException('Chỉ được lập hợp đồng khi đã trúng thầu');
+    }
     const templateKey = step.stepKey; // TO_TRINH_XIN_Y_KIEN | QD_PHE_DUYET_HSDT | HOP_DONG_THUC_HIEN
     const data = step.data as any;
     const buffer = await generateBidDocx(templateKey, data || {});
@@ -308,13 +407,17 @@ export class BidParticipationService {
     return { objectName };
   }
 
-  async downloadDocx(stepId: string): Promise<{ buffer: Buffer; filename: string }> {
+  async downloadDocx(stepId: string, userId: string): Promise<{ buffer: Buffer; filename: string }> {
     const step = await this.prisma.bidStep.findUnique({
       where: { id: stepId },
       include: { bidParticipation: true },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
 
+    await this.assertContractorAccess(userId, step.bidParticipation.createdBy);
+    if (step.stepKey === 'HOP_DONG_THUC_HIEN' && step.bidParticipation.result !== 'WON') {
+      throw new BadRequestException('Chỉ được lập hợp đồng khi đã trúng thầu');
+    }
     const data = step.data as any;
     const buffer = await generateBidDocx(step.stepKey, data || {});
     const filename = `${step.title} - ${step.bidParticipation.tenGoiThau || step.bidParticipation.maThongBaoMoiThau}.docx`;
@@ -326,18 +429,20 @@ export class BidParticipationService {
   }
 
   /** List all downloadable files for ZIP preview */
-  async getZipFileList(bidId: string) {
+  async getZipFileList(bidId: string, userId: string) {
     const bid = await this.prisma.bidParticipation.findUnique({
       where: { id: bidId },
       include: { steps: { orderBy: { stepOrder: 'asc' } } },
     });
     if (!bid) throw new NotFoundException('Không tìm thấy hồ sơ tham dự');
+    await this.assertContractorAccess(userId, bid.createdBy);
 
     const DOCX_STEPS = new Set(['TO_TRINH_XIN_Y_KIEN', 'QD_PHE_DUYET_HSDT', 'HOP_DONG_THUC_HIEN']);
     const processName = bid.tenGoiThau || bid.maThongBaoMoiThau;
     const files: { stepId: string; stepTitle: string; filename: string; type: string; source: 'generate' | 'minio'; objectPath?: string }[] = [];
 
     for (const step of bid.steps) {
+      if (step.stepKey === 'HOP_DONG_THUC_HIEN' && bid.result !== 'WON') continue;
       if (DOCX_STEPS.has(step.stepKey)) {
         files.push({ stepId: step.id, stepTitle: step.title, filename: `${step.title} - ${processName}.docx`, type: 'docx', source: 'generate' });
       }

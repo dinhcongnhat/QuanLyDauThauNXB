@@ -1,9 +1,9 @@
+import { requireSocketSession } from '../auth/socket-session';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
   MessageBody,
-  OnGatewayConnection,
   OnGatewayDisconnect,
   OnGatewayInit,
   SubscribeMessage,
@@ -11,7 +11,7 @@ import {
   WebSocketServer,
   WsException,
 } from '@nestjs/websockets';
-import { Server, Socket } from 'socket.io';
+import { Namespace, Socket } from 'socket.io';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChatService, SendChatMessageInput } from './chat.service';
 
@@ -21,10 +21,10 @@ import { ChatService, SendChatMessageInput } from './chat.service';
 })
 @Injectable()
 export class ChatGateway
-  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+  implements OnGatewayInit, OnGatewayDisconnect
 {
   @WebSocketServer()
-  server: Server;
+  server: Namespace;
 
   constructor(
     private readonly jwtService: JwtService,
@@ -33,39 +33,22 @@ export class ChatGateway
   ) {}
 
   afterInit() {
+    requireSocketSession(this.server, this.jwtService, this.prisma);
     this.chatService.setServer(this.server);
   }
 
-  async handleConnection(client: Socket) {
-    try {
-      const token = client.handshake.auth?.token || this.extractToken(client);
-      if (!token) throw new Error('Missing token');
-      const payload = this.jwtService.verify(token);
-      if (!payload?.sub) throw new Error('Invalid token');
-      // Initialize synchronously before the first client event can arrive.
-      // Socket.IO may dispatch `chat:join` while the database lookup below is
-      // still pending.
-      client.data.userId = payload.sub;
-      client.data.userName = '';
-      client.data.chatRooms = new Set<string>();
-      const user = await this.prisma.user.findUnique({
-        where: { id: payload.sub },
-        select: { id: true, name: true },
-      });
-      if (!user) throw new Error('Invalid user');
-      client.data.userName = user.name;
-    } catch {
-      client.disconnect(true);
-    }
-  }
-
-  handleDisconnect(client: Socket) {
-    const rooms: Set<string> = client.data.chatRooms || new Set();
-    for (const room of rooms) {
-      client.to(room).emit('typing:stop', {
-        userId: client.data.userId,
-        name: client.data.userName,
-      });
+  async handleDisconnect(client: Socket) {
+    for (const projectId of (client.data.chatProjects as Set<string> | undefined) || []) {
+      try {
+        const recipients = await this.chatService.getAuthorizedRoomSockets(projectId, client.id);
+        recipients?.emit('typing:stop', {
+          projectId,
+          userId: client.data.userId,
+          name: client.data.userName,
+        });
+      } catch {
+        // The disconnected client cannot retry presence updates.
+      }
     }
   }
 
@@ -79,9 +62,9 @@ export class ChatGateway
       const room = this.chatService.room(data.projectId, data.module);
       await client.join(room);
       const rooms: Set<string> =
-        client.data.chatRooms || new Set<string>();
-      rooms.add(room);
-      client.data.chatRooms = rooms;
+        client.data.chatProjects || new Set<string>();
+      rooms.add(data.projectId);
+      client.data.chatProjects = rooms;
       return { ok: true };
     } catch (error: any) {
       return {
@@ -125,9 +108,9 @@ export class ChatGateway
     );
     await Promise.all(rooms.map((room) => client.join(room)));
     const currentRooms: Set<string> =
-      client.data.chatRooms || new Set<string>();
-    rooms.forEach((room) => currentRooms.add(room));
-    client.data.chatRooms = currentRooms;
+      client.data.chatProjects || new Set<string>();
+    memberships.forEach(({ projectId }) => currentRooms.add(projectId));
+    client.data.chatProjects = currentRooms;
     return { ok: true, joined: rooms.length };
   }
 
@@ -146,7 +129,7 @@ export class ChatGateway
   ) {
     const room = this.chatService.room(data.projectId, data.module);
     await client.leave(room);
-    client.data.chatRooms.delete(room);
+    client.data.chatProjects?.delete(data.projectId);
     return { ok: true };
   }
 
@@ -237,7 +220,8 @@ export class ChatGateway
       if (!client.rooms.has(room)) {
         throw new WsException('Bạn chưa tham gia phòng chat');
       }
-      client.to(room).emit(event, {
+      const recipients = await this.chatService.getAuthorizedRoomSockets(data.projectId, client.id);
+      recipients?.emit(event, {
         projectId: data.projectId,
         userId: client.data.userId,
         name: client.data.userName,
@@ -247,8 +231,4 @@ export class ChatGateway
     }
   }
 
-  private extractToken(client: Socket) {
-    const authHeader = client.handshake.headers.authorization;
-    return authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  }
 }

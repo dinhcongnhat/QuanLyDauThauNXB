@@ -82,7 +82,6 @@ function testDocumentMatrix() {
     {} as any,
     {} as any,
     {} as any,
-    {} as any,
   );
   assert.equal(
     (documents as any).getInitialStatus(DocType.TT_DUTOAN),

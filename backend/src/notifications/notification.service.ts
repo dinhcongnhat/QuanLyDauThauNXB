@@ -1,18 +1,35 @@
+import { isBrowserPushEndpoint } from './browser-push-endpoint';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationType } from '@prisma/client';
-import { Server } from 'socket.io';
+import { Namespace } from 'socket.io';
 import webpush from 'web-push';
 
 @Injectable()
 export class NotificationService {
-  private server: Server;
+  private server: Namespace;
 
-  setServer(server: Server) {
+  setServer(server: Namespace) {
     this.server = server;
   }
 
   constructor(private prisma: PrismaService) {}
+
+  private async authorizedRecipients(userId: string) {
+    const server = this.server;
+    if (!server) return undefined;
+    const sockets = await server.in(`user:${userId}`).fetchSockets();
+    if (!sockets.length) return undefined;
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { sessionVersion: true },
+    });
+    if (!user) return undefined;
+    const recipients = sockets.filter(({ data }) =>
+      data.sessionVersion === user.sessionVersion && data.sessionExpiresAt > Date.now(),
+    ).map(({ id }) => id);
+    return recipients.length ? server.to(recipients) : undefined;
+  }
 
   async create(
     userId: string,
@@ -39,10 +56,9 @@ export class NotificationService {
       where: { userId, isRead: false },
     });
 
-    if (this.server) {
-      this.server.to(`user:${userId}`).emit('notification', notification);
-      this.server.to(`user:${userId}`).emit('unread-count', unreadCount);
-    }
+    const recipients = await this.authorizedRecipients(userId);
+    recipients?.emit('notification', notification);
+    recipients?.emit('unread-count', unreadCount);
 
     await this.sendPush(userId, {
       title: data.title,
@@ -83,13 +99,9 @@ export class NotificationService {
         const unreadCount = await this.prisma.notification.count({
           where: { userId, isRead: false },
         });
-        if (this.server) {
-          this.server.to(`user:${userId}`).emit(
-            'notification',
-            notifications.find((item) => item.userId === userId),
-          );
-          this.server.to(`user:${userId}`).emit('unread-count', unreadCount);
-        }
+        const recipients = await this.authorizedRecipients(userId);
+        recipients?.emit('notification', notifications.find((item) => item.userId === userId));
+        recipients?.emit('unread-count', unreadCount);
       }),
     );
 
@@ -143,9 +155,7 @@ export class NotificationService {
     const unreadCount = await this.prisma.notification.count({
       where: { userId, isRead: false },
     });
-    if (this.server) {
-      this.server.to(`user:${userId}`).emit('unread-count', unreadCount);
-    }
+    (await this.authorizedRecipients(userId))?.emit('unread-count', unreadCount);
 
     return notification;
   }
@@ -156,9 +166,7 @@ export class NotificationService {
       data: { isRead: true },
     });
 
-    if (this.server) {
-      this.server.to(`user:${userId}`).emit('unread-count', 0);
-    }
+    (await this.authorizedRecipients(userId))?.emit('unread-count', 0);
 
     return { success: true };
   }
@@ -173,9 +181,7 @@ export class NotificationService {
     const count = await this.prisma.approvalRequest.count({
       where: { approverId: userId, status: 'PENDING' },
     });
-    if (this.server) {
-      this.server.to(`user:${userId}`).emit('approval:count', count);
-    }
+    (await this.authorizedRecipients(userId))?.emit('approval:count', count);
     return count;
   }
 
@@ -213,10 +219,11 @@ export class NotificationService {
     });
 
     await Promise.allSettled(
-      subscriptions.map((sub) =>
+      subscriptions.filter((sub) => isBrowserPushEndpoint(sub.endpoint)).map((sub) =>
         webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           pushPayload,
+          { timeout: 5000 },
         ),
       ),
     );

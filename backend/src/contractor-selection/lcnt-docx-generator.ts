@@ -20,11 +20,11 @@ const METHOD_FOLDERS: Record<ProcurementMethod, string> = {
 
 const STEP_TEMPLATES: Record<ProcurementMethod, Record<string, string>> = {
   CHI_DINH_THAU: {
-    thu_moi_hoan_thien: '1. Thư mời tham gia thương thảo hợp đồng.docx',
-    bien_ban_hoan_thien: '2. Biên bản thương thảo hợp đồng.docx',
-    to_trinh_kqlcnt: '3. Tờ trình phê duyệt kết quả lựa chọn nhà thầu.docx',
-    quyet_dinh_kqlcnt: '4. Quyết định phê duyệt kết quả lựa chọn nhà thầu.docx',
-    hop_dong: '5. Hợp đồng.docx',
+    thu_moi_hoan_thien: 'Thư mời hoàn thiện hợp đồng.docx',
+    bien_ban_hoan_thien: 'Biên bản hoàn thiện hợp đồng.docx',
+    to_trinh_kqlcnt: 'Tờ trình phê duyệt KQLCNT.docx',
+    quyet_dinh_kqlcnt: 'Quyết định phê duyệt KQLCNT.docx',
+    hop_dong: 'Hợp đồng.docx',
   },
   CHAO_HANG_CANH_TRANH: {
     to_trinh_hsmt: 'Tờ trình phê duyệt HSMT.docx',

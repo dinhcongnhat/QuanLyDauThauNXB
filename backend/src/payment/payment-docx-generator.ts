@@ -7,20 +7,20 @@ import {
 } from '../utils/docx-template-renderer';
 
 /**
- * DOCX templates are stored under FileMau/ThanhToan. Persisted step keys stay
+ * DOCX templates are stored under FileMau/GoiThau*. Persisted step keys stay
  * unchanged so existing payment records continue to work with the new files.
  */
 const PACKAGE_FOLDERS: Record<ContractPackageType, string> = {
-  GOI_THAU_TU_VAN: 'ThanhToan/GoiThauTuVan',
-  GOI_THAU_PHI_TU_VAN: 'ThanhToan/GoiThauPhiTuVan',
-  GOI_THAU_TRIEN_KHAI: 'ThanhToan/GoiThauTrienKhai',
+  GOI_THAU_TU_VAN: 'GoiThauTuVan',
+  GOI_THAU_PHI_TU_VAN: 'GoiThauPhiTuVan',
+  GOI_THAU_TRIEN_KHAI: 'GoiThauTrienKhai',
 };
 
 const TU_VAN_TEMPLATES: Record<string, string> = {
-  ban_giao_san_pham: '1. Biên bản bàn giao.docx',
-  nghiem_thu_san_pham: '2. Biên bản nghiệm thu khối lượng hoàn thành.docx',
-  mau_08a: '3. Bảng xác định giá trị khối lượng công việc hoàn thành.docx',
-  thanh_ly_hop_dong: '4. Biên bản nghiệm thu và thanh lý hợp đồng.docx',
+  ban_giao_san_pham: 'Biên bản bàn giao sản phẩm tư vấn.docx',
+  nghiem_thu_san_pham: 'Biên bản nghiệm thu sản phẩm tư vấn.docx',
+  mau_08a: 'Mẫu 08A.docx',
+  thanh_ly_hop_dong: 'Biên bản thanh lý hợp đồng.docx',
 };
 
 const PHI_TU_VAN_TEMPLATES: Record<string, string> = {
@@ -105,6 +105,10 @@ export function getPaymentSteps(packageType: ContractPackageType) {
   }
 }
 
+export function isPaymentAttachmentOnlyStep(stepKey: string): boolean {
+  return stepKey === 'bang_tien_do_cung_cap';
+}
+
 export type PaymentTemplateInfo = {
   templateName: string;
   templatePath: string;
@@ -127,7 +131,10 @@ export function getPaymentTemplateInfo(
 export async function getPaymentTemplateFields(
   packageType: ContractPackageType,
   stepKey: string,
-): Promise<{ templateName: string; fields: string[] }> {
+): Promise<{ templateName: string | null; fields: string[]; attachmentOnly?: boolean }> {
+  if (isPaymentAttachmentOnlyStep(stepKey)) {
+    return { templateName: null, fields: [], attachmentOnly: true };
+  }
   const { templateName, templatePath } = getPaymentTemplateInfo(packageType, stepKey);
   return {
     templateName,

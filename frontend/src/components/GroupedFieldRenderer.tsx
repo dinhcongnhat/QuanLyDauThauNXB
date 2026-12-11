@@ -113,7 +113,7 @@ export function GroupedFieldRenderer({
       {legalFields.length > 0 && (
         <WorkflowFormSection
           title={legalTitle}
-          description="Mục này chỉ hiển thị khi file mẫu có biến {{CanCu}}."
+          description="Chọn hoặc nhập căn cứ pháp lý cho văn bản."
         >
           <LegalBasisField
             label="Danh sách căn cứ"

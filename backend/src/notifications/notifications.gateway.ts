@@ -1,3 +1,4 @@
+import { requireSocketSession } from '../auth/socket-session';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -5,7 +6,7 @@ import {
   OnGatewayDisconnect,
   OnGatewayInit,
 } from '@nestjs/websockets';
-import { Server, Socket } from 'socket.io';
+import { Namespace, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -18,7 +19,7 @@ import { NotificationService } from './notification.service';
 @Injectable()
 export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit {
   @WebSocketServer()
-  server: Server;
+  server: Namespace;
 
   constructor(
     private jwtService: JwtService,
@@ -27,40 +28,17 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
   ) {}
 
   afterInit() {
+    requireSocketSession(this.server, this.jwtService, this.prisma);
     this.notificationService.setServer(this.server);
   }
 
   async handleConnection(client: Socket) {
     try {
-      const token = client.handshake.auth?.token || this.extractToken(client);
-      if (!token) {
-        client.disconnect();
-        return;
-      }
-
-      const payload = this.jwtService.verify(token);
-      const userId = payload.sub;
-      if (!userId) {
-        client.disconnect();
-        return;
-      }
-      const user = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: { id: true },
-      });
-      if (!user) {
-        client.disconnect();
-        return;
-      }
-      client.data.userId = user.id;
-
-      await client.join(`user:${user.id}`);
-
-      const unreadCount = await this.notificationService.getUnreadCount(user.id);
+      const userId = client.data.userId;
+      await client.join(`user:${userId}`);
+      const unreadCount = await this.notificationService.getUnreadCount(userId);
       client.emit('unread-count', unreadCount);
-      await this.notificationService.emitApprovalCount(user.id);
-
-      console.log(`Client ${client.id} connected as user ${user.id}`);
+      await this.notificationService.emitApprovalCount(userId);
     } catch (e) {
       client.disconnect();
     }
@@ -70,15 +48,4 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
     console.log(`Client disconnected: ${client.id}`);
   }
 
-  notifyDocumentUpdate(doc: any) {
-    this.server.emit('document:updated', doc);
-  }
-
-  private extractToken(client: Socket): string | null {
-    const authHeader = client.handshake.headers['authorization'];
-    if (authHeader?.startsWith('Bearer ')) {
-      return authHeader.slice(7);
-    }
-    return client.handshake.auth?.token || null;
-  }
 }

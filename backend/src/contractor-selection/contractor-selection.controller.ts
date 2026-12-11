@@ -53,7 +53,7 @@ export class ContractorSelectionController {
   constructor(
     private readonly svc: ContractorSelectionService,
     private readonly approvals: ApprovalsService,
-  ) {}
+  ) { }
 
   // ====================== LIST ENDPOINTS ======================
 
@@ -241,7 +241,7 @@ export class ContractorSelectionController {
     const step = await this.svc.getStep(stepId);
     const filename = this.svc.getStepDocFilename(step.stepKey, step.contractorSelection?.tenGoiThau || 'document') + '.pdf';
     const docxBuffer = await this.svc.generateStepDocx(stepId);
-    const pdfBuffer = convertDocxToPdf(docxBuffer);
+    const pdfBuffer = await convertDocxToPdf(docxBuffer);
     const encoded = encodeURIComponent(filename);
     res.set({
       'Content-Type': 'application/pdf',
@@ -258,7 +258,7 @@ export class ContractorSelectionController {
     @Res() res: Response,
   ) {
     const docxBuffer = await this.svc.generateStepDocx(stepId, dto.data);
-    const pdfBuffer = convertDocxToPdf(docxBuffer);
+    const pdfBuffer = await convertDocxToPdf(docxBuffer);
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': 'inline; filename="preview.pdf"',
@@ -337,13 +337,15 @@ export class ContractorSelectionController {
   // ====================== FILE SERVING ======================
 
   @Get('file/url')
-  async getFileUrl(@Query('path') objectPath: string) {
+  async getFileUrl(@Query('path') objectPath: string, @Request() req: any) {
+    await this.svc.assertAttachmentAccess(objectPath, req.user.sub);
     const url = await this.svc.getFileUrl(objectPath);
     return { url };
   }
 
   @Get('file/onlyoffice-config')
-  async getOnlyofficeConfig(@Query('path') objectPath: string) {
+  async getOnlyofficeConfig(@Query('path') objectPath: string, @Request() req: any) {
+    await this.svc.assertAttachmentAccess(objectPath, req.user.sub);
     return this.svc.getOnlyofficeConfigForFile(objectPath);
   }
 

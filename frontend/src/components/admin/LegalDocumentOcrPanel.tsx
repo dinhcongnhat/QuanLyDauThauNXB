@@ -49,9 +49,9 @@ function isPdf(file: File): boolean {
 }
 
 async function renderPdfFirstPage(file: File): Promise<Blob> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.js');
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-    'pdfjs-dist/legacy/build/pdf.worker.min.js',
+    'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
     import.meta.url,
   ).toString();
 
@@ -69,7 +69,7 @@ async function renderPdfFirstPage(file: File): Promise<Blob> {
     canvas.height = Math.ceil(viewport.height);
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Trình duyệt không thể tạo ảnh từ PDF');
-    await page.render({ canvasContext: context, viewport }).promise;
+    await page.render({ canvas, canvasContext: context, viewport }).promise;
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, 'image/png', 1),
     );
@@ -285,16 +285,16 @@ export function LegalDocumentOcrPanel({
   };
 
   return (
-    <section className="rounded-xl border border-violet-200 bg-violet-50/50 p-4">
+    <section className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
       <div className="flex items-start gap-3">
-        <div className="rounded-lg bg-violet-100 p-2 text-violet-700">
+        <div className="rounded-lg bg-slate-100 p-2 text-slate-700">
           <ScanText className="h-5 w-5" />
         </div>
         <div>
           <h3 className="text-sm font-semibold text-gray-900">
             Nhận dạng nhanh bằng OCR tiếng Việt
           </h3>
-          <p className="mt-0.5 text-xs leading-5 text-gray-600">
+          <p className="mt-0.5 text-sm leading-5 text-gray-600">
             Dán/chọn ảnh hoặc tải PDF. PDF tối đa 100 MB và hệ thống chỉ OCR
             trang đầu tiên; tệp gốc sẽ được lưu để đối chiếu.
           </p>
@@ -311,8 +311,8 @@ export function LegalDocumentOcrPanel({
         onDrop={handleDrop}
         className={`mt-3 rounded-xl border-2 border-dashed p-3 transition-colors ${
           dragging
-            ? 'border-violet-500 bg-violet-100'
-            : 'border-violet-200 bg-white'
+            ? 'border-slate-500 bg-slate-100'
+            : 'border-slate-200 bg-white'
         }`}
       >
         <div className="flex flex-col items-center gap-3 sm:flex-row">
@@ -337,7 +337,7 @@ export function LegalDocumentOcrPanel({
             <p className="truncate text-sm font-medium text-gray-800">
               {fileName || 'Dán ảnh từ clipboard hoặc chọn tệp'}
             </p>
-            <p className="mt-0.5 text-xs text-gray-500">
+            <p className="mt-0.5 text-sm text-gray-500">
               PDF tối đa 100 MB (chỉ OCR trang 1) · ảnh tối đa 12 MB
             </p>
             <div className="mt-2 flex flex-wrap justify-center gap-2 sm:justify-start">
@@ -345,12 +345,12 @@ export function LegalDocumentOcrPanel({
                 type="button"
                 disabled={disabled || recognizing}
                 onClick={() => inputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-1.5 text-xs font-medium text-violet-700 hover:bg-violet-50 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 <Upload className="h-3.5 w-3.5" />
                 Chọn ảnh / PDF
               </button>
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-1.5 text-xs text-gray-600">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-1.5 text-sm text-gray-600">
                 <ClipboardPaste className="h-3.5 w-3.5" />
                 Ctrl+V để dán ảnh
               </span>
@@ -372,20 +372,20 @@ export function LegalDocumentOcrPanel({
 
       {recognizing && (
         <div className="mt-3">
-          <div className="flex items-center justify-between text-xs text-violet-800">
+          <div className="flex items-center justify-between text-sm text-slate-800">
             <span className="inline-flex items-center gap-1.5">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               {status || 'Đang nhận dạng'}
             </span>
             <span>{progress}%</span>
           </div>
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-violet-100">
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
             <div
-              className="h-full rounded-full bg-violet-600 transition-all"
+              className="h-full rounded-full bg-primary-600 transition-all"
               style={{ width: `${progress}%` }}
             />
           </div>
-          <p className="mt-1 text-xs text-gray-500">
+          <p className="mt-1 text-sm text-gray-500">
             OCR dùng tiếng Việt + tiếng Anh và dò riêng vùng đầu trang để nhận
             các số/ngày viết tay rõ hơn.
           </p>
@@ -393,7 +393,7 @@ export function LegalDocumentOcrPanel({
       )}
 
       {error && (
-        <div className="mt-3 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+        <div className="mt-3 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -401,7 +401,7 @@ export function LegalDocumentOcrPanel({
 
       {result && !recognizing && (
         <div className="mt-3 space-y-2">
-          <div className="flex items-start gap-2 rounded-lg bg-green-50 px-3 py-2 text-xs text-green-800">
+          <div className="flex items-start gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               Đã tự điền {result.matchedFields.length}/7 trường
@@ -410,17 +410,17 @@ export function LegalDocumentOcrPanel({
             </span>
           </div>
           {result.warnings.length > 0 && (
-            <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
               {result.warnings.map((warning) => (
                 <p key={warning}>• {warning}</p>
               ))}
             </div>
           )}
           <details className="rounded-lg border border-gray-200 bg-white px-3 py-2">
-            <summary className="cursor-pointer text-xs font-medium text-gray-600">
+            <summary className="cursor-pointer text-sm font-medium text-gray-600">
               Xem nội dung OCR gốc
             </summary>
-            <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-xs leading-5 text-gray-600">
+            <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-sm leading-5 text-gray-600">
               {result.normalizedText}
             </pre>
           </details>

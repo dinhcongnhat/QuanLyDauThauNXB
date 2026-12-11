@@ -1,3 +1,4 @@
+import { requiredEnv } from '../utils/required-env';
 import {
   Injectable,
   BadRequestException,
@@ -19,7 +20,7 @@ import {
   isAttachmentOnlyStep,
 } from './lcnt-docx-generator';
 import { prepareWorkflowTemplateData } from '../utils/docx-template-renderer';
-import { getOnlyOfficeAppUrl } from '../utils/onlyoffice-url';
+import { getOnlyOfficeAppUrl, getOnlyOfficeFileKey } from '../utils/onlyoffice-url';
 import { randomUUID } from 'crypto';
 
 // Steps requiring approval (they have DOCX templates)
@@ -533,7 +534,7 @@ export class ContractorSelectionService {
     private minio: MinioService,
     private jwtService: JwtService,
     private notificationService: NotificationService,
-  ) {}
+  ) { }
 
   private async assertProjectAccess(
     userId: string,
@@ -1069,6 +1070,7 @@ export class ContractorSelectionService {
         where: { id: stepId },
         data: {
           data: updatedData,
+          attachmentPath: null,
           status: step.status === 'NOT_STARTED' ? 'IN_PROGRESS' : step.status,
           ...(needsReset ? { approvalStatus: 'NO_APPROVAL_REQUIRED' } : {}),
         },
@@ -1202,7 +1204,7 @@ export class ContractorSelectionService {
         type: NotificationType.STEP_COMPLETED,
         title: 'Bước LCNT đã hoàn thành',
         message: `Bước "${stepData.title}" của "${projectName}" đã hoàn thành.`,
-        link: '/dashboard/mua-sam/lua-chon-nha-thau',
+        link: `/dashboard/lua-chon-nha-thau/${step.contractorSelectionId}`,
       });
     }
 
@@ -1223,8 +1225,8 @@ export class ContractorSelectionService {
       userId,
       step.contractorSelection.projectId,
     );
-    if (step.status !== 'COMPLETED') {
-      throw new BadRequestException('Bước này chưa hoàn thành, không cần mở lại');
+    if (step.status !== 'COMPLETED' && step.approvalStatus !== 'APPROVED') {
+      throw new BadRequestException('Bước này chưa hoàn thành hoặc chưa được duyệt, không cần mở lại');
     }
 
     const res = await this.prisma.procurementStep.update({
@@ -1429,6 +1431,20 @@ export class ContractorSelectionService {
     } catch { /* ignore delete errors */ }
   }
 
+  async assertAttachmentAccess(path: string, userId: string) {
+    const [source, id] = (path || '').split('/');
+    if (source !== 'lcnt' || !id) throw new NotFoundException('Không tìm thấy tệp');
+    const selection = await this.getSelection(id);
+    await this.assertProjectAccess(userId, selection.projectId);
+    const attached = selection.steps.some(step => {
+      const data = step.data as { _attachments?: unknown } | null;
+      return step.attachmentPath === path || asAttachmentArray(data?._attachments).some(
+        attachment => (typeof attachment === 'string' ? attachment : attachment?.path) === path,
+      );
+    });
+    if (!attached) throw new NotFoundException('Không tìm thấy tệp trong hồ sơ');
+  }
+
   async getFileUrl(objectName: string): Promise<string> {
     return this.minio.getPresignedUrl(objectName, 7200);
   }
@@ -1440,7 +1456,7 @@ export class ContractorSelectionService {
   async getOnlyofficeConfigForFile(objectPath: string) {
     const appUrl = getOnlyOfficeAppUrl();
     const onlyofficeUrl = process.env.ONLYOFFICE_URL || 'https://jtsconlyoffice.duckdns.org';
-    const onlyofficeSecret = process.env.ONLYOFFICE_JWT_SECRET || '10122002';
+    const onlyofficeSecret = requiredEnv('ONLYOFFICE_JWT_SECRET');
 
     const downloadToken = this.jwtService.sign(
       { path: objectPath, purpose: 'lcnt-download' },
@@ -1450,19 +1466,20 @@ export class ContractorSelectionService {
     const filename = objectPath.split('/').pop() || 'document';
     const ext = filename.split('.').pop()?.toLowerCase() || 'docx';
     const fileType = ext === 'xlsx' || ext === 'xls' ? 'cell' : ext === 'pptx' || ext === 'ppt' ? 'slide' : 'word';
-    const docKey = `lcnt_${Buffer.from(objectPath).toString('base64url')}_${Date.now()}`;
+    const docKey = getOnlyOfficeFileKey(objectPath);
 
     const editorConfig: any = {
       document: {
         fileType: ext,
         key: docKey,
-        title: decodeURIComponent(filename),
+        title: filename,
         url: `${appUrl}/api/contractor-selection/file/download-public?token=${downloadToken}`,
       },
       documentType: fileType,
       editorConfig: {
         mode: 'view',
         lang: 'vi',
+        customization: {},
       },
     };
 

@@ -1,0 +1,244 @@
+{
+  "run": "20261117185137ba79",
+  "bidIds": [
+    "1f681160-08df-49c1-b145-c4472673e9f3",
+    "5d7c2064-1680-46f0-9ae1-1d23ef039325"
+  ],
+  "checks": [
+    {
+      "name": "Non-contractor create denied",
+      "passed": true,
+      "detail": "HTTP403"
+    },
+    {
+      "name": "WON seven ordered steps",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Other contractor read dossier denied",
+      "passed": false,
+      "detail": "HTTP200"
+    },
+    {
+      "name": "Other contractor read step denied",
+      "passed": false,
+      "detail": "HTTP200"
+    },
+    {
+      "name": "Other contractor read ZIP list denied",
+      "passed": false,
+      "detail": "HTTP200"
+    },
+    {
+      "name": "Other contractor download DOCX denied",
+      "passed": false,
+      "detail": "HTTP200"
+    },
+    {
+      "name": "Other contractor generate DOCX denied",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "Cannot complete contract before award",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "Invalid bid outcome rejected",
+      "passed": false,
+      "detail": "HTTP500"
+    },
+    {
+      "name": "Cannot award before preceding dossier steps",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "WON THONG_TIN_GOI_THAU complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON HO_SO_DU_THAU requires attachment",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "WON HO_SO_DU_THAU upload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Other contractor file signature denied WONHO_SO_DU_THAU",
+      "passed": false,
+      "detail": "HTTP200"
+    },
+    {
+      "name": "Cannot delete object from another bid WONHO_SO_DU_THAU",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "WON HO_SO_DU_THAU complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON TO_TRINH_XIN_Y_KIEN DOCX",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON TO_TRINH_XIN_Y_KIEN complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON QD_PHE_DUYET_HSDT DOCX",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON QD_PHE_DUYET_HSDT complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON HO_SO_DA_NOP requires attachment",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "WON HO_SO_DA_NOP upload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Other contractor file signature denied WONHO_SO_DA_NOP",
+      "passed": false,
+      "detail": "HTTP200"
+    },
+    {
+      "name": "Cannot delete object from another bid WONHO_SO_DA_NOP",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "WON HO_SO_DA_NOP complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "WON contract gating",
+      "passed": true,
+      "detail": "IN_PROGRESS"
+    },
+    {
+      "name": "Won contract DOCX",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Full won dossier ZIP",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Earlier completed bid step reopen/edit/recomplete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST seven ordered steps",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST THONG_TIN_GOI_THAU complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST HO_SO_DU_THAU requires attachment",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "LOST HO_SO_DU_THAU upload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Other contractor file signature denied LOSTHO_SO_DU_THAU",
+      "passed": false,
+      "detail": "HTTP200"
+    },
+    {
+      "name": "Cannot delete object from another bid LOSTHO_SO_DU_THAU",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "LOST HO_SO_DU_THAU complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST TO_TRINH_XIN_Y_KIEN DOCX",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST TO_TRINH_XIN_Y_KIEN complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST QD_PHE_DUYET_HSDT DOCX",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST QD_PHE_DUYET_HSDT complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST HO_SO_DA_NOP requires attachment",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "LOST HO_SO_DA_NOP upload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Other contractor file signature denied LOSTHO_SO_DA_NOP",
+      "passed": false,
+      "detail": "HTTP200"
+    },
+    {
+      "name": "Cannot delete object from another bid LOSTHO_SO_DA_NOP",
+      "passed": false,
+      "detail": "HTTP201"
+    },
+    {
+      "name": "LOST HO_SO_DA_NOP complete",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "LOST contract gating",
+      "passed": true,
+      "detail": "NOT_STARTED"
+    },
+    {
+      "name": "Lost bid cannot complete contract",
+      "passed": false,
+      "detail": "HTTP201"
+    }
+  ]
+}

@@ -1,0 +1,185 @@
+{
+  "testedAt": "2026-11-17T18:47:37.469803+00:00",
+  "baseUrl": "http://127.0.0.1",
+  "checks": [
+    {
+      "name": "Login rendered",
+      "passed": true,
+      "detail": "Email/password inputs and submit visible"
+    },
+    {
+      "name": "UI /dashboard",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 414,
+        "finalPath": "/dashboard/phe-duyet"
+      }
+    },
+    {
+      "name": "UI /dashboard/du-an",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 2100,
+        "finalPath": "/dashboard/du-an"
+      }
+    },
+    {
+      "name": "UI /dashboard/mua-sam/sach/du-toan",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 1012,
+        "finalPath": "/dashboard/mua-sam/sach/du-toan"
+      }
+    },
+    {
+      "name": "UI /dashboard/mua-sam/sach/dat-sach",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 1069,
+        "finalPath": "/dashboard/mua-sam/sach/dat-sach"
+      }
+    },
+    {
+      "name": "UI /dashboard/mua-sam/thiet-bi/du-toan",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 1417,
+        "finalPath": "/dashboard/mua-sam/thiet-bi/du-toan"
+      }
+    },
+    {
+      "name": "UI /dashboard/mua-sam/thiet-bi/khlcnt",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 906,
+        "finalPath": "/dashboard/mua-sam/thiet-bi/khlcnt"
+      }
+    },
+    {
+      "name": "UI /dashboard/lua-chon-nha-thau",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 1085,
+        "finalPath": "/dashboard/lua-chon-nha-thau"
+      }
+    },
+    {
+      "name": "UI /dashboard/thanh-toan",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 2392,
+        "finalPath": "/dashboard/thanh-toan"
+      }
+    },
+    {
+      "name": "UI /dashboard/phe-duyet",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 414,
+        "finalPath": "/dashboard/phe-duyet"
+      }
+    },
+    {
+      "name": "UI /dashboard/kho-van-ban",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 5065,
+        "finalPath": "/dashboard/kho-van-ban"
+      }
+    },
+    {
+      "name": "UI /dashboard/admin/users",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 7064,
+        "finalPath": "/dashboard/admin/users"
+      }
+    },
+    {
+      "name": "UI /dashboard/admin/permissions",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 820,
+        "finalPath": "/dashboard/admin/permissions"
+      }
+    },
+    {
+      "name": "UI /dashboard/admin/thu-vien-van-ban",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 1525,
+        "finalPath": "/dashboard/admin/thu-vien-van-ban"
+      }
+    },
+    {
+      "name": "UI /dashboard/nha-thau/tham-du-dau-thau",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 405,
+        "finalPath": "/dashboard/nha-thau/tham-du-dau-thau"
+      }
+    },
+    {
+      "name": "Storage anonymous denied",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Storage signed proxy download",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "signedHost": "minio:9000"
+      }
+    },
+    {
+      "name": "Storage backend SDK download",
+      "passed": true,
+      "detail": "Canary byte equality"
+    },
+    {
+      "name": "OnlyOffice server signed fetch",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "bytesMatch": true
+      }
+    },
+    {
+      "name": "Storage canary cleanup",
+      "passed": true,
+      "detail": "Audit object removed"
+    }
+  ],
+  "templates": []
+}

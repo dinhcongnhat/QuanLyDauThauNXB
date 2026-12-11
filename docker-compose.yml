@@ -1,16 +1,20 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    build:
+      context: ./deploy
+      dockerfile: Dockerfile.alpine
+      args:
+        BASE_IMAGE: postgres:16-alpine
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: qlda_nxb
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-qlda_nxb}
     volumes:
       - pgdata:/var/lib/postgresql/data
     expose:
       - "5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -21,26 +25,29 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/qlda_nxb"
-      JWT_SECRET: "Q9qHU+5khmVqKmLNQl8ppQKqT8Gae46Jl3NKrK5FVE0="
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-qlda_nxb}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@example.com}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD in .env}
       PORT: "4000"
-      APP_URL: "https://demo.jtsc.vn"
-      ONLYOFFICE_URL: "https://demo.jtsc.vn/onlyoffice"
-      ONLYOFFICE_INTERNAL_APP_URL: "http://nginx"
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      APP_URL: ${APP_URL:-http://dauthau.nxbctqg.net}
+      ONLYOFFICE_URL: "/onlyoffice"
+      ONLYOFFICE_INTERNAL_APP_URL: "http://nginx:8081"
       ONLYOFFICE_INTERNAL_URL: "http://onlyoffice"
-      ONLYOFFICE_JWT_SECRET: "10122002"
+      ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:?Set ONLYOFFICE_JWT_SECRET in .env}
       FILEMAU_PATH: "/app/FileMau"
       MINIO_ENDPOINT: "minio"
       MINIO_PORT: "9000"
       MINIO_USE_SSL: "false"
-      MINIO_ACCESS_KEY: "jtsc"
-      MINIO_SECRET_KEY: "jtsc12345"
-      MINIO_BUCKET: "qldanxb"
-      VAPID_PUBLIC_KEY: "BPDOLMagUKFkwswo8nhtujQc0myqpZHX44KhZrj4ByllXDy3s5-5B5GpuX5cntgpeAGAJw9X5KFGx5XxJDnNPBA"
-      VAPID_PRIVATE_KEY: "S-J3GvryOB0CSAe70w55SHdlmwphtoYhUU2IZPgk7hw"
-      VAPID_SUBJECT: "mailto:admin@qlda.vn"
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in .env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in .env}
+      MINIO_BUCKET: ${MINIO_BUCKET:-qldanxb}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
     volumes:
-      - ./FileMau:/app/FileMau:ro
+      - ${FILEMAU_PATH:-./FileMau}:/app/FileMau:ro
     expose:
       - "4000"
     depends_on:
@@ -52,28 +59,41 @@ services:
         condition: service_started
     restart: unless-stopped
 
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 3
+
   minio:
-    image: minio/minio:RELEASE.2024-01-28T22-35-53Z
+    image: cgr.dev/chainguard/minio:latest@sha256:3eca1c5c75b305c0e37c68409620bfce0b3535927ff0fd948992b238e9edc7c1
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: "jtsc"
-      MINIO_ROOT_PASSWORD: "jtsc12345"
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in .env}
     volumes:
       - minio_data:/data
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     restart: unless-stopped
 
   onlyoffice:
-    image: onlyoffice/documentserver:8.0
+    build:
+      context: ./deploy
+      dockerfile: Dockerfile.onlyoffice
     environment:
       JWT_ENABLED: "true"
-      JWT_SECRET: "10122002"
+      JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:?Set ONLYOFFICE_JWT_SECRET in .env}
       JWT_HEADER: "Authorization"
       ALLOW_PRIVATE_IP_ADDRESS: "true"
+      ALLOW_META_IP_ADDRESS: "false"
+      WOPI_ENABLED: "false"
+      EXAMPLE_ENABLED: "false"
+      WELCOME_PAGE_ENABLED: "false"
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     restart: unless-stopped
 
   frontend:
@@ -82,6 +102,7 @@ services:
       dockerfile: Dockerfile
     environment:
       NEXT_PUBLIC_API_URL: "/api"
+      BACKEND_INTERNAL_URL: "http://backend:4000"
     expose:
       - "3000"
     depends_on:
@@ -89,11 +110,18 @@ services:
     restart: unless-stopped
 
   nginx:
-    image: nginx:alpine
+    build:
+      context: ./deploy
+      dockerfile: Dockerfile.alpine
+      args:
+        BASE_IMAGE: nginx:alpine
     ports:
       - "80:80"
+      - "127.0.0.1:${LOCAL_HTTP_PORT:-18081}:8081"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx-locations.conf:/etc/nginx/snippets/app-locations.conf:ro
+      - ./runtime/acme-challenge:/var/www/certbot:ro
     depends_on:
       - backend
       - frontend

@@ -1,5 +1,11 @@
 'use client';
 
+import { RowActions } from '@/components/RowActions';
+
+import { AttachmentPreview } from '@/components/AttachmentPreview';
+
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState, useRef, useCallback, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -8,7 +14,6 @@ import { useAuthStore } from '@/lib/store';
 import { ContractorSelection, ProcurementStep } from '@/lib/types';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSearchParams } from 'next/navigation';
 import { WorkflowArrowStepper } from '@/components/WorkflowDocumentUI';
@@ -394,79 +399,6 @@ const DANG_TAI_HSMT_FIELDS: { key: string; label: string; type?: string }[] = [
   { key: 'thoiGianMoThau', label: 'Thời gian mở thầu', type: 'datetime-local' },
 ];
 
-declare global {
-  interface Window {
-    DocsAPI?: any;
-  }
-}
-
-/* ======================== OnlyOffice Preview Component ======================== */
-function LCNTOnlyOfficePreview({ objectPath, onClose }: { objectPath: string; onClose: () => void }) {
-  const editorRef = useRef<any>(null);
-  const containerRef = useRef<string>('oo-editor-' + Date.now());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let destroyed = false;
-    const init = async () => {
-      try {
-        const { onlyofficeUrl, editorConfig } = await api.getLCNTOnlyofficeConfig(objectPath);
-        if (destroyed) return;
-        if (!window.DocsAPI) {
-          await new Promise<void>((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = onlyofficeUrl + '/web-apps/apps/api/documents/api.js';
-            script.onload = () => resolve();
-            script.onerror = () => reject(new Error('Không thể tải OnlyOffice'));
-            document.head.appendChild(script);
-          });
-        }
-        if (destroyed) return;
-        editorRef.current = new window.DocsAPI.DocEditor(containerRef.current, {
-          ...editorConfig,
-          height: '100%',
-          width: '100%',
-          events: {
-            onAppReady: () => { if (!destroyed) setLoading(false); },
-            onError: (e: any) => { if (!destroyed) setError(e?.data?.message || 'Lỗi OnlyOffice'); },
-          },
-        });
-      } catch (err: any) {
-        if (!destroyed) { setError(err.message || 'Lỗi tải cấu hình'); setLoading(false); }
-      }
-    };
-    init();
-    return () => { destroyed = true; if (editorRef.current?.destroyEditor) editorRef.current.destroyEditor(); };
-  }, [objectPath]);
-
-  return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
-      <div className="bg-white rounded-2xl shadow-xl w-[95vw] h-[90vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3 border-b shrink-0">
-          <h3 className="text-lg font-semibold">Xem trước tài liệu</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
-        </div>
-        <div className="flex-1 relative">
-          {loading && !error && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-50">
-              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary-600" />
-            </div>
-          )}
-          {error && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-50">
-              <p className="text-red-500">{error}</p>
-            </div>
-          )}
-          <div id={containerRef.current} className="w-full h-full" />
-        </div>
-      </div>
-    </motion.div>
-  );
-}
-
-/* ======================== Helper: safe filename display ======================== */
 function displayFilename(path: string): string {
   const raw = path.split('/').pop() || path;
   try { return decodeURIComponent(raw); } catch { return raw; }
@@ -481,6 +413,7 @@ function LuaChonNhaThauPageInner() {
   const [selectedProject, setSelectedProject] = useState<string>(searchParams.get('project') || '');
   const [qdList, setQdList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedQD, setSelectedQD] = useState<any>(null);
   const [selections, setSelections] = useState<ContractorSelection[]>([]);
   const [activeSelection, setActiveSelection] = useState<ContractorSelection | null>(null);
@@ -496,14 +429,16 @@ function LuaChonNhaThauPageInner() {
   const [expandedStepId, setExpandedStepId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
       const [qdData, projectList] = await Promise.all([
         api.getApprovedQDForLCNT(selectedProject || undefined),
         api.getProjects(),
       ]);
-      setQdList(qdData);
+      setQdList(Array.isArray(qdData) ? qdData.filter(Boolean) : []);
       setProjects(projectList.projects || []);
-    } catch (err: any) { toast.error(err.message); }
+    } catch (err: any) { setLoadError(err.message || 'Không thể tải danh sách.'); }
     finally { setLoading(false); }
   }, [selectedProject]);
 
@@ -693,6 +628,12 @@ function LuaChonNhaThauPageInner() {
     selectedQD?.data?.goiThau ||
     [];
 
+  if (loadError) return <section role="alert" className="rounded-lg border bg-white p-5">
+    <h1>Lựa chọn nhà thầu</h1>
+    <p className="my-2">{loadError}</p>
+    <button type="button" className="btn-primary" onClick={loadData}>Thử lại</button>
+  </section>;
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -708,7 +649,7 @@ function LuaChonNhaThauPageInner() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Lựa chọn nhà thầu</h1>
+        <h1 className="text-heading font-bold text-gray-900">Lựa chọn nhà thầu</h1>
         <p className="mt-1 text-sm text-gray-500">Quản lý quy trình lựa chọn nhà thầu theo từng gói thầu đã phê duyệt</p>
         <input ref={fileInputRef} type="file" className="hidden" onChange={onFileSelected}
           accept=".doc,.docx,.pdf,.xlsx,.xls,.jpg,.jpeg,.png,.zip,.rar" />
@@ -739,10 +680,10 @@ function LuaChonNhaThauPageInner() {
 
       {/* ===================== Project Selector ===================== */}
       {!editingStep && (
-        <div className="bg-indigo-50 rounded-xl p-4 border border-indigo-100">
-          <label className="block text-sm font-medium text-indigo-900 mb-2">Chọn dự án</label>
+        <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
+          <label className="block text-sm font-medium text-slate-900 mb-2">Chọn dự án</label>
           <select
-            className="w-full max-w-xl bg-white border border-indigo-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 outline-none"
+            className="w-full max-w-xl bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-700 outline-none"
             value={selectedProject}
             onChange={e => setSelectedProject(e.target.value)}
           >
@@ -782,9 +723,9 @@ function LuaChonNhaThauPageInner() {
           <div className="bg-white rounded-xl shadow-sm border p-6">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">{activeSelection.tenGoiThau}</h2>
+                <h2 className="text-base font-semibold text-gray-900">{activeSelection.tenGoiThau}</h2>
                 <div className="flex items-center gap-3 mt-1">
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-700">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-medium bg-slate-100 text-slate-700">
                     {METHOD_LABELS[activeSelection.procurementMethod]}
                   </span>
                   <span className="text-sm text-gray-500">
@@ -795,7 +736,7 @@ function LuaChonNhaThauPageInner() {
             </div>
 
             <div className="w-full bg-gray-200 rounded-full h-2 mb-6">
-              <div className="bg-green-500 h-2 rounded-full transition-all"
+              <div className="bg-slate-700 h-2 rounded-full transition-all"
                 style={{ width: (activeSelection.steps.filter(s => s.status === 'COMPLETED').length / activeSelection.steps.length * 100) + '%' }} />
             </div>
 
@@ -843,8 +784,8 @@ function LuaChonNhaThauPageInner() {
                     >
                       <div className="flex items-center gap-3 flex-1 min-w-0">
                         <div className={'w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ' + (
-                          isCompleted ? 'bg-green-500 text-white' :
-                          step.status === 'IN_PROGRESS' ? 'bg-yellow-500 text-white' :
+                          isCompleted ? 'bg-slate-700 text-white' :
+                          step.status === 'IN_PROGRESS' ? 'bg-slate-700 text-white' :
                           'bg-gray-200 text-gray-500'
                         )}>
                           {isCompleted ? '✓' : step.stepOrder}
@@ -852,20 +793,20 @@ function LuaChonNhaThauPageInner() {
                         <div className="min-w-0">
                           <p className="font-medium text-gray-900 truncate">{step.title}</p>
                           <div className="flex items-center gap-2 mt-1 flex-wrap">
-                            <span className={'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ' + STEP_STATUS_COLORS[step.status]}>
+                            <span className={'inline-flex items-center px-2 py-0.5 rounded text-sm font-medium ' + STEP_STATUS_COLORS[step.status]}>
                               {STEP_STATUS_LABELS[step.status]}
                             </span>
                             {step.completedAt && (
-                              <span className="text-xs text-gray-400">
-                                {format(new Date(step.completedAt), 'dd/MM/yyyy HH:mm', { locale: vi })}
+                              <span className="text-sm text-gray-400">
+                                {displayDate(step.completedAt, 'dd/MM/yyyy HH:mm')}
                               </span>
                             )}
-                            {wasSkipped && <span className="text-xs text-orange-500">⏭ Đã bỏ qua</span>}
-                            {isOptional && !wasSkipped && !isCompleted && <span className="text-xs text-purple-500">❓ Tùy chọn</span>}
-                            {isAttachment && !isHybrid && !isOptional && <span className="text-xs text-blue-500">📎 Đính kèm</span>}
-                            {isHybrid && <span className="text-xs text-purple-500">📎+📝</span>}
-                            {dataEntries.length > 0 && <span className="text-xs text-gray-400">📝 {dataEntries.length}</span>}
-                            {attachments.length > 0 && <span className="text-xs text-gray-400">📎 {attachments.length}</span>}
+                            {wasSkipped && <span className="text-sm text-slate-500">⏭ Đã bỏ qua</span>}
+                            {isOptional && !wasSkipped && !isCompleted && <span className="text-sm text-slate-500">❓ Tùy chọn</span>}
+                            {isAttachment && !isHybrid && !isOptional && <span className="text-sm text-slate-500">📎 Đính kèm</span>}
+                            {isHybrid && <span className="text-sm text-slate-500">📎+📝</span>}
+                            {dataEntries.length > 0 && <span className="text-sm text-gray-400">📝 {dataEntries.length}</span>}
+                            {attachments.length > 0 && <span className="text-sm text-gray-400">📎 {attachments.length}</span>}
                           </div>
                         </div>
                       </div>
@@ -884,74 +825,32 @@ function LuaChonNhaThauPageInner() {
                           className="overflow-hidden"
                         >
                           <div className="px-4 pb-4 pt-1 border-t border-gray-100">
-                            {/* Optional step: Yes/No toggle */}
-                            {isOptional && canWork && !wasSkipped && (
-                              <div className="mb-3 p-3 bg-purple-50 rounded-lg border border-purple-200">
-                                <p className="text-sm font-medium text-purple-800 mb-2">Bước này có áp dụng không?</p>
-                                <div className="flex gap-3">
-                                  <button onClick={(e) => { e.stopPropagation(); }}
-                                    className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700 font-medium">
-                                    ✅ Có - Tiến hành
-                                  </button>
-                                  <button onClick={(e) => { e.stopPropagation(); handleOptionalSkip(step.id); }}
-                                    className="px-4 py-2 bg-gray-500 text-white rounded-lg text-sm hover:bg-gray-600 font-medium">
-                                    ❌ Không - Bỏ qua
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-
-                            <div className="flex items-center gap-2 flex-wrap mb-3">
-                              {(canWork || isCompleted) && (hasFields || isHybrid) && (
-                                <button onClick={(e) => { e.stopPropagation(); openStepForm(step); }}
-                                  className="px-3 py-1.5 bg-primary-600 text-white rounded-lg text-sm hover:bg-primary-700">
-                                  ✏️ {isCompleted ? 'Chỉnh sửa' : 'Nhập liệu'}
-                                </button>
-                              )}
-                              {/* Link to detail page */}
+                            <div className="mb-3 flex flex-wrap items-center gap-2 pt-2">
                               {activeSelection && (
                                 <Link href={`/dashboard/lua-chon-nha-thau/${activeSelection.id}/step/${step.id}`}
-                                  onClick={e => e.stopPropagation()}
-                                  className="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700">
-                                  🔍 Chi tiết
+                                  onClick={event => event.stopPropagation()} className="btn-secondary">
+                                  Chi tiết bước
                                 </Link>
                               )}
-                              {(canWork || isCompleted) && (isAttachment || isHybrid) && (
-                                <button onClick={(e) => { e.stopPropagation(); triggerFileUpload(step.id); }} disabled={uploading}
-                                  className="px-3 py-1.5 bg-orange-500 text-white rounded-lg text-sm hover:bg-orange-600 disabled:opacity-50">
-                                  {uploading ? '⏳' : '📤'} Tải file
-                                </button>
-                              )}
-                              {(canWork || isCompleted) && !isAttachment && hasFields && dataEntries.length > 0 && (
-                                <button onClick={(e) => { e.stopPropagation(); handleGenerateDocx(step.id); }}
-                                  disabled={generating === step.id}
-                                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50">
-                                  {generating === step.id ? '⏳...' : '📄 Tạo DOCX'}
-                                </button>
-                              )}
-                              {hasFields && !isAttachment && dataEntries.length > 0 && (
-                                <button onClick={(e) => { e.stopPropagation(); handleDownloadDocx(step.id); }}
-                                  className="px-3 py-1.5 bg-gray-600 text-white rounded-lg text-sm hover:bg-gray-700">
-                                  📥 Tải DOCX
-                                </button>
-                              )}
-                              {canWork && (
-                                <button onClick={(e) => { e.stopPropagation(); handleCompleteStep(step.id); }}
-                                  className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">
-                                  ✅ Hoàn thành
-                                </button>
-                              )}
-                              {isCompleted && (
-                                <button onClick={(e) => { e.stopPropagation(); handleReopenStep(step.id); }}
-                                  className="px-3 py-1.5 bg-amber-500 text-white rounded-lg text-sm hover:bg-amber-600">
-                                  🔄 Mở lại
-                                </button>
-                              )}
+                              <RowActions label={step.title} items={[
+                                (canWork || isCompleted) && (hasFields || isHybrid) &&
+                                  { label: isCompleted ? 'Chỉnh sửa' : 'Nhập liệu', run: () => openStepForm(step) },
+                                (canWork || isCompleted) && (isAttachment || isHybrid) &&
+                                  { label: 'Tải lên tệp', run: () => triggerFileUpload(step.id), disabled: uploading },
+                                (canWork || isCompleted) && !isAttachment && hasFields && dataEntries.length > 0 &&
+                                  { label: 'Tạo DOCX', run: () => handleGenerateDocx(step.id), disabled: generating === step.id },
+                                hasFields && !isAttachment && dataEntries.length > 0 &&
+                                  { label: 'Tải DOCX', run: () => handleDownloadDocx(step.id) },
+                                canWork && { label: 'Hoàn thành', run: () => handleCompleteStep(step.id) },
+                                isCompleted && { label: 'Mở lại để sửa', run: () => handleReopenStep(step.id) },
+                                isOptional && canWork && !wasSkipped &&
+                                  { label: 'Bỏ qua bước tùy chọn', run: () => handleOptionalSkip(step.id) },
+                              ]} />
                             </div>
 
                             {dataEntries.length > 0 && (
                               <div className="mb-3 p-3 bg-white rounded-lg border border-gray-100">
-                                <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">Dữ liệu đã nhập</p>
+                                <p className="text-sm font-semibold text-gray-500 mb-2 uppercase tracking-wide">Dữ liệu đã nhập</p>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1.5">
                                   {dataEntries.map(([k, v]) => {
                                     const fieldDef = getStepFields(step).find(f => f.key === k);
@@ -969,24 +868,24 @@ function LuaChonNhaThauPageInner() {
 
                             {stepData.ghiChu && (
                               <div className="mb-3 p-3 bg-yellow-50 rounded-lg border border-yellow-100">
-                                <p className="text-xs font-semibold text-yellow-700 mb-1">📝 Ghi chú</p>
+                                <p className="text-sm font-semibold text-yellow-700 mb-1">📝 Ghi chú</p>
                                 <p className="text-sm text-gray-700 whitespace-pre-wrap">{stepData.ghiChu}</p>
                               </div>
                             )}
 
                             {attachments.length > 0 && (
                               <div className="mb-3 p-3 bg-white rounded-lg border border-gray-100">
-                                <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">📎 File đính kèm ({attachments.length})</p>
+                                <p className="text-sm font-semibold text-gray-500 mb-2 uppercase tracking-wide">📎 File đính kèm ({attachments.length})</p>
                                 <div className="space-y-1.5">
                                   {attachments.map((att, i) => (
                                     <div key={i} className="flex items-center gap-2 text-sm">
                                       <span className="text-gray-600 truncate flex-1">{displayFilename(att)}</span>
                                       <button onClick={(e) => { e.stopPropagation(); handlePreviewFile(att); }}
-                                        className="text-xs text-blue-600 hover:text-blue-700 whitespace-nowrap px-2 py-1 bg-blue-50 rounded">
+                                        className="text-sm text-slate-600 hover:text-slate-700 whitespace-nowrap px-2 py-1 bg-slate-50 rounded">
                                         👁 Xem
                                       </button>
                                       <button onClick={(e) => { e.stopPropagation(); handleDownloadFile(att); }}
-                                        className="text-xs text-green-600 hover:text-green-700 whitespace-nowrap px-2 py-1 bg-green-50 rounded">
+                                        className="text-sm text-green-600 hover:text-green-700 whitespace-nowrap px-2 py-1 bg-green-50 rounded">
                                         📥 Tải
                                       </button>
                                     </div>
@@ -997,15 +896,15 @@ function LuaChonNhaThauPageInner() {
 
                             {hasGeneratedDocx && (
                               <div className="p-3 bg-white rounded-lg border border-gray-100">
-                                <p className="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wide">📄 File DOCX đã tạo</p>
+                                <p className="text-sm font-semibold text-gray-500 mb-2 uppercase tracking-wide">📄 File DOCX đã tạo</p>
                                 <div className="flex items-center gap-2">
                                   <span className="text-sm text-gray-600 truncate flex-1">{displayFilename(step.attachmentPath!)}</span>
                                   <button onClick={(e) => { e.stopPropagation(); handlePreviewFile(step.attachmentPath!); }}
-                                    className="text-xs text-blue-600 hover:text-blue-700 whitespace-nowrap px-2 py-1 bg-blue-50 rounded">
+                                    className="text-sm text-slate-600 hover:text-slate-700 whitespace-nowrap px-2 py-1 bg-slate-50 rounded">
                                     👁 Xem
                                   </button>
                                   <button onClick={(e) => { e.stopPropagation(); handleDownloadFile(step.attachmentPath!); }}
-                                    className="text-xs text-green-600 hover:text-green-700 whitespace-nowrap px-2 py-1 bg-green-50 rounded">
+                                    className="text-sm text-green-600 hover:text-green-700 whitespace-nowrap px-2 py-1 bg-green-50 rounded">
                                     📥 Tải
                                   </button>
                                 </div>
@@ -1030,7 +929,7 @@ function LuaChonNhaThauPageInner() {
       {/* OnlyOffice preview */}
       <AnimatePresence>
         {previewPath && (
-          <LCNTOnlyOfficePreview objectPath={previewPath} onClose={() => setPreviewPath(null)} />
+          <AttachmentPreview source="lcnt" path={previewPath} onClose={() => setPreviewPath(null)} />
         )}
       </AnimatePresence>
 
@@ -1038,7 +937,7 @@ function LuaChonNhaThauPageInner() {
       {selectedQD && !activeSelection && (
         <div className="space-y-4">
           <div className="bg-white rounded-xl shadow-sm border p-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-1">
+            <h2 className="text-base font-semibold text-gray-900 mb-1">
               {selectedQD.data?.TenDuAn ||
                 selectedQD.data?.tenDuAn ||
                 'QĐ phê duyệt KHLCNT'}
@@ -1092,7 +991,7 @@ function LuaChonNhaThauPageInner() {
                           Gói {idx + 1}:{' '}
                           {gt.tenGoiThau || gt.TenGoiThau || '—'}
                         </p>
-                        <div className="flex flex-wrap gap-2 mt-2 text-xs text-gray-500">
+                        <div className="flex flex-wrap gap-2 mt-2 text-sm text-gray-500">
                           <span>
                             💰{' '}
                             {gt.giaDuToanGoiThau ||
@@ -1119,7 +1018,7 @@ function LuaChonNhaThauPageInner() {
                           </span>
                         </div>
                         {methodLabel && (
-                          <span className="inline-flex items-center mt-2 px-2 py-0.5 rounded text-xs font-medium bg-indigo-50 text-indigo-600">
+                          <span className="inline-flex items-center mt-2 px-2 py-0.5 rounded text-sm font-medium bg-slate-50 text-slate-600">
                             → {methodLabel}
                           </span>
                         )}
@@ -1138,7 +1037,7 @@ function LuaChonNhaThauPageInner() {
                                 packageId || undefined,
                               )
                             }
-                            className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">
+                            className="px-4 py-2 bg-slate-700 text-white rounded-lg text-sm hover:bg-slate-700">
                             ➕ Tạo quy trình LCNT
                           </button>
                         )}
@@ -1146,11 +1045,11 @@ function LuaChonNhaThauPageInner() {
                     </div>
                     {existingSelection && (
                       <div className="mt-2 flex items-center gap-2">
-                        <span className="text-xs text-gray-400">
+                        <span className="text-sm text-gray-400">
                           Tiến độ: {existingSelection.steps.filter(s => s.status === 'COMPLETED').length}/{existingSelection.steps.length} bước
                         </span>
                         <div className="flex-1 bg-gray-200 rounded-full h-1.5">
-                          <div className="bg-green-500 h-1.5 rounded-full"
+                          <div className="bg-slate-700 h-1.5 rounded-full"
                             style={{ width: (existingSelection.steps.filter(s => s.status === 'COMPLETED').length / existingSelection.steps.length * 100) + '%' }} />
                         </div>
                       </div>
@@ -1195,14 +1094,14 @@ function LuaChonNhaThauPageInner() {
                         <h3 className="font-semibold text-gray-900">{d.tenDuAn || 'Chưa có tên'}</h3>
                         <div className="flex flex-wrap gap-3 mt-2 text-sm text-gray-500">
                           <span>📋 Số QĐ: {d.soQuyetDinh || '—'}</span>
-                          <span>📅 {d.ngayBanHanh ? format(new Date(d.ngayBanHanh), 'dd/MM/yyyy') : '—'}</span>
+                          <span>📅 {d.ngayBanHanh ? displayDate(d.ngayBanHanh, 'dd/MM/yyyy') : '—'}</span>
                           <span>📦 {gtCount} gói thầu</span>
                           {selCount > 0 && (
                             <span className="text-primary-600 font-medium">🏗️ {selCount} quy trình LCNT</span>
                           )}
                         </div>
                       </div>
-                      <span className="text-gray-400 text-xl">→</span>
+                      <span className="text-gray-400 text-base">→</span>
                     </div>
                   </div>
                 );
@@ -1256,13 +1155,13 @@ function StepEditForm({
 
   return (
     <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-      <div className="px-6 py-4 bg-gradient-to-r from-primary-50 to-indigo-50 border-b">
+      <div className="px-6 py-4 bg-gradient-to-r from-primary-50 to-slate-50 border-b">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs text-primary-600 font-medium uppercase tracking-wide">Bước {step.stepOrder}</p>
-            <h3 className="text-lg font-semibold text-gray-900 mt-1">{step.title}</h3>
+            <p className="text-sm text-primary-600 font-medium uppercase tracking-wide">Bước {step.stepOrder}</p>
+            <h3 className="text-base font-semibold text-gray-900 mt-1">{step.title}</h3>
           </div>
-          <span className={'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ' + STEP_STATUS_COLORS[step.status]}>
+          <span className={'inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-medium ' + STEP_STATUS_COLORS[step.status]}>
             {STEP_STATUS_LABELS[step.status]}
           </span>
         </div>
@@ -1270,14 +1169,14 @@ function StepEditForm({
 
       <div className="p-6 space-y-6">
         {step.stepKey === 'dang_tai_hsmt' && (
-          <div className="p-4 bg-purple-50 rounded-lg border border-purple-200">
-            <p className="text-sm font-semibold text-purple-800 mb-3">Thông tin đăng tải HSMT</p>
+          <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
+            <p className="text-sm font-semibold text-slate-800 mb-3">Thông tin đăng tải HSMT</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {DANG_TAI_HSMT_FIELDS.map(field => (
                 <div key={field.key}>
                   <label className="block text-sm font-medium text-gray-700 mb-1">{field.label}</label>
                   <input type={field.type || 'text'}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-700 focus:border-slate-500"
                     value={formData[field.key] || ''}
                     onChange={e => setFormData({ ...formData, [field.key]: e.target.value })} />
                 </div>
@@ -1327,7 +1226,7 @@ function StepEditForm({
             <div className="flex items-center justify-between mb-3">
               <p className="text-sm font-semibold text-gray-700">📎 File đính kèm</p>
               <button onClick={onUpload} disabled={uploading}
-                className="px-3 py-1.5 bg-orange-500 text-white rounded-lg text-sm hover:bg-orange-600 disabled:opacity-50">
+                className="px-3 py-1.5 bg-primary-500 text-white rounded-lg text-sm hover:bg-primary-600 disabled:opacity-50">
                 {uploading ? '⏳ Đang tải...' : '📤 Tải file lên'}
               </button>
             </div>
@@ -1337,11 +1236,11 @@ function StepEditForm({
                   <div key={i} className="flex items-center gap-2 p-2 bg-white rounded border text-sm">
                     <span className="text-gray-600 truncate flex-1">{displayFilename(att)}</span>
                     <button onClick={() => onPreview(att)}
-                      className="text-xs text-blue-600 hover:text-blue-700 px-2 py-1 bg-blue-50 rounded whitespace-nowrap">
+                      className="text-sm text-slate-600 hover:text-slate-700 px-2 py-1 bg-slate-50 rounded whitespace-nowrap">
                       👁 Xem
                     </button>
                     <button onClick={() => onDownloadFile(att)}
-                      className="text-xs text-green-600 hover:text-green-700 px-2 py-1 bg-green-50 rounded whitespace-nowrap">
+                      className="text-sm text-green-600 hover:text-green-700 px-2 py-1 bg-green-50 rounded whitespace-nowrap">
                       📥 Tải
                     </button>
                   </div>
@@ -1354,16 +1253,16 @@ function StepEditForm({
         )}
 
         {hasGeneratedDocx && (
-          <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-            <p className="text-sm font-semibold text-blue-800 mb-2">📄 File DOCX đã tạo</p>
+          <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
+            <p className="text-sm font-semibold text-slate-800 mb-2">📄 File DOCX đã tạo</p>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-600 truncate flex-1">{displayFilename(step.attachmentPath!)}</span>
               <button onClick={() => onPreview(step.attachmentPath!)}
-                className="text-xs text-blue-600 hover:text-blue-700 px-2 py-1 bg-white rounded whitespace-nowrap">
+                className="text-sm text-slate-600 hover:text-slate-700 px-2 py-1 bg-white rounded whitespace-nowrap">
                 👁 Xem
               </button>
               <button onClick={() => onDownloadFile(step.attachmentPath!)}
-                className="text-xs text-green-600 hover:text-green-700 px-2 py-1 bg-white rounded whitespace-nowrap">
+                className="text-sm text-green-600 hover:text-green-700 px-2 py-1 bg-white rounded whitespace-nowrap">
                 📥 Tải
               </button>
             </div>
@@ -1379,7 +1278,7 @@ function StepEditForm({
             <>
               <button onClick={onGenerate}
                 disabled={generating === step.id}
-                className="px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium disabled:opacity-50">
+                className="px-4 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm font-medium disabled:opacity-50">
                 {generating === step.id ? '⏳...' : '📄 Tạo DOCX'}
               </button>
               <button onClick={onDownload}

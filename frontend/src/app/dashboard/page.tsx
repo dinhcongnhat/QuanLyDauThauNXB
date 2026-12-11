@@ -1,5 +1,7 @@
 'use client';
 
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -13,11 +15,10 @@ import {
   History,
   Monitor,
 } from 'lucide-react';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
+import { AdminOverview } from '@/components/admin/AdminOverview';
 
 const roleLabels: Record<string, string> = {
   ADMIN: 'Quản trị viên',
@@ -55,6 +56,11 @@ function reviewStatus(action: string) {
 }
 
 export default function DashboardPage() {
+  const isAdmin = useAuthStore((state) => state.user?.role === 'ADMIN');
+  return isAdmin ? <AdminOverview /> : <OperationsOverview />;
+}
+
+function OperationsOverview() {
   const { user } = useAuthStore();
   const [projectStats, setProjectStats] = useState<any>(null);
   const [recentProjects, setRecentProjects] = useState<any[]>([]);
@@ -64,14 +70,12 @@ export default function DashboardPage() {
     (async () => {
       try {
         const [statsData, projectsData] = await Promise.all([
-          api.getProjectStats(),
-          api.getProjects(),
+          api.getProjectStats().catch(() => null),
+          api.getProjects().catch(() => ({ projects: [] })),
         ]);
-        setProjectStats(statsData);
-        const projectsList = projectsData.projects || projectsData || [];
+        if (statsData) setProjectStats(statsData);
+        const projectsList = projectsData?.projects || projectsData || [];
         setRecentProjects(Array.isArray(projectsList) ? projectsList.slice(0, 5) : []);
-      } catch (err: any) {
-        toast.error(err.message);
       } finally {
         setLoading(false);
       }
@@ -111,14 +115,14 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <section className="flex flex-col justify-between gap-3 border-b border-[#E4E7EC] pb-5 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.13em] text-primary-700">Tổng quan nghiệp vụ</p>
-          <h1 className="mt-1.5 text-[26px] font-semibold leading-tight text-[#1F2328] sm:text-[30px]">Bảng điều hành</h1>
+          <p className="text-sm font-semibold uppercase tracking-[0.13em] text-primary-700">Tổng quan nghiệp vụ</p>
+          <h1 className="mt-1.5 text-heading font-semibold leading-tight text-[#1F2328] sm:text-heading">Bảng điều hành</h1>
           <p className="mt-2 text-sm text-[#667085]">
             Xin chào, <span className="font-medium text-[#344054]">{user?.name}</span>
             {user?.role ? ` · ${roleLabels[user.role] || user.role}` : ''}
           </p>
         </div>
-        <p className="text-xs text-[#667085]">Dữ liệu được tổng hợp theo quyền truy cập của tài khoản</p>
+        <p className="text-sm text-[#667085]">Dữ liệu được tổng hợp theo quyền truy cập của tài khoản</p>
       </section>
 
       <section aria-label="Thống kê dự án" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -127,7 +131,7 @@ export default function DashboardPage() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-sm font-medium text-[#667085]">{label}</p>
-                <p className="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-primary-800">{value}</p>
+                <p className="mt-2 text-heading font-semibold tabular-nums tracking-tight text-primary-800">{value}</p>
               </div>
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-100 text-primary-800">
                 <Icon className="h-5 w-5" strokeWidth={1.8} />
@@ -142,7 +146,7 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between gap-4 border-b border-[#E4E7EC] px-5 py-4">
             <div>
               <h2 className="text-base font-semibold text-[#1F2328]">Dự án gần đây</h2>
-              <p className="mt-0.5 text-xs text-[#667085]">Các dự án được cập nhật gần nhất</p>
+              <p className="mt-0.5 text-sm text-[#667085]">Các dự án được cập nhật gần nhất</p>
             </div>
             <Link href="/dashboard/du-an" className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-800 hover:text-primary-900">
               Xem tất cả
@@ -163,7 +167,7 @@ export default function DashboardPage() {
                       </span>
                       <div className="min-w-0">
                         <p className="line-clamp-2 text-sm font-semibold text-[#1F2328]">{project.tenDuAn}</p>
-                        <p className="mt-1 text-xs text-[#667085]">
+                        <p className="mt-1 text-sm text-[#667085]">
                           {project.procurementType === 'THAU_SACH' ? 'Thầu sách' : 'Thầu thiết bị'}
                           {project.creator?.name ? ` · ${project.creator.name}` : ''}
                         </p>
@@ -171,8 +175,8 @@ export default function DashboardPage() {
                     </div>
                     <div className="flex shrink-0 items-center justify-between gap-4 pl-12 sm:block sm:pl-0 sm:text-right">
                       <span className={status.className}>{status.label}</span>
-                      <p className="mt-0 text-xs tabular-nums text-[#667085] sm:mt-1.5">
-                        {format(new Date(project.createdAt), 'dd/MM/yyyy', { locale: vi })}
+                      <p className="mt-0 text-sm tabular-nums text-[#667085] sm:mt-1.5">
+                        {displayDate(project.createdAt, 'dd/MM/yyyy')}
                       </p>
                     </div>
                   </div>
@@ -192,7 +196,7 @@ export default function DashboardPage() {
 
         <aside className="rounded-lg border border-[#E4E7EC] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
           <h2 className="text-base font-semibold text-[#1F2328]">Truy cập nhanh</h2>
-          <p className="mt-0.5 text-xs text-[#667085]">Các phân hệ sử dụng thường xuyên</p>
+          <p className="mt-0.5 text-sm text-[#667085]">Các phân hệ sử dụng thường xuyên</p>
           <div className="mt-4 space-y-2">
             {quickActions.map(({ href, label, description, icon: Icon }) => (
               <Link
@@ -205,7 +209,7 @@ export default function DashboardPage() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold">{label}</span>
-                  <span className="mt-0.5 block truncate text-xs font-normal text-[#667085]">{description}</span>
+                  <span className="mt-0.5 block truncate text-sm font-normal text-[#667085]">{description}</span>
                 </span>
                 <ArrowRight className="h-4 w-4 shrink-0 text-[#98A2B3] group-hover:text-primary-700" />
               </Link>
@@ -219,7 +223,7 @@ export default function DashboardPage() {
           <History className="h-5 w-5 text-primary-700" />
           <div>
             <h2 className="text-base font-semibold text-[#1F2328]">Hoạt động gần đây</h2>
-            <p className="mt-0.5 text-xs text-[#667085]">Lịch sử xử lý và phê duyệt mới nhất</p>
+            <p className="mt-0.5 text-sm text-[#667085]">Lịch sử xử lý và phê duyệt mới nhất</p>
           </div>
         </div>
 
@@ -235,8 +239,8 @@ export default function DashboardPage() {
                     {typeLabels[review.document?.type] || review.document?.type}
                   </p>
                 </div>
-                <time className="shrink-0 pl-0 text-xs tabular-nums text-[#667085] sm:pl-4">
-                  {format(new Date(review.createdAt), 'dd/MM/yyyy HH:mm', { locale: vi })}
+                <time className="shrink-0 pl-0 text-sm tabular-nums text-[#667085] sm:pl-4">
+                  {displayDate(review.createdAt, 'dd/MM/yyyy HH:mm')}
                 </time>
               </div>
             ))}

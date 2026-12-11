@@ -1,12 +1,15 @@
 'use client';
 
+import { RowActions } from '@/components/RowActions';
+
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState, useCallback, Suspense } from 'react';
 import { api } from '@/lib/api';
+import { isPendingDocument, useRecallApproval } from '@/lib/use-recall-approval';
 import { useAuthStore } from '@/lib/store';
 import { Document as Doc, DocStatus, User } from '@/lib/types';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { useSearchParams } from 'next/navigation';
 import { HistoryModal } from '@/components/HistoryModal';
 import { OnlyOfficePreview } from '@/components/OnlyOfficePreview';
@@ -25,7 +28,7 @@ const statusLabels: Record<DocStatus, string> = {
 const statusColors: Record<DocStatus, string> = {
   DRAFT: 'bg-gray-100 text-gray-700',
   PENDING_APPROVAL: 'bg-yellow-100 text-yellow-700',
-  COMPLETED: 'bg-blue-100 text-blue-700',
+  COMPLETED: 'bg-slate-100 text-slate-700',
   APPROVED: 'bg-green-100 text-green-700',
   REJECTED: 'bg-red-100 text-red-700',
 };
@@ -34,6 +37,7 @@ function SachDuToanPageInner() {
   const { user } = useAuthStore();
   const searchParams = useSearchParams();
   const [docs, setDocs] = useState<Doc[]>([]);
+  const recall = useRecallApproval(docs.filter(item => isPendingDocument(item.status)).map(item => item.id).join(','));
   const [projects, setProjects] = useState<any[]>([]);
   const [selectedProject, setSelectedProject] = useState<string>(searchParams.get('project') || '');
   const [loading, setLoading] = useState(true);
@@ -141,7 +145,7 @@ function SachDuToanPageInner() {
     d => d.type === 'TT_DUTOAN' && ['COMPLETED', 'APPROVED'].includes(d.status),
   );
   const hasApprovedTT = approvedTTs.length > 0;
-  const hasQD = docs.some(d => d.type === 'QD_DUTOAN');
+  const hasQD = Boolean(selectedProject) && docs.some(d => d.type === 'QD_DUTOAN');
   const isDecisionForm = editingDoc
     ? editingDoc.type === 'QD_DUTOAN'
     : hasApprovedTT;
@@ -263,14 +267,14 @@ function SachDuToanPageInner() {
     <div className="mx-auto max-w-[1800px] space-y-4 2xl:space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Phê duyệt dự toán</h1>
+          <h1 className="text-heading font-bold text-gray-900">Phê duyệt dự toán</h1>
           <p className="text-gray-500 mt-1 text-sm">Thầu Sách — Dữ liệu từ GDN + PCDI sẽ được auto-fill</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {selectedProject && (
             <button
               onClick={() => setShowHistory(true)}
-              className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-sm font-semibold flex items-center gap-1 transition-colors"
+              className="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg text-sm font-semibold flex items-center gap-1 transition-colors"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -279,7 +283,7 @@ function SachDuToanPageInner() {
             </button>
           )}
           {!datSachCompleted && (
-            <div className="flex items-center gap-2 text-xs px-3 py-1.5 bg-orange-50 border border-orange-200 rounded-lg text-orange-700">
+            <div className="flex items-center gap-2 text-sm px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700">
               <span>🔒</span>
               <span>Hoàn thành <strong>Đặt sách</strong> trước khi làm dự toán</span>
             </div>
@@ -287,7 +291,7 @@ function SachDuToanPageInner() {
           {canCreate && !showForm && !hasQD && (
             <button onClick={() => { setEditingDoc(null); setShowForm(true); }}
               disabled={!datSachCompleted}
-              className="px-4 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium disabled:bg-gray-300 disabled:cursor-not-allowed disabled:text-gray-500">
+              className="px-4 py-2.5 bg-slate-700 text-white rounded-lg hover:bg-slate-700 text-sm font-medium disabled:bg-gray-300 disabled:cursor-not-allowed disabled:text-gray-500">
               {!datSachCompleted ? '🔒 Tạo Dự toán' : hasApprovedTT ? '+ Tạo Quyết định Dự toán' : '+ Tạo Tờ trình Dự toán'}
             </button>
           )}
@@ -314,7 +318,7 @@ function SachDuToanPageInner() {
           <div className="flex items-center gap-2 mb-2">
             <span className="text-green-700 text-sm font-semibold">🎯 Auto-fill từ:</span>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
             {autoFillInfo.gdnId && (
               <div className="bg-white rounded-lg p-2 border">
                 <p className="text-gray-500">GDN</p>
@@ -349,7 +353,7 @@ function SachDuToanPageInner() {
       {showForm && (
         <div className="rounded-2xl border bg-white shadow-sm">
           <div className="flex flex-col gap-3 rounded-t-2xl border-b bg-green-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between lg:px-6">
-            <h3 className="text-lg font-semibold text-green-900">
+            <h3 className="text-base font-semibold text-green-900">
               {editingDoc
                 ? `${editingDoc.status === 'REJECTED' ? 'Sửa và gửi lại' : 'Chỉnh sửa'} ${isDecisionForm ? 'Quyết định Dự toán' : 'Tờ trình Dự toán'}`
                 : isDecisionForm
@@ -361,7 +365,7 @@ function SachDuToanPageInner() {
                 <button
                   onClick={handleAutoFill}
                   disabled={autoFilling}
-                  className="px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-xs font-medium disabled:opacity-50"
+                  className="px-3 py-1.5 bg-slate-700 text-white rounded-lg hover:bg-slate-700 text-sm font-medium disabled:opacity-50"
                 >
                   {autoFilling ? 'Đang auto-fill...' : 'Auto-fill từ GDN + PCDI'}
                 </button>
@@ -371,25 +375,25 @@ function SachDuToanPageInner() {
           <div className="space-y-4 p-4 lg:p-6">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {isDecisionForm ? (
-                <input className="inp" placeholder="Số quyết định" value={qdData.SoQuyetDinh} onChange={e => setQdData({...qdData, SoQuyetDinh: e.target.value})} />
+                <input className="inp" placeholder="Số quyết định" value={qdData.SoQuyetDinh} onChange={e => setQdData({ ...qdData, SoQuyetDinh: e.target.value })} />
               ) : (
-                <input className="inp" placeholder="Số tờ trình" value={ttData.SoToTrinh} onChange={e => setTtData({...ttData, SoToTrinh: e.target.value})} />
+                <input className="inp" placeholder="Số tờ trình" value={ttData.SoToTrinh} onChange={e => setTtData({ ...ttData, SoToTrinh: e.target.value })} />
               )}
-              <input className="inp" placeholder="Địa danh" value={isDecisionForm ? qdData.DiaDanh : ttData.DiaDanh} onChange={e => isDecisionForm ? setQdData({...qdData, DiaDanh: e.target.value}) : setTtData({...ttData, DiaDanh: e.target.value})} />
-              <input className="inp" placeholder="Chủ đầu tư" value={isDecisionForm ? qdData.ChuDauTu : ttData.ChuDauTu} onChange={e => isDecisionForm ? setQdData({...qdData, ChuDauTu: e.target.value}) : setTtData({...ttData, ChuDauTu: e.target.value})} />
+              <input className="inp" placeholder="Địa danh" value={isDecisionForm ? qdData.DiaDanh : ttData.DiaDanh} onChange={e => isDecisionForm ? setQdData({ ...qdData, DiaDanh: e.target.value }) : setTtData({ ...ttData, DiaDanh: e.target.value })} />
+              <input className="inp" placeholder="Chủ đầu tư" value={isDecisionForm ? qdData.ChuDauTu : ttData.ChuDauTu} onChange={e => isDecisionForm ? setQdData({ ...qdData, ChuDauTu: e.target.value }) : setTtData({ ...ttData, ChuDauTu: e.target.value })} />
               {!isDecisionForm && (
-                <input className="inp" placeholder="Tên dự án" value={ttData.TenDuAn} onChange={e => setTtData({...ttData, TenDuAn: e.target.value})} />
+                <input className="inp" placeholder="Tên dự án" value={ttData.TenDuAn} onChange={e => setTtData({ ...ttData, TenDuAn: e.target.value })} />
               )}
-              <input className="inp" placeholder="Tên gói thầu" value={isDecisionForm ? qdData.TenGoiThau : ttData.TenGoiThau} onChange={e => isDecisionForm ? setQdData({...qdData, TenGoiThau: e.target.value}) : setTtData({...ttData, TenGoiThau: e.target.value})} />
+              <input className="inp" placeholder="Tên gói thầu" value={isDecisionForm ? qdData.TenGoiThau : ttData.TenGoiThau} onChange={e => isDecisionForm ? setQdData({ ...qdData, TenGoiThau: e.target.value }) : setTtData({ ...ttData, TenGoiThau: e.target.value })} />
               {!isDecisionForm && (
-                <input className="inp" placeholder="Đơn vị trình" value={ttData.DonViTrinh} onChange={e => setTtData({...ttData, DonViTrinh: e.target.value})} />
+                <input className="inp" placeholder="Đơn vị trình" value={ttData.DonViTrinh} onChange={e => setTtData({ ...ttData, DonViTrinh: e.target.value })} />
               )}
-              <input className="inp" placeholder="Đơn vị mua sắm" value={isDecisionForm ? qdData.DonViMuaSam : ttData.DonViMuaSam} onChange={e => isDecisionForm ? setQdData({...qdData, DonViMuaSam: e.target.value}) : setTtData({...ttData, DonViMuaSam: e.target.value})} />
-              <input className="inp" placeholder="Nguồn vốn" value={isDecisionForm ? qdData.NguonVon : ttData.NguonVon} onChange={e => isDecisionForm ? setQdData({...qdData, NguonVon: e.target.value}) : setTtData({...ttData, NguonVon: e.target.value})} />
-              <input className="inp" placeholder="Địa điểm thực hiện" value={isDecisionForm ? qdData.DiaDiemThucHien : ttData.DiaDiemThucHien} onChange={e => isDecisionForm ? setQdData({...qdData, DiaDiemThucHien: e.target.value}) : setTtData({...ttData, DiaDiemThucHien: e.target.value})} />
-              <input className="inp" placeholder="Thời gian thực hiện" value={isDecisionForm ? qdData.ThoiGianThucHien : ttData.ThoiGianThucHien} onChange={e => isDecisionForm ? setQdData({...qdData, ThoiGianThucHien: e.target.value}) : setTtData({...ttData, ThoiGianThucHien: e.target.value})} />
-              <input className="inp" placeholder="Dự toán bằng số (auto-fill)" value={isDecisionForm ? qdData.DuToanBangSo : ttData.DuToanBangSo} onChange={e => isDecisionForm ? setQdData({...qdData, DuToanBangSo: e.target.value}) : setTtData({...ttData, DuToanBangSo: e.target.value})} style={{backgroundColor: (isDecisionForm ? qdData.DuToanBangSo : ttData.DuToanBangSo) ? '#f0fdf4' : undefined}} />
-              <input className="inp" placeholder="Dự toán bằng chữ" value={isDecisionForm ? qdData.DuToanBangChu : ttData.DuToanBangChu} onChange={e => isDecisionForm ? setQdData({...qdData, DuToanBangChu: e.target.value}) : setTtData({...ttData, DuToanBangChu: e.target.value})} />
+              <input className="inp" placeholder="Đơn vị mua sắm" value={isDecisionForm ? qdData.DonViMuaSam : ttData.DonViMuaSam} onChange={e => isDecisionForm ? setQdData({ ...qdData, DonViMuaSam: e.target.value }) : setTtData({ ...ttData, DonViMuaSam: e.target.value })} />
+              <input className="inp" placeholder="Nguồn vốn" value={isDecisionForm ? qdData.NguonVon : ttData.NguonVon} onChange={e => isDecisionForm ? setQdData({ ...qdData, NguonVon: e.target.value }) : setTtData({ ...ttData, NguonVon: e.target.value })} />
+              <input className="inp" placeholder="Địa điểm thực hiện" value={isDecisionForm ? qdData.DiaDiemThucHien : ttData.DiaDiemThucHien} onChange={e => isDecisionForm ? setQdData({ ...qdData, DiaDiemThucHien: e.target.value }) : setTtData({ ...ttData, DiaDiemThucHien: e.target.value })} />
+              <input className="inp" placeholder="Thời gian thực hiện" value={isDecisionForm ? qdData.ThoiGianThucHien : ttData.ThoiGianThucHien} onChange={e => isDecisionForm ? setQdData({ ...qdData, ThoiGianThucHien: e.target.value }) : setTtData({ ...ttData, ThoiGianThucHien: e.target.value })} />
+              <input className="inp" placeholder="Dự toán bằng số (auto-fill)" value={isDecisionForm ? qdData.DuToanBangSo : ttData.DuToanBangSo} onChange={e => isDecisionForm ? setQdData({ ...qdData, DuToanBangSo: e.target.value }) : setTtData({ ...ttData, DuToanBangSo: e.target.value })} style={{ backgroundColor: (isDecisionForm ? qdData.DuToanBangSo : ttData.DuToanBangSo) ? '#f0fdf4' : undefined }} />
+              <input className="inp" placeholder="Dự toán bằng chữ" value={isDecisionForm ? qdData.DuToanBangChu : ttData.DuToanBangChu} onChange={e => isDecisionForm ? setQdData({ ...qdData, DuToanBangChu: e.target.value }) : setTtData({ ...ttData, DuToanBangChu: e.target.value })} />
             </div>
             {isDecisionForm && (
               <ApproverSelect
@@ -401,7 +405,7 @@ function SachDuToanPageInner() {
             <div className="sticky bottom-3 z-10 flex flex-col-reverse gap-2 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:justify-end">
               <button onClick={closeForm} className="min-h-10 rounded-xl bg-gray-200 px-4 py-2 text-sm font-semibold">Hủy</button>
               <button onClick={isDecisionForm ? handleCreateQD : handleCreateTT} disabled={submitting}
-                className="min-h-10 rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50">
+                className="min-h-10 rounded-xl bg-slate-700 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
                 {submitting
                   ? 'Đang lưu...'
                   : editingDoc
@@ -439,53 +443,63 @@ function SachDuToanPageInner() {
           <table className="w-full min-w-[900px]">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Loại</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Thông tin</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Người tạo</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Trạng thái</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ngày</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Thao tác</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Loại</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Thông tin</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Người tạo</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Trạng thái</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Ngày</th>
+                <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {filteredDocs.map((doc: Doc) => (
                 <tr key={doc.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3">
-                    <span className={`text-xs font-medium px-2 py-1 rounded ${doc.type === 'TT_DUTOAN' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}`}>
+                    <span className={`text-sm font-medium px-2 py-1 rounded ${doc.type === 'TT_DUTOAN' ? 'bg-slate-50 text-slate-700' : 'bg-slate-50 text-slate-700'}`}>
                       {doc.type === 'TT_DUTOAN' ? 'Tờ trình' : 'QĐ Dự toán'}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-700">{doc.data?.TenGoiThau || doc.data?.SoToTrinh || '-'}</td>
                   <td className="px-4 py-3 text-sm text-gray-600">{doc.creator.name}</td>
                   <td className="px-4 py-3">
-                    <span className={`text-xs px-2 py-1 rounded-full ${statusColors[doc.status]}`}>{statusLabels[doc.status]}</span>
+                    <span className={`inline-flex whitespace-nowrap text-sm px-2 py-1 rounded-full ${statusColors[doc.status]}`}>{statusLabels[doc.status]}</span>
                   </td>
-                  <td className="px-4 py-3 text-sm text-gray-500">{format(new Date(doc.createdAt), 'dd/MM/yyyy', { locale: vi })}</td>
+                  <td className="px-4 py-3 text-sm text-gray-500">{displayDate(doc.createdAt, 'dd/MM/yyyy')}</td>
                   <td className="px-4 py-3">
-                    <div className="flex items-center gap-1.5">
-                      <button onClick={() => setDetailDoc(doc)} className="text-xs px-2 py-1 bg-blue-50 text-blue-700 rounded hover:bg-blue-100">👁 Xem</button>
-                      <button onClick={() => handleDownloadDocx(doc.id)} className="text-xs px-2 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200">📥 Tải</button>
-                      {doc.status !== 'APPROVED' &&
-                        (doc.createdBy === user?.id || user?.role === 'ADMIN') && (
-                          <button
-                            onClick={() => startEditing(doc)}
-                            className="min-h-8 rounded-lg bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-700 hover:bg-orange-200"
-                          >
-                            {doc.status === 'REJECTED' ? 'Sửa & gửi lại' : 'Chỉnh sửa'}
-                          </button>
-                        )}
-                      {canApprove && doc.status === 'PENDING_APPROVAL' && (
-                        <>
-                          <button onClick={() => handleApprove(doc.id)} className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded hover:bg-green-200">✅</button>
-                          <button onClick={() => setRejectingId(doc.id)} className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200">🔄</button>
-                        </>
-                      )}
-                    </div>
-                    {rejectingId === doc.id && (
-                      <div className="flex gap-1 mt-1">
-                        <input className="text-xs border rounded px-2 py-1 w-32" placeholder="Lý do..." value={rejectComment} onChange={e => setRejectComment(e.target.value)} />
-                        <button onClick={() => handleReject(doc.id)} className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded">Gửi</button>
-                        <button onClick={() => setRejectingId(null)} className="text-xs px-2 py-1 bg-gray-100 rounded">Hủy</button>
+                    <RowActions label={String(doc.data?.SoVanBan || doc.type)} items={[
+                      { label: 'Xem trước', run: () => setDetailDoc(doc) },
+                      { label: 'Tải DOCX', run: () => handleDownloadDocx(doc.id) },
+                      (doc.createdBy === user?.id || user?.role === 'ADMIN') && isPendingDocument(doc.status) && recall.canRecall(doc.id) && {
+                        label: 'Thu hồi để chỉnh sửa',
+                        disabled: !!recall.recallingId,
+                        run: () => recall.recall(doc.id, async () => {
+                          startEditing(await api.getDocument(doc.id));
+                          await fetchData();
+                        }),
+                      },
+                      (doc.createdBy === user?.id || user?.role === 'ADMIN') && doc.status !== 'APPROVED' && !isPendingDocument(doc.status) && { label: doc.status === 'REJECTED' ? 'Sửa và gửi lại' : 'Chỉnh sửa', run: () => startEditing(doc) },
+                      (doc.createdBy === user?.id || user?.role === 'ADMIN') && doc.status === 'APPROVED' && { label: 'Mở lại để sửa', run: async () => {
+                                try {
+                                  const reopened = await api.reopenDocument(doc.id);
+                                  toast.success('Đã mở lại văn bản để chỉnh sửa');
+                                  await fetchData();
+                                  startEditing(reopened);
+                                } catch (err: any) {
+                                  toast.error(err.message || 'Không thể mở lại văn bản');
+                                }
+                              } },
+                      (canApprove && doc.status === 'PENDING_APPROVAL') && { label: 'Duyệt', run: () => handleApprove(doc.id) },
+                      (canApprove && doc.status === 'PENDING_APPROVAL') && { label: 'Yêu cầu làm lại', run: () => setRejectingId(doc.id), destructive: true },
+                    ]} />
+                    {((canApprove && doc.status === 'PENDING_APPROVAL')) && rejectingId === doc.id && (
+                      <div className="mt-2 space-y-2">
+                        <input aria-label="Lý do yêu cầu làm lại" autoFocus value={rejectComment}
+                          onChange={event => setRejectComment(event.target.value)} placeholder="Nhập lý do"
+                          className="w-36 rounded border px-2 py-1 text-sm" />
+                        <div className="flex gap-2">
+                          <button type="button" className="btn-primary" onClick={() => handleReject(doc.id)}>Gửi</button>
+                          <button type="button" className="btn-secondary" onClick={() => setRejectingId(null)}>Hủy</button>
+                        </div>
                       </div>
                     )}
                   </td>

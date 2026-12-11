@@ -532,12 +532,12 @@ export function ProjectChat() {
     <>
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 z-30 flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-lg transition hover:scale-105 hover:border-slate-300 hover:shadow-xl"
-        title="Thảo luận dự án"
+        className="relative flex h-9 w-9 items-center justify-center rounded-md border bg-white text-slate-700 hover:bg-slate-100"
+        aria-label="Thảo luận dự án" title="Thảo luận dự án"
       >
         <MessageCircle className="h-6 w-6" />
         {totalUnread > 0 && (
-          <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold ring-2 ring-white">
+          <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-sm font-bold ring-2 ring-white">
             {totalUnread > 99 ? '99+' : totalUnread}
           </span>
         )}
@@ -561,7 +561,7 @@ export function ProjectChat() {
               transition={{ type: 'spring', damping: 30, stiffness: 300 }}
               className="fixed bottom-0 right-0 top-0 z-50 flex w-full flex-col bg-white shadow-2xl sm:w-[820px]"
             >
-              <header className="relative flex items-center justify-between border-b border-sky-100 bg-white px-4 py-3 text-slate-800 shadow-sm">
+              <header className="relative flex items-center justify-between border-b border-slate-100 bg-white px-4 py-3 text-slate-800 shadow-sm">
                 <div className="flex min-w-0 items-center gap-2">
                   <button
                     type="button"
@@ -581,7 +581,7 @@ export function ProjectChat() {
                     <h3 className="truncate text-sm font-semibold">
                       Tin nhắn dự án
                     </h3>
-                    <p className="truncate text-[11px] text-slate-500">
+                    <p className="truncate text-sm text-slate-500">
                       {selectedConversation?.projectName
                         || 'Chọn một dự án để thảo luận'}
                     </p>
@@ -598,13 +598,13 @@ export function ProjectChat() {
                         {members.slice(0, 3).map((member) => (
                           <span
                             key={member.id}
-                            className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-slate-100 text-[9px] font-bold text-slate-700 shadow-sm"
+                            className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-slate-100 text-sm font-bold text-slate-700 shadow-sm"
                           >
                             {member.name.charAt(0).toUpperCase()}
                           </span>
                         ))}
                       </div>
-                      <span className="ml-2 text-xs font-semibold">
+                      <span className="ml-2 text-sm font-semibold">
                         {members.length
                           || selectedConversation?.memberCount
                           || 0}
@@ -615,12 +615,12 @@ export function ProjectChat() {
                       <div className="absolute right-0 top-10 z-10 max-h-72 w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 text-slate-800 shadow-xl">
                         {members.map((member) => (
                           <div key={member.id} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-xs font-bold text-slate-700">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-700">
                               {member.name.charAt(0).toUpperCase()}
                             </span>
                             <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold">{member.name}</p>
-                              <p className="truncate text-[10px] text-slate-400">
+                              <p className="truncate text-sm font-semibold">{member.name}</p>
+                              <p className="truncate text-sm text-slate-400">
                                 {[member.position, member.department].filter(Boolean).join(' · ') || member.email}
                               </p>
                             </div>
@@ -666,12 +666,12 @@ export function ProjectChat() {
                   <div className="min-h-0 flex-1 overflow-y-auto p-2">
                     {conversationsLoading && (
                       <div className="flex h-24 items-center justify-center">
-                        <div className="h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+                        <div className="h-5 w-5 animate-spin rounded-full border-2 border-slate-500 border-t-transparent" />
                       </div>
                     )}
                     {!conversationsLoading
                       && visibleConversations.length === 0 && (
-                        <p className="px-3 py-8 text-center text-xs leading-5 text-slate-400">
+                        <p className="px-3 py-8 text-center text-sm leading-5 text-slate-400">
                           Bạn chưa được thêm vào dự án nào.
                         </p>
                       )}
@@ -694,11 +694,11 @@ export function ProjectChat() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-start justify-between gap-2">
-                            <span className="truncate text-xs font-semibold">
+                            <span className="truncate text-sm font-semibold">
                               {conversation.projectName}
                             </span>
                             {conversation.lastMessage && (
-                              <span className="shrink-0 text-[9px] text-slate-400">
+                              <span className="shrink-0 text-sm text-slate-400">
                                 {formatConversationTime(
                                   conversation.lastMessage.createdAt,
                                 )}
@@ -706,13 +706,13 @@ export function ProjectChat() {
                             )}
                           </span>
                           <span className="mt-1 flex items-center gap-2">
-                            <span className="min-w-0 flex-1 truncate text-[10px] text-slate-500">
+                            <span className="min-w-0 flex-1 truncate text-sm text-slate-500">
                               {conversation.lastMessage
                                 ? `${conversation.lastMessage.userName}: ${conversation.lastMessage.content}`
                                 : 'Chưa có tin nhắn'}
                             </span>
                             {conversation.unreadCount > 0 && (
-                              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-sm font-bold text-white">
                                 {conversation.unreadCount > 99
                                   ? '99+'
                                   : conversation.unreadCount}
@@ -738,7 +738,7 @@ export function ProjectChat() {
                           onClick={() =>
                             nextCursor && loadMessages(nextCursor)
                           }
-                          className="text-xs font-medium text-blue-600 disabled:opacity-50"
+                          className="text-sm font-medium text-slate-600 disabled:opacity-50"
                         >
                           {loading
                             ? 'Đang tải...'
@@ -748,7 +748,7 @@ export function ProjectChat() {
                     )}
                     {loading && messages.length === 0 && (
                       <div className="flex h-32 items-center justify-center">
-                        <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+                        <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-500 border-t-transparent" />
                       </div>
                     )}
                     {!selectedConversation && !loading && (
@@ -766,7 +766,7 @@ export function ProjectChat() {
                           <p className="text-sm font-medium">
                             Chưa có tin nhắn
                           </p>
-                          <p className="mt-1 text-xs">
+                          <p className="mt-1 text-sm">
                             Bắt đầu thảo luận dự án.
                           </p>
                         </div>
@@ -782,7 +782,7 @@ export function ProjectChat() {
                       />
                     ))}
                     {selectedTypingUsers.length > 0 && (
-                      <p className="text-xs italic text-slate-400">
+                      <p className="text-sm italic text-slate-400">
                         {selectedTypingUsers.length === 1
                           ? `${selectedTypingUsers[0].name} đang soạn tin nhắn...`
                           : `${selectedTypingUsers
@@ -806,19 +806,19 @@ export function ProjectChat() {
                             index === mentionIndex ? 'bg-slate-100' : 'hover:bg-slate-50'
                           }`}
                         >
-                          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-[10px] font-bold text-slate-700">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-700">
                             {member.name.charAt(0).toUpperCase()}
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate text-xs font-semibold">{member.name}</span>
-                            <span className="block truncate text-[10px] text-slate-400">
+                            <span className="block truncate text-sm font-semibold">{member.name}</span>
+                            <span className="block truncate text-sm text-slate-400">
                               {member.position || member.department || member.email}
                             </span>
                           </span>
                         </button>
                       ))
                     ) : (
-                      <p className="px-3 py-3 text-xs text-slate-400">
+                      <p className="px-3 py-3 text-sm text-slate-400">
                         Không tìm thấy thành viên
                       </p>
                     )}
@@ -838,7 +838,7 @@ export function ProjectChat() {
                     className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"
                   >
                     {uploading ? (
-                      <span className="block h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+                      <span className="block h-5 w-5 animate-spin rounded-full border-2 border-slate-500 border-t-transparent" />
                     ) : (
                       <Paperclip className="h-5 w-5" />
                     )}
@@ -946,13 +946,13 @@ function MessageBubble({
   return (
     <div className={`flex gap-2 ${isMine ? 'flex-row-reverse' : ''}`}>
       {!isMine && (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-xs font-bold text-slate-700 shadow-sm">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-700 shadow-sm">
           {message.user.name.charAt(0).toUpperCase()}
         </span>
       )}
       <div className={`group flex max-w-[78%] flex-col ${isMine ? 'items-end' : 'items-start'}`}>
         {!isMine && (
-          <span className="mb-1 px-1 text-[10px] text-slate-400">
+          <span className="mb-1 px-1 text-sm text-slate-400">
             {message.user.name}
           </span>
         )}
@@ -1021,7 +1021,7 @@ function MessageBubble({
                   type="button"
                   onClick={() => onToggleReaction(message.id, emoji)}
                   title={reactions.map((reaction) => reaction.user.name).join(', ')}
-                  className={`flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] shadow-sm transition ${
+                  className={`flex h-6 items-center gap-1 rounded-full border px-2 text-sm shadow-sm transition ${
                     reacted
                       ? 'border-slate-400 bg-slate-100 text-slate-900'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
@@ -1034,7 +1034,7 @@ function MessageBubble({
             })}
           </div>
         )}
-        <span className="mt-1 px-1 text-[10px] text-slate-400">
+        <span className="mt-1 px-1 text-sm text-slate-400">
           {new Intl.DateTimeFormat('vi-VN', {
             hour: '2-digit',
             minute: '2-digit',
@@ -1080,17 +1080,17 @@ function AttachmentView({
     >
       <FileText className="h-6 w-6 shrink-0" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-semibold">
+        <span className="block truncate text-sm font-semibold">
           {attachment.originalName}
         </span>
-        <span className="block text-[10px] text-slate-400">
+        <span className="block text-sm text-slate-400">
           {(attachment.size / 1024 / 1024).toFixed(1)} MB · {attachment.kind}
         </span>
       </span>
       {attachment.kind === 'FILE' ? (
         <Download className="h-4 w-4" />
       ) : (
-        <span className="text-[10px] font-semibold">Xem</span>
+        <span className="text-sm font-semibold">Xem</span>
       )}
     </button>
   );

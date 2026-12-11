@@ -148,8 +148,8 @@ export function SmartFormField({
     <div className={isWide ? 'md:col-span-2' : ''}>
       <label className="block text-sm font-medium text-gray-700 mb-1">
         {field.label}
-        {isAutoFilled && <span className="ml-1 text-xs text-blue-500 font-normal">(tự động)</span>}
-        {effectiveType === 'money-words' && <span className="ml-1 text-xs text-green-500 font-normal">(tự động từ số)</span>}
+        {isAutoFilled && <span className="ml-1 text-sm text-slate-500 font-normal">(tự động)</span>}
+        {effectiveType === 'money-words' && <span className="ml-1 text-sm text-green-500 font-normal">(tự động từ số)</span>}
       </label>
 
       {effectiveType === 'textarea' ? (

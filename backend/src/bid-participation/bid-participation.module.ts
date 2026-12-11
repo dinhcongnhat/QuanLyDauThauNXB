@@ -1,3 +1,4 @@
+import { AuthModule } from '../auth/auth.module';
 import { Module } from '@nestjs/common';
 import { BidParticipationController } from './bid-participation.controller';
 import { BidParticipationService } from './bid-participation.service';
@@ -6,7 +7,7 @@ import { MinioModule } from '../minio/minio.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [PrismaModule, MinioModule, NotificationsModule],
+  imports: [AuthModule, PrismaModule, MinioModule, NotificationsModule],
   controllers: [BidParticipationController],
   providers: [BidParticipationService],
 })

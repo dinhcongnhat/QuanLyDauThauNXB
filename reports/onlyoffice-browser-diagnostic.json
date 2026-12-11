@@ -1,0 +1,42 @@
+{
+  "testedAt": "2026-11-17T19:05:56.645463+00:00",
+  "checks": [
+    {
+      "name": "OnlyOffice callback contract HTTP 200",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Real editor roundtrip",
+      "passed": false,
+      "detail": {
+        "type": "TimeoutError",
+        "message": "Page.wait_for_function: Timeout 45000ms exceeded."
+      }
+    }
+  ],
+  "evidence": {
+    "dossierId": "2cf23194-3599-4680-871d-d12bb39da301",
+    "itemId": "ab209456-58a8-4b4a-bc06-347b14a8576e",
+    "errors": [
+      "TypeError: Cannot read properties of undefined (reading 'font')\n    at i.loadConfig (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:2370579)\n    at M (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:97399)\n    at Object.<anonymous> (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:97603)\n    at Object.<anonymous> (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:90786)\n    at Object.<anonymous> (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:177850)\n    at Object.dispatch (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:43085)\n    at b.handle (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:41080)\n    at Object.trigger (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:71604)\n    at Object.<anonymous> (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:72200)\n    at y.each (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:2978)",
+      "TypeError: Cannot read properties of undefined (reading 'id')\n    at i.loadDocument (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:2375954)\n    at M (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:97399)\n    at Object.<anonymous> (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:97603)\n    at Object.<anonymous> (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:90786)\n    at Object.<anonymous> (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:177850)\n    at Object.dispatch (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:43085)\n    at b.handle (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:41080)\n    at Object.trigger (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:71604)\n    at Object.<anonymous> (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:72200)\n    at y.each (http://127.0.0.1/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/app.js:8:2978)"
+    ],
+    "consoleErrors": [],
+    "failedResources": [],
+    "frames": [
+      {
+        "name": "",
+        "path": "/dashboard/phe-duyet",
+        "body": "HỆ THỐNG QLĐT\n\nNXB Chính trị quốc gia Sự thật\n\nTổng quan\nPhê duyệt\nQuản lý hệ thống\n▶\nQuản lý dự án\nThầu sách\n▶\nThầu thiết bị\n▶\nKho văn bản\nA\n\nAdmin Hệ thống\n\nQuản trị viên\n\nTổng quan\nPhê duyệt\nMôi trường nghiệp vụ nội bộ\nDanh sách Phê duyệt\n\nXử lý trọn bộ hồ sơ được giao, xem chuỗi chuyển tiếp và l"
+      },
+      {
+        "name": "frameEditor",
+        "path": "/onlyoffice/8.0.1-31/web-apps/apps/documenteditor/main/index.html",
+        "body": " \n \n \n "
+      }
+    ]
+  }
+}

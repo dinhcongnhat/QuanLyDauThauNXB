@@ -25,6 +25,10 @@ lerna-debug.log*
 # Generated or local files
 FileMau/
 backend/_test_out*/
+runtime/
+reports/artifacts/
+__pycache__/
+*.private.json
 
 # IDE/editor files
 .vscode/

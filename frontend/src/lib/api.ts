@@ -1,10 +1,30 @@
-import { DynamicRole, Permission, RoleWithPermissions } from './types';
+import { DynamicRole, Permission, RoleWithPermissions, User } from './types';
 
 const API_BASE = '/api';
+const pendingReads = new Map<string, Promise<unknown>>();
 
-async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+export function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  const method = (options.method || 'GET').toUpperCase();
+  const shared = typeof window !== 'undefined' && method === 'GET' &&
+    !options.signal && !options.headers && Object.keys(options).length <= 1;
+  if (typeof window !== 'undefined' && method !== 'GET') {
+    pendingReads.clear();
+    return fetchJson<T>(url, options, token).finally(() => pendingReads.clear());
+  }
+  if (!shared || !token) return fetchJson<T>(url, options, token);
 
+  const key = `${token}:${url}`;
+  const pending = pendingReads.get(key);
+  if (pending) return pending as Promise<T>;
+  const result = fetchJson<T>(url, options, token).finally(() => {
+    if (pendingReads.get(key) === result) pendingReads.delete(key);
+  });
+  pendingReads.set(key, result);
+  return result;
+}
+
+async function fetchJson<T>(url: string, options: RequestInit, token: string | null): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
@@ -14,9 +34,21 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${url}`, { ...options, headers });
+  const signal = options.signal ?? AbortSignal.timeout(45_000);
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${url}`, { ...options, headers, signal });
+  } catch (error) {
+    if (signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError') {
+      throw new Error('Máy chủ phản hồi quá chậm. Vui lòng thử lại.');
+    }
+    throw error;
+  }
 
-  if (res.status === 401 && typeof window !== 'undefined') {
+  if (
+    res.status === 401 && token && url !== '/auth/login' &&
+    typeof window !== 'undefined' && localStorage.getItem('token') === token
+  ) {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     localStorage.removeItem('activeView');
@@ -185,7 +217,7 @@ export const api = {
       body: JSON.stringify(data),
     }),
   getApprovalRequests: (params: {
-    status?: 'PENDING' | 'APPROVED' | 'REJECTED';
+    status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
     targetType?: 'DAT_SACH_DECISION' | 'DOCUMENT' | 'PROCUREMENT_STEP';
     q?: string;
     page?: number;
@@ -199,6 +231,12 @@ export const api = {
   },
   getApprovalRequest: (id: string) =>
     request<any>(`/approvals/${encodeURIComponent(id)}`),
+  getOutgoingApprovals: () => request<any[]>('/approvals/outgoing'),
+  recallApprovalRequest: (id: string, expectedVersion?: number) =>
+    request<any>(`/approvals/${encodeURIComponent(id)}/recall`, {
+      method: 'POST',
+      body: JSON.stringify({ expectedVersion }),
+    }),
   getApprovalPendingCount: () =>
     request<{ count: number }>('/approvals/pending-count'),
   approveRequest: (id: string, comment?: string) =>
@@ -354,7 +392,16 @@ export const api = {
   getProfile: () => request<any>('/auth/profile'),
 
   // Users
-  getUsers: (page?: number, limit?: number) => request<any>(`/users${page ? `?page=${page}&limit=${limit || 50}` : ''}`),
+  getUsers: (page = 1, limit = 50, q = '') =>
+    request<{ users: User[]; pagination: { total: number; page: number; limit: number; totalPages: number } }>(
+      `/users?page=${page}&limit=${limit}&q=${encodeURIComponent(q)}`,
+    ),
+  saveUserAccess: (id: string, data: {
+    role?: 'ADMIN' | 'USER'; isInvestor?: boolean; isContractor?: boolean;
+    canApprove?: boolean; position?: string | null; permissionIds: string[];
+  }) => request<Permission[]>(`/rbac/users/${encodeURIComponent(id)}/access`, {
+    method: 'PATCH', body: JSON.stringify(data),
+  }),
   createUser: (data: { name: string; email: string; password: string; role: string; department?: string; position?: string; isInvestor?: boolean; isContractor?: boolean; canApprove?: boolean }) =>
     request<any>('/users', { method: 'POST', body: JSON.stringify(data) }),
   updateUser: (id: string, data: { name?: string; email?: string; department?: string; position?: string; isInvestor?: boolean; isContractor?: boolean; canApprove?: boolean }) =>
@@ -422,6 +469,19 @@ export const api = {
       };
       document: any;
     }>;
+  },
+
+  previewKhaiToanPdf: async (documentId: string, signal?: AbortSignal) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    const response = await fetch(`${API_BASE}/documents/${encodeURIComponent(documentId)}/khai-toan-attachment/preview`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal,
+    });
+    if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/pdf')) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || 'Không thể xem phụ lục khái toán');
+    }
+    return response.blob();
   },
 
   getKhaiToanAttachment: (documentId: string) =>
@@ -565,6 +625,11 @@ export const api = {
     request<any>(`/documents/${encodeURIComponent(id)}/resubmit`, {
       method: 'POST',
       body: JSON.stringify({ data }),
+    }),
+
+  reopenDocument: (id: string) =>
+    request<any>(`/documents/${encodeURIComponent(id)}/reopen`, {
+      method: 'POST',
     }),
 
   delegateQDKHLCNT: (parentId: string, employeeId: string) =>
@@ -870,6 +935,9 @@ export const api = {
   getPaymentFileUrl: (objectPath: string) =>
     request<{ url: string }>(`/payment/file/url?path=${encodeURIComponent(objectPath)}`),
 
+  getPaymentOnlyofficeConfig: (objectPath: string) =>
+    request<{ onlyofficeUrl: string; editorConfig: any }>(`/payment/file/onlyoffice-config?path=${encodeURIComponent(objectPath)}`),
+
   getPaymentZipPreview: (paymentId: string) =>
     request<{ files: any[]; zipName: string }>(`/payment/${encodeURIComponent(paymentId)}/zip-preview`),
 
@@ -928,6 +996,9 @@ export const api = {
     request<any>(`/bid-participation/step/${encodeURIComponent(stepId)}/delete-attachment`, {
       method: 'POST', body: JSON.stringify({ path }),
     }),
+
+  getBidOnlyofficeConfig: (objectPath: string) =>
+    request<any>(`/bid-participation/file/onlyoffice-config?path=${encodeURIComponent(objectPath)}`),
 
   getBidFileUrl: (objectPath: string) =>
     request<{ url: string }>(`/bid-participation/file/url?path=${encodeURIComponent(objectPath)}`),
@@ -1079,6 +1150,21 @@ export const api = {
   markDatSachCompleted: (projectId: string) =>
     request<any>(`/dat-sach/projects/${encodeURIComponent(projectId)}/complete`, {
       method: 'PATCH',
+    }),
+
+  reopenGDN: (gdnId: string) =>
+    request<any>(`/dat-sach/gdn/${encodeURIComponent(gdnId)}/reopen`, {
+      method: 'POST',
+    }),
+
+  reopenPCDI: (pcdiId: string) =>
+    request<any>(`/dat-sach/pcdi/${encodeURIComponent(pcdiId)}/reopen`, {
+      method: 'POST',
+    }),
+
+  reopenDatSachProject: (projectId: string) =>
+    request<any>(`/dat-sach/project/${encodeURIComponent(projectId)}/reopen`, {
+      method: 'POST',
     }),
 
   updateQDQuyetDinhDatSach: (projectId: string, qdData: any) =>

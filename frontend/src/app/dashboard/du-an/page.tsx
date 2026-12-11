@@ -1,13 +1,15 @@
 'use client';
 
+import { RowActions } from '@/components/RowActions';
+
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Pencil } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useAuthStore } from '@/lib/store';
 
 export default function DuAnPage() {
@@ -173,14 +175,14 @@ export default function DuAnPage() {
   };
 
   const stepStatusColor = (status: string) =>
-    status === 'COMPLETED' ? 'bg-green-500' :
-    status === 'IN_PROGRESS' ? 'bg-blue-500' : 'bg-gray-300';
+    status === 'COMPLETED' ? 'bg-slate-700' :
+    status === 'IN_PROGRESS' ? 'bg-primary-500' : 'bg-gray-300';
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Quản lý Dự án</h1>
+          <h1 className="text-heading font-bold text-gray-900">Quản lý Dự án</h1>
           <p className="text-gray-500 mt-1">
             {stats && (
               <span>{stats.total} dự án · {stats.inProgress} đang thực hiện · {stats.completed} hoàn thành</span>
@@ -209,10 +211,10 @@ export default function DuAnPage() {
         <button
           onClick={() => setFilterType('THAU_THIET_BI')}
           className={`px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-colors ${
-            filterType === 'THAU_THIET_BI' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+            filterType === 'THAU_THIET_BI' ? 'bg-slate-100 text-slate-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
           }`}
         >
-          <span className="w-2 h-2 rounded-full bg-blue-500" />Thầu Thiết Bị
+          <span className="w-2 h-2 rounded-full bg-primary-500" />Thầu Thiết Bị
         </button>
         <button
           onClick={() => setFilterType('THAU_SACH')}
@@ -220,7 +222,7 @@ export default function DuAnPage() {
             filterType === 'THAU_SACH' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
           }`}
         >
-          <span className="w-2 h-2 rounded-full bg-green-500" />Thầu Sách
+          <span className="w-2 h-2 rounded-full bg-slate-700" />Thầu Sách
         </button>
       </div>
 
@@ -240,20 +242,20 @@ export default function DuAnPage() {
                 <div className="flex items-center justify-between px-5 py-4">
                   <div className="flex items-center gap-3">
                     <div className={`w-3 h-3 rounded-full shrink-0 ${
-                      p.procurementType === 'THAU_SACH' ? 'bg-green-500' : 'bg-blue-500'
+                      p.procurementType === 'THAU_SACH' ? 'bg-slate-700' : 'bg-primary-500'
                     }`} />
                     <div>
                       <p className="text-sm font-semibold text-gray-900">{p.tenDuAn}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">
+                      <p className="text-sm text-gray-400 mt-0.5">
                         {p.procurementType === 'THAU_SACH' ? 'Thầu Sách' : 'Thầu Thiết Bị'}
                         {' · '}Tạo bởi {p.creator?.name}
-                        {' · '}{format(new Date(p.createdAt), 'dd/MM/yyyy', { locale: vi })}
+                        {' · '}{displayDate(p.createdAt, 'dd/MM/yyyy')}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className={`text-xs px-2 py-1 rounded font-medium ${
-                      p.status === 'IN_PROGRESS' ? 'bg-blue-50 text-blue-700' :
+                    <span className={`text-sm px-2 py-1 rounded font-medium ${
+                      p.status === 'IN_PROGRESS' ? 'bg-slate-50 text-slate-700' :
                       p.status === 'COMPLETED' ? 'bg-green-50 text-green-700' :
                       'bg-red-50 text-red-700'
                     }`}>
@@ -261,17 +263,15 @@ export default function DuAnPage() {
                        p.status === 'COMPLETED' ? 'Hoàn thành' : 'Đã hủy'}
                     </span>
                     {canManageProject(p) && (
-                      <button
-                        type="button"
-                        onClick={() => openEditProject(p)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-primary-200 px-2.5 py-1.5 text-xs font-semibold text-primary-700 hover:bg-primary-50"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Chỉnh sửa
-                      </button>
+                      <RowActions label={p.tenDuAn} items={[
+                        { label: 'Chỉnh sửa', run: () => openEditProject(p) },
+                        { label: 'Xóa', destructive: true, run: () => handleDelete(p.id) },
+                      ]} />
                     )}
                     <button
                       onClick={() => toggleExpand(p.id)}
+                      aria-expanded={isExpanded}
+                      aria-label={isExpanded ? 'Thu gọn dự án' : 'Mở chi tiết dự án'}
                       className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
@@ -322,15 +322,15 @@ export default function DuAnPage() {
                                         <path d="M12.736 3.97a.733.733 0 011.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 01-1.065-.02l-2.244-2.245a.757.757 0 01-.021-1.055.733.733 0 011.04.01l1.505 1.518a.733.733 0 01.01 1.05l-1.505 1.518a.757.757 0 01-1.055.01l-1.505-1.518a.757.757 0 01-.01-1.055.733.733 0 011.04-.01l1.505 1.518a.757.757 0 01.01 1.055l-1.505 1.518a.757.757 0 01-1.055.01l1.505-1.518a.757.757 0 01.01-1.055.733.733 0 011.04-.01l1.505 1.518a.757.757 0 01.01 1.055l-.01 1.055a.733.733 0 01-.01 1.05z" />
                                       </svg>
                                     ) : (
-                                      <span className="text-white text-[10px] font-bold">{idx + 1}</span>
+                                      <span className="text-white text-sm font-bold">{idx + 1}</span>
                                     )}
                                   </div>
                                   <div className="flex-1">
                                     <div className="flex items-center justify-between">
                                       <span className="text-sm font-medium text-gray-700">{step.label}</span>
-                                      <span className={`text-xs font-medium ${
+                                      <span className={`text-sm font-medium ${
                                         step.status === 'COMPLETED' ? 'text-green-600' :
-                                        step.status === 'IN_PROGRESS' ? 'text-blue-600' : 'text-gray-400'
+                                        step.status === 'IN_PROGRESS' ? 'text-slate-600' : 'text-gray-400'
                                       }`}>
                                         {step.total > 0 ? `${step.count}/${step.total}` :
                                          step.status === 'COMPLETED' ? 'Hoàn thành' :
@@ -353,20 +353,20 @@ export default function DuAnPage() {
                             {/* Stats */}
                             <div className="mt-4 grid grid-cols-4 gap-3">
                               <div className="bg-white rounded-lg p-3 text-center">
-                                <p className="text-xl font-bold text-gray-700">{summary.stats.totalDocuments}</p>
-                                <p className="text-xs text-gray-400">Tài liệu</p>
+                                <p className="text-base font-bold text-gray-700">{summary.stats.totalDocuments}</p>
+                                <p className="text-sm text-gray-400">Tài liệu</p>
                               </div>
                               <div className="bg-white rounded-lg p-3 text-center">
-                                <p className="text-xl font-bold text-gray-700">{summary.stats.totalGoiThau}</p>
-                                <p className="text-xs text-gray-400">Gói thầu</p>
+                                <p className="text-base font-bold text-gray-700">{summary.stats.totalGoiThau}</p>
+                                <p className="text-sm text-gray-400">Gói thầu</p>
                               </div>
                               <div className="bg-white rounded-lg p-3 text-center">
-                                <p className="text-xl font-bold text-gray-700">{summary.stats.totalPayments}</p>
-                                <p className="text-xs text-gray-400">Thanh toán</p>
+                                <p className="text-base font-bold text-gray-700">{summary.stats.totalPayments}</p>
+                                <p className="text-sm text-gray-400">Thanh toán</p>
                               </div>
                               <div className="bg-white rounded-lg p-3 text-center">
-                                <p className="text-xl font-bold text-gray-700">{summary.stats.datSachProjects}</p>
-                                <p className="text-xs text-gray-400">Đặt sách</p>
+                                <p className="text-base font-bold text-gray-700">{summary.stats.datSachProjects}</p>
+                                <p className="text-sm text-gray-400">Đặt sách</p>
                               </div>
                             </div>
                           </>
@@ -374,45 +374,27 @@ export default function DuAnPage() {
                       </div>
 
                       {/* Action buttons */}
-                      <div className="flex gap-2 px-5 py-3 bg-white border-t">
+                      <div className="flex flex-wrap gap-2 px-5 py-3 bg-white border-t">
                         {p.procurementType === 'THAU_SACH' && (
                           <button
                             onClick={() => router.push(`/dashboard/mua-sam/sach/dat-sach?project=${p.id}`)}
-                            className="px-3 py-1.5 bg-green-50 text-green-700 rounded-lg text-xs font-medium hover:bg-green-100"
+                            className="px-3 py-1.5 bg-green-50 text-green-700 rounded-lg text-sm font-medium hover:bg-green-100"
                           >
                             Đặt sách
                           </button>
                         )}
                         <button
                           onClick={() => router.push(`/dashboard/mua-sam/${p.procurementType === 'THAU_SACH' ? 'sach' : 'thiet-bi'}/du-toan?project=${p.id}`)}
-                          className="px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium hover:bg-blue-100"
+                          className="px-3 py-1.5 bg-slate-50 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100"
                         >
                           Dự toán
                         </button>
                         <button
                           onClick={() => router.push(`/dashboard/mua-sam/${p.procurementType === 'THAU_SACH' ? 'sach' : 'thiet-bi'}/khlcnt?project=${p.id}`)}
-                          className="px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-medium hover:bg-indigo-100"
+                          className="px-3 py-1.5 bg-slate-50 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100"
                         >
                           KH LCNT
                         </button>
-                        <div className="flex-1" />
-                        {canManageProject(p) && (
-                          <>
-                            <button
-                              onClick={() => openEditProject(p)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-primary-50 px-3 py-1.5 text-xs font-medium text-primary-700 hover:bg-primary-100"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                              Chỉnh sửa
-                            </button>
-                            <button
-                              onClick={() => handleDelete(p.id)}
-                              className="px-3 py-1.5 bg-red-50 text-red-600 rounded-lg text-xs font-medium hover:bg-red-100"
-                            >
-                              Xóa
-                            </button>
-                          </>
-                        )}
                       </div>
                     </motion.div>
                   )}
@@ -451,7 +433,7 @@ export default function DuAnPage() {
               className="mx-4 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl"
               onClick={e => e.stopPropagation()}
             >
-              <h3 className="text-xl font-semibold text-gray-900">Tạo dự án mới</h3>
+              <h3 className="text-base font-semibold text-gray-900">Tạo dự án mới</h3>
               <p className="mb-5 mt-1 text-sm text-gray-500">Nhập thông tin chung, chọn rõ loại thầu và thành viên tham gia.</p>
               <div className="space-y-5">
                 <div>
@@ -474,18 +456,18 @@ export default function DuAnPage() {
                       onClick={() => setCreateForm({ ...createForm, procurementType: 'THAU_THIET_BI' })}
                       className={`relative min-h-24 rounded-xl border-2 px-4 py-4 text-left text-sm transition-all ${
                         createForm.procurementType === 'THAU_THIET_BI'
-                          ? 'border-blue-700 bg-blue-50 font-bold text-blue-900 ring-2 ring-blue-200'
-                          : 'border-gray-200 font-medium text-gray-600 hover:border-blue-300 hover:bg-blue-50/40'
+                          ? 'border-slate-700 bg-slate-50 font-bold text-slate-900 ring-2 ring-primary-700'
+                          : 'border-gray-200 font-medium text-gray-600 hover:border-slate-300 hover:bg-slate-50/40'
                       }`}
                     >
                       <span className="flex items-center gap-2">
-                        <span className="h-3 w-3 rounded-full bg-blue-600" />
+                        <span className="h-3 w-3 rounded-full bg-primary-600" />
                         <span>Thầu Thiết Bị</span>
                         {createForm.procurementType === 'THAU_THIET_BI' && (
-                          <Check className="ml-auto h-5 w-5 text-blue-700" />
+                          <Check className="ml-auto h-5 w-5 text-slate-700" />
                         )}
                       </span>
-                      <span className="mt-2 block text-xs font-normal leading-5 text-gray-500">Dự toán → KHLCNT → LCNT → Thanh toán</span>
+                      <span className="mt-2 block text-sm font-normal leading-5 text-gray-500">Dự toán → KHLCNT → LCNT → Thanh toán</span>
                     </button>
                     <button
                       type="button"
@@ -499,16 +481,16 @@ export default function DuAnPage() {
                       }`}
                     >
                       <span className="flex items-center gap-2">
-                        <span className="h-3 w-3 rounded-full bg-emerald-600" />
+                        <span className="h-3 w-3 rounded-full bg-slate-700" />
                         <span>Thầu Sách</span>
                         {createForm.procurementType === 'THAU_SACH' && (
                           <Check className="ml-auto h-5 w-5 text-emerald-700" />
                         )}
                       </span>
-                      <span className="mt-2 block text-xs font-normal leading-5 text-gray-500">Đặt sách → Dự toán → KHLCNT → LCNT</span>
+                      <span className="mt-2 block text-sm font-normal leading-5 text-gray-500">Đặt sách → Dự toán → KHLCNT → LCNT</span>
                     </button>
                   </div>
-                  <p className="text-xs text-gray-500 mt-2">
+                  <p className="text-sm text-gray-500 mt-2">
                     {!createForm.procurementType
                       ? 'Bạn phải chọn một loại thầu để tạo dự án.'
                       : createForm.procurementType === 'THAU_SACH'
@@ -524,7 +506,7 @@ export default function DuAnPage() {
                   {selectedMembers.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 mb-2 max-h-24 overflow-y-auto p-1.5 bg-gray-50 rounded-lg">
                       {selectedMembers.map(m => (
-                        <span key={m.id} className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-medium">
+                        <span key={m.id} className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-50 text-slate-700 rounded-full text-sm font-medium">
                           {m.name}
                           <button type="button" onClick={() => toggleMember(m)} className="hover:text-red-500 font-bold ml-0.5 transition-colors">×</button>
                         </span>
@@ -544,7 +526,7 @@ export default function DuAnPage() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 9l-7 7-7-7" />
                     </svg>
                   </button>
-                  <p className="text-xs text-gray-400 mt-1.5">Chỉ thành viên mới có thể thấy dự án này.</p>
+                  <p className="text-sm text-gray-400 mt-1.5">Chỉ thành viên mới có thể thấy dự án này.</p>
                 </div>
               </div>
               <div className="flex gap-3 mt-6">
@@ -584,7 +566,7 @@ export default function DuAnPage() {
               onClick={event => event.stopPropagation()}
             >
               <div className="mb-5">
-                <h3 className="text-xl font-semibold text-gray-900">Chỉnh sửa dự án</h3>
+                <h3 className="text-base font-semibold text-gray-900">Chỉnh sửa dự án</h3>
                 <p className="mt-1 text-sm text-gray-500">
                   Có thể đổi tên, trạng thái và thành viên. Loại thầu được khóa sau khi tạo.
                 </p>
@@ -635,20 +617,20 @@ export default function DuAnPage() {
                   <div className="max-h-44 space-y-2 overflow-y-auto rounded-xl border p-2">
                     {selectedMembers.map(member => (
                       <div key={member.id} className="flex items-center gap-3 rounded-lg bg-gray-50 px-3 py-2">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-100 text-xs font-bold text-primary-700">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-100 text-sm font-bold text-primary-700">
                           {member.name?.charAt(0)?.toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium text-gray-800">{member.name}</p>
-                          <p className="truncate text-xs text-gray-400">{member.email}</p>
+                          <p className="truncate text-sm text-gray-400">{member.email}</p>
                         </div>
                         {member.projectRole === 'OWNER' ? (
-                          <span className="rounded bg-amber-100 px-2 py-1 text-[10px] font-semibold text-amber-700">OWNER</span>
+                          <span className="rounded bg-amber-100 px-2 py-1 text-sm font-semibold text-amber-700">OWNER</span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => toggleMember(member)}
-                            className="rounded px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
+                            className="rounded px-2 py-1 text-sm font-medium text-red-600 hover:bg-red-50"
                           >
                             Xóa
                           </button>
@@ -730,12 +712,12 @@ export default function DuAnPage() {
                       className="flex items-center justify-between px-3 py-2 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
+                        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-white text-sm font-bold shrink-0">
                           {u.name?.charAt(0)?.toUpperCase()}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-gray-800 truncate">{u.name}</p>
-                          <p className="text-[10px] text-gray-400 truncate">{u.email}</p>
+                          <p className="text-sm font-semibold text-gray-800 truncate">{u.name}</p>
+                          <p className="text-sm text-gray-400 truncate">{u.email}</p>
                         </div>
                       </div>
                       <input
@@ -753,11 +735,11 @@ export default function DuAnPage() {
 
             {/* Footer */}
             <div className="mt-4 pt-3 border-t flex justify-between items-center shrink-0">
-              <span className="text-xs text-gray-500">Đã chọn {selectedMembers.length} người</span>
+              <span className="text-sm text-gray-500">Đã chọn {selectedMembers.length} người</span>
               <button
                 type="button"
                 onClick={() => setShowMemberPicker(false)}
-                className="px-4 py-1.5 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-xs font-medium transition-colors"
+                className="px-4 py-1.5 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-sm font-medium transition-colors"
               >
                 Xác nhận
               </button>

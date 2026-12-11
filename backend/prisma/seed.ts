@@ -6,15 +6,20 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('Starting seed...');
 
-  // Create only 1 admin account
-  const hash = await bcrypt.hash('Congnhat2002', 10);
+  const email = process.env.SEED_ADMIN_EMAIL || 'admin@example.com';
+  const existingAdmin = await prisma.user.findUnique({ where: { email } });
+  const initialPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!existingAdmin && (!initialPassword || initialPassword.length < 12)) {
+    throw new Error('Set SEED_ADMIN_PASSWORD with at least 12 characters before creating the initial administrator.');
+  }
+  const hash = existingAdmin?.password || await bcrypt.hash(initialPassword!, 10);
 
   const admin = await prisma.user.upsert({
-    where: { email: 'dinhcongnhat.02@gmail.com' },
+    where: { email },
     update: {},
     create: {
       name: 'Admin Hệ thống',
-      email: 'dinhcongnhat.02@gmail.com',
+      email,
       password: hash,
       role: Role.ADMIN,
       department: 'Quản trị',

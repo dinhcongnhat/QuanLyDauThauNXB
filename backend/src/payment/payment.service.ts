@@ -1,3 +1,4 @@
+import { requiredEnv } from '../utils/required-env';
 import {
   Injectable,
   NotFoundException,
@@ -16,9 +17,12 @@ import {
   generatePaymentDocx,
   getPaymentSteps,
   getPaymentTemplateFields,
+  isPaymentAttachmentOnlyStep,
 } from './payment-docx-generator';
 import { JwtService } from '@nestjs/jwt';
+import { randomUUID } from 'crypto';
 import { prepareWorkflowTemplateData } from '../utils/docx-template-renderer';
+import { getOnlyOfficeAppUrl, getOnlyOfficeFileKey } from '../utils/onlyoffice-url';
 
 function asRecord(value: unknown): Record<string, any> {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -174,7 +178,7 @@ export class PaymentService {
     private minio: MinioService,
     private notificationService: NotificationService,
     private jwtService: JwtService,
-  ) {}
+  ) { }
 
   private async assertProjectAccess(
     userId: string,
@@ -440,6 +444,7 @@ export class PaymentService {
       where: { id: stepId },
       data: {
         data: updatedData,
+        attachmentPath: null,
         status: step.status === 'NOT_STARTED' ? 'IN_PROGRESS' : step.status,
       },
     });
@@ -479,7 +484,7 @@ export class PaymentService {
       type: NotificationType.PAYMENT_COMPLETED,
       title: 'Bước thanh toán đã hoàn thành',
       message: `Bước "${step.title}" của quy trình thanh toán "${step.payment.contractorSelection.tenGoiThau}" đã hoàn thành.`,
-      link: '/dashboard/mua-sam/hop-dong',
+      link: `/dashboard/thanh-toan/${step.paymentId}`,
     });
 
     await this.writeLog(step.paymentId, 'COMPLETE_STEP', `Hoàn thành bước thanh toán "${step.title}"`, userId);
@@ -722,9 +727,12 @@ export class PaymentService {
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
     await this.assertProjectAccess(userId, step.payment.projectId);
+    if (step.status === 'COMPLETED') {
+      throw new BadRequestException('Bước đã hoàn thành, không thể đính kèm thêm tài liệu');
+    }
 
     const safeName = file.originalname.replace(/[^a-zA-Z0-9._\u00C0-\u024F\u1E00-\u1EFF-]/g, '_');
-    const objectName = `payment/${step.payment.id}/${step.stepKey}/${safeName}`;
+    const objectName = `payment/${step.payment.id}/${step.stepKey}/${randomUUID()}-${safeName}`;
     await this.minio.upload(objectName, file.buffer, file.mimetype);
 
     const existingData = (step.data as any) || {};
@@ -751,6 +759,9 @@ export class PaymentService {
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
     await this.assertProjectAccess(userId, step.payment.projectId);
+    if (step.status === 'COMPLETED') {
+      throw new BadRequestException('Bước đã hoàn thành, không thể xóa tài liệu đính kèm');
+    }
 
     const data = (step.data as any) || {};
     const attachments = asAttachmentArray(data._attachments);
@@ -768,13 +779,77 @@ export class PaymentService {
     try { await this.minio.delete(objectPath); } catch { /* ignore */ }
   }
 
+  async assertAttachmentAccess(path: string, userId: string) {
+    const [source, id] = (path || '').split('/');
+    if (source !== 'payment' || !id) throw new NotFoundException('Không tìm thấy tệp');
+    const payment = await this.getPayment(id);
+    await this.assertProjectAccess(userId, payment.projectId);
+    const attached = payment.steps.some(step => {
+      const data = step.data as { _attachments?: unknown } | null;
+      return step.attachmentPath === path || asAttachmentArray(data?._attachments).some(
+        attachment => (typeof attachment === 'string' ? attachment : attachment?.path) === path,
+      );
+    });
+    if (!attached) throw new NotFoundException('Không tìm thấy tệp trong hồ sơ');
+  }
+
   async getFileUrl(objectName: string): Promise<string> {
-    const appUrl = process.env.APP_URL || 'https://demo.jtsc.vn';
     const downloadToken = this.jwtService.sign(
-      { path: objectName, purpose: 'lcnt-download' },
+      { path: objectName, purpose: 'payment-download' },
       { expiresIn: '24h' },
     );
-    return `${appUrl}/api/contractor-selection/file/download-public?token=${downloadToken}`;
+    return `/api/payment/file/download-public?token=${encodeURIComponent(downloadToken)}`;
+  }
+
+  async getOnlyofficeConfigForFile(objectPath: string) {
+    const appUrl = getOnlyOfficeAppUrl();
+    const onlyofficeUrl = process.env.ONLYOFFICE_URL || '/onlyoffice';
+    const onlyofficeSecret = requiredEnv('ONLYOFFICE_JWT_SECRET');
+
+    const downloadToken = this.jwtService.sign(
+      { path: objectPath, purpose: 'payment-download' },
+      { expiresIn: '1h' },
+    );
+
+    const filename = objectPath.split('/').pop() || 'document';
+    const ext = filename.split('.').pop()?.toLowerCase() || 'docx';
+    const fileType = ext === 'xlsx' || ext === 'xls' ? 'cell' : ext === 'pptx' || ext === 'ppt' ? 'slide' : 'word';
+    const docKey = getOnlyOfficeFileKey(objectPath);
+
+    const editorConfig: any = {
+      document: {
+        fileType: ext,
+        key: docKey,
+        title: filename,
+        url: `${appUrl}/api/payment/file/download-public?token=${encodeURIComponent(downloadToken)}`,
+      },
+      documentType: fileType,
+      editorConfig: {
+        mode: 'view',
+        lang: 'vi',
+        customization: {},
+      },
+    };
+
+    const token = this.jwtService.sign(editorConfig, {
+      secret: onlyofficeSecret,
+      expiresIn: '1h',
+    });
+
+    return { onlyofficeUrl, editorConfig: { ...editorConfig, token } };
+  }
+
+  verifyFileDownloadToken(token: string): string {
+    try {
+      const payload = this.jwtService.verify(token);
+      if (payload.purpose !== 'payment-download' || !payload.path) {
+        throw new BadRequestException('Token không hợp lệ');
+      }
+      return payload.path;
+    } catch (e) {
+      if (e instanceof BadRequestException) throw e;
+      throw new BadRequestException('Token tải file không hợp lệ hoặc đã hết hạn');
+    }
   }
 
   async downloadFile(objectName: string): Promise<Buffer> {
@@ -797,8 +872,9 @@ export class PaymentService {
     const files: { stepId: string; stepTitle: string; filename: string; type: string; source: 'generate' | 'minio'; objectPath?: string }[] = [];
 
     for (const step of payment.steps) {
-      // All payment steps have DOCX templates
-      files.push({ stepId: step.id, stepTitle: step.title, filename: `${step.title} - ${tenGoiThau}.docx`, type: 'docx', source: 'generate' });
+      if (!isPaymentAttachmentOnlyStep(step.stepKey)) {
+        files.push({ stepId: step.id, stepTitle: step.title, filename: `${step.title} - ${tenGoiThau}.docx`, type: 'docx', source: 'generate' });
+      }
       // User-uploaded attachments
       const data = (step.data as any) || {};
       const attachments = asAttachmentArray(data._attachments);

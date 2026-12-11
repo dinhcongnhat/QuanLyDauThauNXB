@@ -1,8 +1,10 @@
 'use client';
 
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { RowActions } from '@/components/RowActions';
+
+import { displayDate } from '@/lib/display-date';
+
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { HistoryModal } from '@/components/HistoryModal';
@@ -21,6 +23,8 @@ import {
   WorkflowStageStepper,
 } from '@/components/WorkflowDocumentUI';
 import { api } from '@/lib/api';
+import { isPendingDocument, useRecallApproval } from '@/lib/use-recall-approval';
+import { getDocumentTemplateMetadata, humanizeTemplateKey } from '@/lib/workflow-template-api';
 import { formatMoney } from '@/lib/format-utils';
 import { useAuthStore } from '@/lib/store';
 import {
@@ -46,7 +50,7 @@ const statusLabels: Record<DocStatus, string> = {
 const statusColors: Record<DocStatus, string> = {
   DRAFT: 'bg-gray-100 text-gray-700',
   PENDING_APPROVAL: 'bg-yellow-100 text-yellow-700',
-  COMPLETED: 'bg-blue-100 text-blue-700',
+  COMPLETED: 'bg-slate-100 text-slate-700',
   APPROVED: 'bg-green-100 text-green-700',
   REJECTED: 'bg-red-100 text-red-700',
 };
@@ -59,7 +63,7 @@ const typeLabels = {
 type FormType = keyof typeof typeLabels;
 type DuToanDraftStep = 'COVER' | 'DOCUMENT';
 
-interface DuToanFormData {
+interface DuToanFormData extends Record<string, any> {
   SoVanBan: string;
   NgayBanHanh: string;
   NgayKy: string;
@@ -272,6 +276,7 @@ function normalizePackages(data: Record<string, any>): ProcurementPackage[] {
 
 function normalizeDuToanData(data: Record<string, any>): DuToanFormData {
   return {
+    ...data,
     SoVanBan: firstValue(
       data,
       'SoVanBan',
@@ -391,6 +396,7 @@ function ThietBiDuToanPageInner() {
   const { user } = useAuthStore();
   const searchParams = useSearchParams();
   const [docs, setDocs] = useState<Doc[]>([]);
+  const recall = useRecallApproval(docs.filter(item => isPendingDocument(item.status)).map(item => item.id).join(','));
   const [projects, setProjects] = useState<any[]>([]);
   const [selectedProject, setSelectedProject] = useState(
     searchParams.get('project') || '',
@@ -408,9 +414,21 @@ function ThietBiDuToanPageInner() {
   const [searchQuery, setSearchQuery] = useState('');
   const [rejectComment, setRejectComment] = useState('');
   const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [previewAnnexId, setPreviewAnnexId] = useState<string | null>(null);
   const [previewDocId, setPreviewDocId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [selectedApproverId, setSelectedApproverId] = useState('');
+  const [coverAvailable, setCoverAvailable] = useState(false);
+  const [templateFields, setTemplateFields] = useState<Record<FormType, string[]>>({ TT_DUTOAN: [], QD_DUTOAN: [] });
+
+  useEffect(() => {
+    Promise.all([getDocumentTemplateMetadata('TT_DUTOAN'), getDocumentTemplateMetadata('QD_DUTOAN')])
+      .then(([proposal, decision]) => {
+        setCoverAvailable(proposal.coverAvailable === true);
+        setTemplateFields({ TT_DUTOAN: proposal.fields, QD_DUTOAN: decision.fields });
+      })
+      .catch(() => setCoverAvailable(false));
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -522,6 +540,7 @@ function ThietBiDuToanPageInner() {
     const inherited = normalizeDuToanData(proposal.data);
     setQdData((current) => ({
       ...inherited,
+      SoToTrinh: proposal.data.SoToTrinh || proposal.data.SoVanBan || '',
       TenDuAn: selectedProjectName || inherited.TenDuAn,
       SoVanBan: current.SoVanBan,
       NgayBanHanh: current.NgayBanHanh || TODAY,
@@ -785,17 +804,6 @@ function ThietBiDuToanPageInner() {
     }
   };
 
-  const openKhaiToan = async (id: string) => {
-    try {
-      const response = await api.getKhaiToanAttachment(id);
-      window.open(response.url, '_blank', 'noopener,noreferrer');
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : 'Không thể mở phụ lục',
-      );
-    }
-  };
-
   const uploadAttachmentForExisting = async (
     id: string,
     file: File,
@@ -847,7 +855,7 @@ function ThietBiDuToanPageInner() {
     <div className="w-full space-y-6">
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">
+          <h1 className="text-heading font-bold text-gray-900">
             Phê duyệt dự toán
           </h1>
           <p className="mt-1 text-sm text-gray-500">
@@ -860,7 +868,7 @@ function ThietBiDuToanPageInner() {
             <button
               type="button"
               onClick={() => setShowHistory(true)}
-              className="rounded-lg bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100"
+              className="rounded-lg bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
             >
               Lịch sử
             </button>
@@ -870,7 +878,7 @@ function ThietBiDuToanPageInner() {
               <button
                 type="button"
                 onClick={() => openCreate('TT_DUTOAN')}
-                className="min-h-10 flex-1 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:flex-none"
+                className="min-h-10 flex-1 rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-700 sm:flex-none"
               >
                 + Bắt đầu hồ sơ dự toán
               </button>
@@ -878,7 +886,7 @@ function ThietBiDuToanPageInner() {
                 type="button"
                 onClick={() => openCreate('QD_DUTOAN')}
                 disabled={approvedTTs.length === 0}
-                className="min-h-10 flex-1 rounded-xl bg-purple-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-purple-700 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-400 sm:flex-none"
+                className="min-h-10 flex-1 rounded-xl bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-400 sm:flex-none"
               >
                 + Quyết định dự toán
               </button>
@@ -887,15 +895,15 @@ function ThietBiDuToanPageInner() {
         </div>
       </div>
 
-      <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
-        <label className="mb-2 block text-sm font-medium text-blue-900">
+      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+        <label className="mb-2 block text-sm font-medium text-slate-900">
           Dự án Thầu Thiết Bị
         </label>
         <select
           value={selectedProject}
           disabled={Boolean(showForm)}
           onChange={(event) => setSelectedProject(event.target.value)}
-          className="w-full max-w-xl rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-300 disabled:bg-gray-100"
+          className="w-full max-w-xl rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-700 disabled:bg-gray-100"
         >
           <option value="">— Chọn dự án —</option>
           {projects.map((project: any) => (
@@ -909,7 +917,7 @@ function ThietBiDuToanPageInner() {
       <WorkflowStageStepper
         stages={[
           {
-            number: 0,
+            number: 1,
             label: 'Mẫu phiếu trình ký phê duyệt dự toán',
             description:
               'Nhập tên các gói thầu; tên dự án được lấy từ Quản lý dự án.',
@@ -922,7 +930,7 @@ function ThietBiDuToanPageInner() {
                   : 'pending',
           },
           {
-            number: 1,
+            number: 2,
             label: 'Tờ trình dự toán',
             description:
               'Kế thừa Phiếu trình ký, bổ sung số văn bản, căn cứ và giá.',
@@ -936,7 +944,7 @@ function ThietBiDuToanPageInner() {
                   : 'pending',
           },
           {
-            number: 2,
+            number: 3,
             label: 'Quyết định dự toán',
             description:
               'Kế thừa Tờ trình đã hoàn thành và ghép phụ lục khái toán.',
@@ -953,7 +961,7 @@ function ThietBiDuToanPageInner() {
         <div className="rounded-2xl border bg-white shadow-sm">
           <div
             className={`rounded-t-2xl border-b px-4 py-4 sm:px-6 ${
-              showForm === 'TT_DUTOAN' ? 'bg-blue-50' : 'bg-purple-50'
+              showForm === 'TT_DUTOAN' ? 'bg-slate-50' : 'bg-slate-50'
             }`}
           >
             <h2 className="font-semibold text-gray-900">
@@ -971,11 +979,16 @@ function ThietBiDuToanPageInner() {
             </h2>
           </div>
           <div className="space-y-5 p-3 sm:p-5 2xl:p-6">
+            {!coverAvailable && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                Chưa có file mẫu Phiếu trình ký. Bạn vẫn có thể nhập thông tin và tải Tờ trình, Quyết định; bộ hồ sơ tải về sẽ ghi rõ phần còn thiếu.
+              </p>
+            )}
             <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.08fr)_minmax(420px,0.92fr)] 2xl:gap-6 2xl:grid-cols-[minmax(0,1fr)_minmax(520px,0.95fr)]">
               <div className="space-y-6">
                 {showForm === 'QD_DUTOAN' && !editingDoc && (
-                  <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
-                    <label className="mb-2 block text-sm font-medium text-blue-900">
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                    <label className="mb-2 block text-sm font-medium text-slate-900">
                       Tờ trình dự toán đã hoàn thành
                     </label>
                     <select
@@ -1017,6 +1030,7 @@ function ThietBiDuToanPageInner() {
                   />
                 ) : (
                   <DuToanForm
+                    templateFields={templateFields[showForm].filter((key) => key !== (showForm === 'TT_DUTOAN' ? 'SoToTrinh' : 'SoQuyetDinh'))}
                     value={showForm === 'TT_DUTOAN' ? ttData : qdData}
                     onChange={
                       showForm === 'TT_DUTOAN' ? setTtData : setQdData
@@ -1044,7 +1058,7 @@ function ThietBiDuToanPageInner() {
                   showForm,
                   showForm === 'TT_DUTOAN' ? ttData : qdData,
                   draftStep,
-                ).map((document) => {
+                ).filter((document) => coverAvailable || document.id !== 'cover').map((document) => {
                   const attachment =
                     showForm === 'TT_DUTOAN' ? ttFile : qdFile;
                   if (
@@ -1105,8 +1119,8 @@ function ThietBiDuToanPageInner() {
                 disabled={submitting}
                 className={`min-h-10 rounded-xl px-5 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50 ${
                   showForm === 'TT_DUTOAN'
-                    ? 'bg-blue-600 hover:bg-blue-700'
-                    : 'bg-purple-600 hover:bg-purple-700'
+                    ? 'bg-primary-600 hover:bg-primary-700'
+                    : 'bg-primary-600 hover:bg-primary-700'
                 }`}
               >
                 {showForm === 'TT_DUTOAN' && draftStep === 'COVER'
@@ -1151,22 +1165,22 @@ function ThietBiDuToanPageInner() {
           <table className="min-w-[980px] w-full">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Loại
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Số văn bản
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Các gói thầu
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Trạng thái
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Ngày tạo
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Thao tác
                 </th>
               </tr>
@@ -1193,7 +1207,7 @@ function ThietBiDuToanPageInner() {
                   </td>
                   <td className="px-4 py-3">
                     <span
-                      className={`rounded-full px-2 py-1 text-xs ${
+                      className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 text-sm ${
                         statusColors[document.status] ||
                         'bg-gray-100 text-gray-700'
                       }`}
@@ -1202,132 +1216,60 @@ function ThietBiDuToanPageInner() {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-500">
-                    {format(new Date(document.createdAt), 'dd/MM/yyyy', {
-                      locale: vi,
-                    })}
+                    {displayDate(document.createdAt, 'dd/MM/yyyy')}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewDocId(document.id)}
-                        className="rounded bg-blue-50 px-2 py-1 text-xs text-blue-700 hover:bg-blue-100"
-                      >
-                        Xem
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDownload(document.id)}
-                        className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-700 hover:bg-gray-200"
-                      >
-                        DOCX
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadCover(document.id)}
-                        className="rounded bg-cyan-50 px-2 py-1 text-xs text-cyan-700 hover:bg-cyan-100"
-                      >
-                        Phiếu trình ký
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleDownloadBundle(document.id)
-                        }
-                        className="rounded bg-indigo-50 px-2 py-1 text-xs text-indigo-700 hover:bg-indigo-100"
-                      >
-                        Tải bộ hồ sơ
-                      </button>
-                      {(document.data?.khaiToanAttachment ||
-                        document.data?._khaiToanAttachment) && (
-                        <button
-                          type="button"
-                          onClick={() => openKhaiToan(document.id)}
-                          className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-700 hover:bg-amber-100"
-                        >
-                          Phụ lục
-                        </button>
-                      )}
-                      {(document.createdBy === user?.id ||
-                        user?.role === 'ADMIN') && (
-                        <label className="cursor-pointer rounded bg-amber-50 px-2 py-1 text-xs text-amber-700 hover:bg-amber-100">
-                          {document.data?.khaiToanAttachment ||
-                          document.data?._khaiToanAttachment
-                            ? 'Đổi phụ lục'
-                            : 'Tải phụ lục'}
-                          <input
-                            type="file"
-                            className="hidden"
+                    <RowActions label={String(document.data?.SoVanBan || document.type)} items={[
+                      { label: 'Xem trước', run: () => setPreviewDocId(document.id) },
+                      { label: 'Tải DOCX', run: () => handleDownload(document.id) },
+                      coverAvailable && { label: 'Tải phiếu trình ký', run: () => handleDownloadCover(document.id) },
+                      { label: 'Tải bộ hồ sơ', run: () => handleDownloadBundle(document.id) },
+                      (document.data?.khaiToanAttachment || document.data?._khaiToanAttachment) && { label: 'Xem phụ lục', run: () => setPreviewAnnexId(document.id) },
+                      (document.createdBy === user?.id || user?.role === 'ADMIN') && { label: (document.data?.khaiToanAttachment || document.data?._khaiToanAttachment) ? 'Thay phụ lục' : 'Tải lên phụ lục', run: () => globalThis.document.getElementById('annex-' + document.id)?.click() },
+                      (document.createdBy === user?.id || user?.role === 'ADMIN') && isPendingDocument(document.status) && recall.canRecall(document.id) && {
+                        label: 'Thu hồi để chỉnh sửa',
+                        disabled: !!recall.recallingId,
+                        run: () => recall.recall(document.id, async () => {
+                          startEditing(await api.getDocument(document.id));
+                          await fetchData();
+                        }),
+                      },
+                      (document.createdBy === user?.id || user?.role === 'ADMIN') && document.status !== 'APPROVED' && !isPendingDocument(document.status) && { label: document.status === 'REJECTED' ? 'Sửa và gửi lại' : 'Chỉnh sửa', run: () => startEditing(document) },
+                      (document.createdBy === user?.id || user?.role === 'ADMIN') && document.status === 'APPROVED' && { label: 'Mở lại để sửa', run: async () => {
+                                try {
+                                  const reopened = await api.reopenDocument(document.id);
+                                  toast.success('Đã mở lại văn bản để chỉnh sửa');
+                                  await fetchData();
+                                  startEditing(reopened);
+                                } catch (err: any) {
+                                  toast.error(err.message || 'Không thể mở lại văn bản');
+                                }
+                              } },
+                      (canApprove && document.assignedTo === user?.id && document.status === 'PENDING_APPROVAL') && { label: 'Duyệt', run: () => handleApprove(document.id) },
+                      (canApprove && document.assignedTo === user?.id && document.status === 'PENDING_APPROVAL') && { label: 'Yêu cầu làm lại', run: () => setRejectingId(document.id), destructive: true },
+                    ]} />
+                    {((canApprove && document.assignedTo === user?.id && document.status === 'PENDING_APPROVAL')) && rejectingId === document.id && (
+                      <div className="mt-2 space-y-2">
+                        <input aria-label="Lý do yêu cầu làm lại" autoFocus value={rejectComment}
+                          onChange={event => setRejectComment(event.target.value)} placeholder="Nhập lý do"
+                          className="w-36 rounded border px-2 py-1 text-sm" />
+                        <div className="flex gap-2">
+                          <button type="button" className="btn-primary" onClick={() => handleReject(document.id)}>Gửi</button>
+                          <button type="button" className="btn-secondary" onClick={() => setRejectingId(null)}>Hủy</button>
+                        </div>
+                      </div>
+                    )}
+
+                        {(document.createdBy === user?.id || user?.role === 'ADMIN') && (
+                          <input id={'annex-' + document.id} type="file" className="hidden"
                             accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                            onChange={(event) => {
+                            onChange={event => {
                               const file = event.target.files?.[0];
-                              if (file) {
-                                void uploadAttachmentForExisting(
-                                  document.id,
-                                  file,
-                                );
-                              }
+                              if (file) void uploadAttachmentForExisting(document.id, file);
                               event.target.value = '';
                             }}
                           />
-                        </label>
-                      )}
-                      {canApprove &&
-                        document.assignedTo === user?.id &&
-                        document.status === 'PENDING_APPROVAL' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleApprove(document.id)}
-                              className="rounded bg-green-100 px-2 py-1 text-xs text-green-700"
-                            >
-                              Duyệt
-                            </button>
-                            {rejectingId === document.id ? (
-                              <span className="flex gap-1">
-                                <input
-                                  value={rejectComment}
-                                  onChange={(event) =>
-                                    setRejectComment(event.target.value)
-                                  }
-                                  placeholder="Lý do..."
-                                  className="w-32 rounded border px-2 py-1 text-xs"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleReject(document.id)}
-                                  className="rounded bg-red-100 px-2 py-1 text-xs text-red-700"
-                                >
-                                  Gửi
-                                </button>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setRejectingId(document.id)}
-                                className="rounded bg-red-100 px-2 py-1 text-xs text-red-700"
-                              >
-                                Làm lại
-                              </button>
-                            )}
-                          </>
                         )}
-                      {(['DRAFT', 'REJECTED'] as DocStatus[]).includes(
-                        document.status,
-                      ) &&
-                        (document.createdBy === user?.id ||
-                          user?.role === 'ADMIN') && (
-                          <button
-                            type="button"
-                            onClick={() => startEditing(document)}
-                            className="rounded-lg bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-200"
-                          >
-                            {document.status === 'REJECTED'
-                              ? 'Sửa & gửi lại'
-                              : 'Chỉnh sửa'}
-                          </button>
-                        )}
-                    </div>
                   </td>
                 </tr>
               ))}
@@ -1343,6 +1285,8 @@ function ThietBiDuToanPageInner() {
         stepKey="phe_duyet_du_toan"
         title="Lịch sử Phê duyệt Dự toán"
       />
+
+      {previewAnnexId && <AnnexPreview id={previewAnnexId} onClose={() => setPreviewAnnexId(null)} />}
 
       {previewDocId && (
         <OnlyOfficePreview
@@ -1504,7 +1448,98 @@ function DuToanCoverForm({
   );
 }
 
+function AnnexPreview({ id, onClose }: { id: string; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [page, setPage] = useState(1);
+  const [pageCount, setPageCount] = useState(0);
+  const [pdf, setPdf] = useState<import('pdfjs-dist').PDFDocumentProxy | null>(null);
+  const [renderedPage, setRenderedPage] = useState(0);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let task: import('pdfjs-dist').PDFDocumentLoadingTask | undefined;
+    async function load() {
+      try {
+        const [blob, pdfjs] = await Promise.all([
+          api.previewKhaiToanPdf(id, controller.signal),
+          import('pdfjs-dist/legacy/build/pdf.mjs'),
+        ]);
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        if (controller.signal.aborted) return;
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url).toString();
+        task = pdfjs.getDocument({ data: bytes });
+        const document = await task.promise;
+        if (controller.signal.aborted) return;
+        setPageCount(document.numPages);
+        setPdf(document);
+      } catch (reason) {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Không thể mở phụ lục');
+      }
+    }
+    void load();
+    return () => {
+      controller.abort();
+      if (task) void task.destroy().catch(() => {});
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (!pdf) return;
+    let cancelled = false;
+    let task: import('pdfjs-dist').RenderTask | undefined;
+    void pdf.getPage(page).then(source => {
+      const element = canvas.current;
+      if (cancelled || !element) return;
+      const viewport = source.getViewport({ scale: 1.5 });
+      element.width = Math.ceil(viewport.width);
+      element.height = Math.ceil(viewport.height);
+      task = source.render({ canvas: element, viewport });
+      return task.promise.then(() => { if (!cancelled) setRenderedPage(page); });
+    }).catch(() => {
+      if (!cancelled) setError('Không thể hiển thị trang PDF');
+    });
+    return () => {
+      cancelled = true;
+      task?.cancel();
+    };
+  }, [page, pdf]);
+
+  return (
+    <dialog ref={dialog} onCancel={onClose} aria-label="Xem phụ lục khái toán"
+      className="m-auto h-[90dvh] w-[96vw] max-w-screen-xl rounded-lg bg-white p-0 backdrop:bg-black/50">
+      <div className="flex h-full flex-col">
+        <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
+          <h2 className="font-semibold">Phụ lục khái toán</h2>
+          <button type="button" onClick={onClose} className="btn-secondary">Đóng</button>
+        </header>
+        {pageCount > 1 && (
+          <nav aria-label="Trang phụ lục" className="flex items-center justify-center gap-3 border-b p-2">
+            <button type="button" className="btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trước</button>
+            <span>Trang {page}/{pageCount}</span>
+            <button type="button" className="btn-secondary" disabled={page >= pageCount} onClick={() => setPage(page + 1)}>Sau</button>
+          </nav>
+        )}
+        <div className="min-h-0 flex-1 overflow-auto bg-slate-100 p-2">
+          {error ? <p className="p-4" role="alert">{error}</p>
+            : renderedPage !== page && <p className="p-4" role="status">Đang mở phụ lục…</p>}
+          <canvas ref={canvas} role="img" aria-label={`Phụ lục khái toán, trang ${page}`}
+            className={`mx-auto h-auto max-w-full bg-white shadow-sm ${error || renderedPage !== page ? 'hidden' : ''}`} />
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 function DuToanForm({
+  templateFields,
   value,
   onChange,
   file,
@@ -1513,6 +1548,7 @@ function DuToanForm({
   packagesReadOnly,
   projectName,
 }: {
+  templateFields: string[];
   value: DuToanFormData;
   onChange: (value: DuToanFormData) => void;
   file: File | null;
@@ -1521,6 +1557,11 @@ function DuToanForm({
   packagesReadOnly: boolean;
   projectName: string;
 }) {
+  const commonFields = new Set([
+    ...Object.keys(emptyForm()), 'Ngay', 'Thang', 'Nam', 'TenGoiThau',
+    'TenCacVanBanPhapLyLienQuan', 'DuToanBangSo', 'DuToanBangChu',
+  ]);
+  const extraFields = templateFields.filter((key) => !commonFields.has(key));
   const setField = (
     key: Exclude<
       keyof DuToanFormData,
@@ -1591,6 +1632,20 @@ function DuToanForm({
         </div>
       </WorkflowFormSection>
 
+      {extraFields.length > 0 && (
+        <WorkflowFormSection title="Thông tin bổ sung theo mẫu Word">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {extraFields.map((key) => (
+              <Field key={key} label={humanizeTemplateKey(key)}>
+                <input value={typeof value[key] === 'string' || typeof value[key] === 'number' ? String(value[key]) : ''}
+                  onChange={(event) => onChange({ ...value, [key]: event.target.value })}
+                  className={INPUT_CLASS} />
+              </Field>
+            ))}
+          </div>
+        </WorkflowFormSection>
+      )}
+
       <WorkflowFormSection
         title="Phần mở đầu Tờ trình"
       >
@@ -1600,8 +1655,8 @@ function DuToanForm({
             onChange={(canCuMoDau) =>
               onChange({ ...value, canCuMoDau })
             }
-            label="Căn cứ mở đầu ({{CanCu}})"
-            description="Chọn một văn bản từ Thư viện văn bản. Câu viện dẫn chuẩn sẽ được đưa vào vị trí {{CanCu}} ở phần mở đầu Tờ trình."
+            label="Căn cứ pháp lý mở đầu"
+            description="Chọn một văn bản từ Thư viện văn bản. Câu viện dẫn chuẩn sẽ được đưa vào phần mở đầu Tờ trình."
             allowManual={false}
             maxItems={1}
           />
@@ -1670,7 +1725,7 @@ function DuToanForm({
                   <button
                     type="button"
                     onClick={() => removePackage(index)}
-                    className="text-xs font-medium text-red-600 hover:text-red-700"
+                    className="text-sm font-medium text-red-600 hover:text-red-700"
                   >
                     Xóa
                   </button>
@@ -1800,13 +1855,13 @@ function DuToanForm({
           />
         </Field>
         {sourceAttachmentName && !file && (
-          <p className="mt-2 text-xs text-amber-800">
+          <p className="mt-2 text-sm text-amber-800">
             Đang kế thừa phụ lục từ Tờ trình: {sourceAttachmentName}. Chọn
             file mới nếu muốn thay thế trong Quyết định.
           </p>
         )}
         {file && (
-          <p className="mt-2 text-xs text-amber-800">
+          <p className="mt-2 text-sm text-amber-800">
             Sẽ tải lên sau khi tạo văn bản: {file.name}
           </p>
         )}
@@ -1825,7 +1880,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-gray-600">
+      <span className="mb-1 block text-sm font-medium text-gray-600">
         {label}
       </span>
       {children}

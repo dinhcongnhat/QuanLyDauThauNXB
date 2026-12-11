@@ -8,6 +8,7 @@ import {
 import {
   ApprovalRequestStatus,
   ApprovalTargetType,
+  DossierStatus,
   DocStatus,
   NotificationType,
   Prisma,
@@ -16,7 +17,9 @@ import { NotificationService } from '../notifications/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EffectivePermissionsService } from '../auth/effective-permissions.service';
 import { ApprovalDossiersService } from './approval-dossiers.service';
+import { validateDatSachDecisionData } from '../dat-sach/dat-sach-validation';
 import { DossierWorkflowType, DocType, Role } from '@prisma/client';
+import { CreateApprovalDossierDto } from './dto/approval-dossier.dto';
 
 const DECISION_DOCUMENT_TYPES = new Set(['QD_DUTOAN', 'QD_KHLCNT']);
 const DECISION_STEP_KEYS = new Set([
@@ -114,7 +117,7 @@ export class ApprovalsService {
     private readonly notificationService: NotificationService,
     private readonly effectivePermissions?: EffectivePermissionsService,
     private readonly dossiers?: ApprovalDossiersService,
-  ) {}
+  ) { }
 
   async getApprovers(requesterId: string, query?: string) {
     const q = query?.trim();
@@ -123,13 +126,13 @@ export class ApprovalsService {
         id: { not: requesterId },
         ...(q
           ? {
-              OR: [
-                { name: { contains: q, mode: 'insensitive' as const } },
-                { email: { contains: q, mode: 'insensitive' as const } },
-                { department: { contains: q, mode: 'insensitive' as const } },
-                { position: { contains: q, mode: 'insensitive' as const } },
-              ],
-            }
+            OR: [
+              { name: { contains: q, mode: 'insensitive' as const } },
+              { email: { contains: q, mode: 'insensitive' as const } },
+              { department: { contains: q, mode: 'insensitive' as const } },
+              { position: { contains: q, mode: 'insensitive' as const } },
+            ],
+          }
           : {}),
       },
       select: {
@@ -185,17 +188,14 @@ export class ApprovalsService {
     if (!this.dossiers) {
       throw new ConflictException('Dịch vụ bộ hồ sơ chưa sẵn sàng');
     }
-    const created = await this.dossiers.create(requesterId, {
+    const submitted = await this.dossiers.submitForTarget(requesterId, {
       workflowType: context.workflowType,
       projectId: context.projectId || undefined,
       targetType: input.targetType,
       targetId: input.targetId,
       context: context.context,
       title: context.title,
-    });
-    const submitted = await this.dossiers.submit(created.id, requesterId, {
       approverId: input.approverId,
-      expectedVersion: created.version,
       comment: input.comment,
     });
     const request = submitted.requests.find(
@@ -208,6 +208,96 @@ export class ApprovalsService {
     return this.prisma.approvalRequest.count({
       where: { approverId, status: ApprovalRequestStatus.PENDING },
     });
+  }
+
+  async createDossierDraft(userId: string, input: CreateApprovalDossierDto) {
+    if (!this.dossiers) throw new ConflictException('Dịch vụ bộ hồ sơ chưa sẵn sàng');
+    if (input.targetType && input.targetId) {
+      const { targetType, targetId } = input;
+      await this.validateTargetForSubmission(userId, { targetType, targetId });
+      const actual = await this.getDossierContext(targetType, targetId);
+      if (
+        input.workflowType !== actual.workflowType ||
+        (input.projectId && input.projectId !== actual.projectId)
+      ) {
+        throw new BadRequestException('Loại hồ sơ hoặc dự án không khớp với quyết định');
+      }
+      return this.dossiers.create(userId, {
+        ...input,
+        projectId: actual.projectId ?? undefined,
+        context: actual.context,
+        title: input.title || actual.title,
+      });
+    }
+    if (input.workflowType === DossierWorkflowType.KHLCNT && input.context?.parentDecisionId) {
+      const parent = await this.prisma.document.findUnique({
+        where: { id: String(input.context.parentDecisionId) },
+        select: { type: true, status: true, createdBy: true, projectId: true },
+      });
+      if (!parent || parent.type !== DocType.QD_DUTOAN || parent.status !== DocStatus.APPROVED) {
+        throw new BadRequestException('KHLCNT phải tham chiếu Quyết định dự toán đã duyệt');
+      }
+      const user = await this.prisma.user.findUniqueOrThrow({
+        where: { id: userId }, select: { role: true },
+      });
+      await this.assertCanSubmit(userId, user.role, parent.createdBy, parent.projectId);
+      if (input.projectId && input.projectId !== parent.projectId) {
+        throw new BadRequestException('Quyết định dự toán nguồn không thuộc dự án đã chọn');
+      }
+      return this.dossiers.create(userId, { ...input, projectId: parent.projectId ?? undefined });
+    }
+    return this.dossiers.create(userId, input);
+  }
+
+  async listOutgoing(userId: string) {
+    const requests = await this.prisma.approvalRequest.findMany({
+      where: {
+        status: ApprovalRequestStatus.PENDING,
+        OR: [
+          { dossierId: null, requesterId: userId },
+          { dossier: { createdBy: userId, status: DossierStatus.IN_REVIEW } },
+        ],
+      },
+      include: requestInclude,
+      orderBy: { submittedAt: 'desc' },
+    });
+    return requests.map(request => this.mapRequest(request));
+  }
+
+  async recall(id: string, userId: string, input: { expectedVersion?: number; comment?: string }) {
+    const request = await this.prisma.approvalRequest.findUnique({
+      where: { id },
+      include: { dossier: { select: { createdBy: true } } },
+    });
+    if (!request) throw new NotFoundException('Không tìm thấy yêu cầu phê duyệt');
+    const senderId = request.dossier?.createdBy ?? request.requesterId;
+    if (senderId !== userId) {
+      throw new ForbiddenException('Chỉ người lập hồ sơ được thu hồi yêu cầu');
+    }
+    if (request.status !== ApprovalRequestStatus.PENDING) {
+      throw new ConflictException('Yêu cầu đã được xử lý trước đó');
+    }
+    if (!this.dossiers) throw new ConflictException('Dịch vụ bộ hồ sơ chưa sẵn sàng');
+    if (request.dossierId) {
+      if (input.expectedVersion == null) {
+        throw new BadRequestException('Vui lòng cung cấp phiên bản bộ hồ sơ');
+      }
+      return this.dossiers.recall(id, userId, { ...input, expectedVersion: input.expectedVersion });
+    }
+
+    const comment = input.comment?.trim() || 'Thu hồi để chỉnh sửa hồ sơ';
+    await this.prisma.$transaction(async tx => {
+      const updated = await tx.approvalRequest.updateMany({
+        where: { id, requesterId: userId, status: ApprovalRequestStatus.PENDING, dossierId: null },
+        data: { status: ApprovalRequestStatus.CANCELLED, decisionComment: comment, decidedAt: new Date() },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException('Yêu cầu đã được xử lý trước đó');
+      }
+      await this.dossiers!.recallTarget(tx, request.targetType, this.getTargetId(request), userId, comment);
+    });
+    await this.notificationService.emitApprovalCount(request.approverId);
+    return this.getResolvedRequest(id);
   }
 
   /**
@@ -512,7 +602,7 @@ export class ApprovalsService {
 
   private async validateTargetForSubmission(
     requesterId: string,
-    input: SubmitApprovalInput,
+    input: Pick<SubmitApprovalInput, 'targetType' | 'targetId'>,
   ): Promise<{ label: string; requesterName: string }> {
     const requester = await this.prisma.user.findUnique({
       where: { id: requesterId },
@@ -586,8 +676,8 @@ export class ApprovalsService {
       if (
         project.gdnDocuments.length === 0
         || project.pcdiDocuments.length === 0
-        || project.gdnDocuments.some((item) => item.status !== 'COMPLETED')
-        || project.pcdiDocuments.some((item) => item.status !== 'COMPLETED')
+        || project.gdnDocuments.some((item) => !['COMPLETED', 'APPROVED'].includes(item.status))
+        || project.pcdiDocuments.some((item) => !['COMPLETED', 'APPROVED'].includes(item.status))
       ) {
         throw new BadRequestException('GDN và PCDI phải hoàn thành trước khi gửi Quyết định');
       }
@@ -598,6 +688,7 @@ export class ApprovalsService {
       ) {
         throw new BadRequestException('Quyết định đặt sách chưa có nội dung');
       }
+      validateDatSachDecisionData(project.qdData as Record<string, any>);
       return {
         label: 'Quyết định đặt sách',
         requesterName: requester.name,
@@ -663,12 +754,12 @@ export class ApprovalsService {
     const resolved = this.effectivePermissions
       ? await this.effectivePermissions.resolve(approverId)
       : {
-          user: await this.prisma.user.findUnique({
-            where: { id: approverId },
-            select: { canApprove: true, role: true },
-          }),
-          effectivePermissions: [] as string[],
-        };
+        user: await this.prisma.user.findUnique({
+          where: { id: approverId },
+          select: { canApprove: true, role: true },
+        }),
+        effectivePermissions: [] as string[],
+      };
     if (
       !resolved.user?.canApprove &&
       resolved.user?.role !== Role.ADMIN &&

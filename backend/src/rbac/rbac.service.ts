@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateRoleDto, UpdateRoleDto, CreatePermissionDto, UpdatePermissionDto, SetPermissionsDto, SetUserRolesDto } from './dto/rbac.dto';
+import { CreateRoleDto, UpdateRoleDto, CreatePermissionDto, UpdatePermissionDto, SetPermissionsDto, SetUserRolesDto, UpdateUserAccessDto } from './dto/rbac.dto';
 import { EffectivePermissionsService } from '../auth/effective-permissions.service';
 
 @Injectable()
@@ -338,18 +338,24 @@ export class RbacService {
   }
 
   async setUserDirectPermissions(userId: string, dto: SetPermissionsDto) {
+    return this.updateUserAccess(userId, dto);
+  }
+
+  async updateUserAccess(userId: string, dto: UpdateUserAccessDto) {
+    const { permissionIds, ...profile } = dto;
     const [user, permissions] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: userId } }),
       this.prisma.permission.findMany({
-        where: { id: { in: dto.permissionIds }, isActive: true },
+        where: { id: { in: permissionIds }, isActive: true },
       }),
     ]);
     if (!user) throw new NotFoundException('User not found');
-    if (permissions.length !== new Set(dto.permissionIds).size) {
+    if (permissions.length !== new Set(permissionIds).size) {
       throw new BadRequestException('One or more permission IDs are invalid');
     }
 
     await this.prisma.$transaction([
+      ...(Object.keys(profile).length ? [this.prisma.user.update({ where: { id: userId }, data: profile })] : []),
       this.prisma.userPermission.deleteMany({ where: { userId } }),
       this.prisma.userPermission.createMany({
         data: permissions.map((permission) => ({

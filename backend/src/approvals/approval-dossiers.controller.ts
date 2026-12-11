@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -18,6 +19,7 @@ import { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Public } from '../auth/public.decorator';
 import { ApprovalDossiersService } from './approval-dossiers.service';
+import { ApprovalsService } from './approvals.service';
 import {
   CreateApprovalDossierDto,
   DossierDecisionDto,
@@ -29,11 +31,14 @@ import {
 @Controller('approval-dossiers')
 @UseGuards(JwtAuthGuard)
 export class ApprovalDossiersController {
-  constructor(private readonly dossiers: ApprovalDossiersService) {}
+  constructor(
+    private readonly dossiers: ApprovalDossiersService,
+    private readonly approvals: ApprovalsService,
+  ) {}
 
   @Post()
   create(@Request() req: any, @Body() dto: CreateApprovalDossierDto) {
-    return this.dossiers.create(req.user.sub, dto);
+    return this.approvals.createDossierDraft(req.user.sub, dto);
   }
 
   @Get()
@@ -155,6 +160,7 @@ export class ApprovalDossiersController {
 
   @Public()
   @Post(':id/items/:itemId/onlyoffice-callback')
+  @HttpCode(200)
   onlyOfficeCallback(
     @Param('id') id: string,
     @Param('itemId') itemId: string,

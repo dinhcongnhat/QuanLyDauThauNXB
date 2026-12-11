@@ -1,0 +1,27 @@
+{
+  "testedAt": "2026-11-17T18:36:34.228602+00:00",
+  "baseUrl": "http://127.0.0.1",
+  "checks": [
+    {
+      "name": "Storage anonymous denied",
+      "passed": false,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Storage signed proxy download",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "signedHost": "minio:9000"
+      }
+    },
+    {
+      "name": "Storage backend SDK download",
+      "passed": true,
+      "detail": "Canary byte equality"
+    }
+  ],
+  "templates": []
+}

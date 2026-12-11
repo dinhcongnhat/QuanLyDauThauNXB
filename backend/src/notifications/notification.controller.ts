@@ -1,4 +1,5 @@
-import { Controller, Get, Put, Post, Delete, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
+import { isBrowserPushEndpoint } from './browser-push-endpoint';
+import { BadRequestException, Controller, Get, Put, Post, Delete, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
 import { NotificationService } from './notification.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
@@ -33,6 +34,9 @@ export class NotificationController {
 
   @Post('subscribe')
   async subscribe(@Request() req: any, @Body() body: { endpoint: string; p256dh: string; auth: string }) {
+    if (!isBrowserPushEndpoint(body?.endpoint)) {
+      throw new BadRequestException('Địa chỉ dịch vụ thông báo không hợp lệ');
+    }
     try {
       return await this.prisma.pushSubscription.upsert({
         where: {
@@ -60,6 +64,9 @@ export class NotificationController {
 
   @Post('unsubscribe')
   async unsubscribe(@Request() req: any, @Body() body: { endpoint: string }) {
+    if (typeof body?.endpoint !== 'string' || !body.endpoint) {
+      throw new BadRequestException('Địa chỉ dịch vụ thông báo không hợp lệ');
+    }
     return this.prisma.pushSubscription.deleteMany({
       where: {
         userId: req.user.userId,

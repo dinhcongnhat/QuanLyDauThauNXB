@@ -2,6 +2,7 @@ import * as assert from 'node:assert/strict';
 import { ForbiddenException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ApprovalRequestStatus, Role } from '@prisma/client';
+import * as JSZip from 'jszip';
 import { ApprovalDossiersService } from '../src/approvals/approval-dossiers.service';
 import { EffectivePermissionsService } from '../src/auth/effective-permissions.service';
 import { ProjectService } from '../src/project/project.service';
@@ -32,6 +33,15 @@ async function main() {
     {} as any,
   ) as any;
 
+  const report = await dossiers.renderItemDocx({ items: [] }, {
+    itemKey: 'bc_khlcnt',
+    data: { tenDuAn: 'Dự án thẩm định kiểm thử', soVanBan: '01/BC-TEST', ngayLap: '2026-12-09' },
+  });
+  const reportXml = await (await JSZip.loadAsync(report)).file('word/document.xml')!.async('text');
+  assert.ok(reportXml.includes('BÁO CÁO THẨM ĐỊNH'));
+  assert.ok(reportXml.includes('Dự án thẩm định kiểm thử'));
+  assert.ok(reportXml.includes('01/BC-TEST'));
+
   const chain = [
     {
       requesterId: 'creator',
@@ -58,6 +68,33 @@ async function main() {
   );
   dossiers.assertForwardRecipientNotInChain(chain, 'director');
   dossiers.assertForwardRecipientNotInChain(chain, 'new-director');
+  const resubmission = {
+    ...chain[1],
+    status: ApprovalRequestStatus.PENDING,
+    submittedAt: new Date('2026-01-01T09:15:00Z'),
+  };
+  assert.throws(
+    () => dossiers.assertForwardRecipientNotInChain([...chain, resubmission], 'creator'),
+    /chuỗi phê duyệt/,
+    'Giám đốc không được chuyển vòng về người lập khi Trưởng phòng gửi lại trực tiếp',
+  );
+  assert.equal(
+    dossiers.findReturnRecipient([
+      ...chain,
+      { ...resubmission, status: ApprovalRequestStatus.REJECTED },
+    ], 'department-head'),
+    'creator',
+    'Trưởng phòng vẫn được trả hồ sơ về người lập sau khi bị từ chối hai lần',
+  );
+  assert.equal(
+    dossiers.findReturnRecipient([
+      chain[0],
+      { ...chain[1], status: ApprovalRequestStatus.CANCELLED },
+      { ...resubmission, status: ApprovalRequestStatus.REJECTED },
+    ], 'department-head'),
+    null,
+    'Lượt bị thu hồi không còn là tuyến chuyển hồ sơ đang xử lý',
+  );
   const activeChain = [
     {
       requesterId: 'creator',
@@ -84,6 +121,7 @@ async function main() {
     dossiers.assertValidRecipient('same-user', 'same-user'),
   );
 
+  process.env.ONLYOFFICE_JWT_SECRET ||= 'test-onlyoffice-fixture-key';
   const onlyOfficeToken = jwt.sign(
     {
       purpose: 'callback',
@@ -92,7 +130,7 @@ async function main() {
       itemVersion: 3,
       actorId: 'reviewer-id',
     },
-    { secret: process.env.ONLYOFFICE_JWT_SECRET || 'onlyoffice-secret' },
+    { secret: process.env.ONLYOFFICE_JWT_SECRET },
   );
   assert.equal(
     dossiers.verifyOnlyOfficeToken(onlyOfficeToken, 'callback').itemVersion,

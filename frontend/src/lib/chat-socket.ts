@@ -120,6 +120,7 @@ export function useChatSocket(projectIds: string[]) {
     const socket = io(WS_URL, {
       auth: { token },
       transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       path: '/socket.io',
       reconnection: true,
       reconnectionAttempts: Infinity,

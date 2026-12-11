@@ -1,14 +1,15 @@
 'use client';
 
+import { AttachmentPreview } from '@/components/AttachmentPreview';
+
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { ZipDownloadModal } from '@/components/ZipDownloadModal';
-import { OnlyOfficeFilePreview } from '@/components/OnlyOfficeFilePreview';
 import { WorkflowArrowStepper } from '@/components/WorkflowDocumentUI';
 import {
   getPaymentTemplateFieldKeys,
@@ -147,18 +148,7 @@ export default function PaymentDetailPage() {
     }
   };
 
-  const handlePreviewFile = async (objectPath: string) => {
-    const ext = objectPath.split('.').pop()?.toLowerCase();
-    const officeExtensions = ['docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'pdf'];
-    if (ext && officeExtensions.includes(ext)) {
-      setPreviewPath(objectPath);
-    } else {
-      try {
-        const { url } = await api.getPaymentFileUrl(objectPath);
-        window.open(url, '_blank');
-      } catch (err: any) { toast.error(err.message); }
-    }
-  };
+  const handlePreviewFile = (objectPath: string) => setPreviewPath(objectPath);
 
   const triggerFileUpload = (stepId: string) => {
     setUploadStepId(stepId);
@@ -231,9 +221,9 @@ export default function PaymentDetailPage() {
               ← Quay lại
             </button>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mt-1">{tenGoiThau}</h1>
+          <h1 className="text-heading font-bold text-gray-900 mt-1">{tenGoiThau}</h1>
           <div className="flex items-center gap-3 mt-1 flex-wrap">
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-700">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-medium bg-slate-100 text-slate-700">
               {PACKAGE_TYPE_LABELS[payment.contractPackageType] || payment.contractPackageType}
             </span>
             {payment.maSoHD && (
@@ -246,12 +236,12 @@ export default function PaymentDetailPage() {
         </div>
         <div className="text-right flex flex-col items-end gap-2">
           <div>
-            <span className="text-2xl font-bold text-primary-600">{Math.round(progress)}%</span>
-            <p className="text-xs text-gray-500">Tiến độ</p>
+            <span className="text-heading font-bold text-primary-600">{Math.round(progress)}%</span>
+            <p className="text-sm text-gray-500">Tiến độ</p>
           </div>
           {paymentSteps.length > 0 && paymentSteps.every((s: any) => s.status === 'COMPLETED') && (
             <button onClick={() => setShowZipModal(true)}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 flex items-center gap-2">
+              className="px-4 py-2 bg-primary-600 text-white rounded-lg text-sm font-medium hover:bg-primary-700 flex items-center gap-2">
               📦 Tải toàn bộ file
             </button>
           )}
@@ -266,7 +256,7 @@ export default function PaymentDetailPage() {
           </h3>
           <Link
             href={`/dashboard/lua-chon-nha-thau/${payment.contractorSelectionId}`}
-            className="text-xs text-indigo-600 hover:text-indigo-800 font-medium bg-indigo-50 px-2 py-1 rounded transition-colors"
+            className="text-sm text-slate-600 hover:text-slate-800 font-medium bg-slate-50 px-2 py-1 rounded transition-colors"
           >
             Xem chi tiết LCNT →
           </Link>
@@ -336,14 +326,14 @@ export default function PaymentDetailPage() {
             <div className="px-6 py-4 bg-gray-50 border-b flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-semibold text-gray-900">{step.title}</h2>
-                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STEP_STATUS_COLORS[step.status]}`}>
+                  <h2 className="text-base font-semibold text-gray-900">{step.title}</h2>
+                  <span className={`text-sm px-2 py-0.5 rounded-full font-medium ${STEP_STATUS_COLORS[step.status]}`}>
                     {STEP_STATUS_LABELS[step.status]}
                   </span>
                 </div>
                 {step.completedAt && (
-                  <p className="text-xs text-gray-400 mt-1">
-                    Hoàn thành: {format(new Date(step.completedAt), 'dd/MM/yyyy HH:mm', { locale: vi })}
+                  <p className="text-sm text-gray-400 mt-1">
+                    Hoàn thành: {displayDate(step.completedAt, 'dd/MM/yyyy HH:mm')}
                   </p>
                 )}
               </div>
@@ -357,7 +347,7 @@ export default function PaymentDetailPage() {
               {/* Data preview */}
               {dataEntries.length > 0 && (
                 <div>
-                  <p className="text-xs font-medium text-gray-500 mb-2">Dữ liệu đã nhập:</p>
+                  <p className="text-sm font-medium text-gray-500 mb-2">Dữ liệu đã nhập:</p>
                   <div className="bg-gray-50 rounded-lg p-4 grid grid-cols-1 md:grid-cols-2 gap-2">
                     {dataEntries.slice(0, 12).map((entry) => (
                       <div key={entry.key} className="flex gap-2 text-sm">
@@ -366,7 +356,7 @@ export default function PaymentDetailPage() {
                       </div>
                     ))}
                     {dataEntries.length > 12 && (
-                      <p className="text-xs text-gray-400 col-span-2">... và {dataEntries.length - 12} trường khác</p>
+                      <p className="text-sm text-gray-400 col-span-2">... và {dataEntries.length - 12} trường khác</p>
                     )}
                   </div>
                 </div>
@@ -379,12 +369,12 @@ export default function PaymentDetailPage() {
                     <button
                       onClick={() => void handlePreviewGeneratedDocx(step)}
                       disabled={generating === step.id}
-                      className="px-3 py-1.5 bg-sky-600 text-white rounded-lg text-sm hover:bg-sky-700 disabled:opacity-50"
+                      className="px-3 py-1.5 bg-primary-600 text-white rounded-lg text-sm hover:bg-primary-700 disabled:opacity-50"
                     >
                       {generating === step.id ? '⏳ Đang tạo...' : '👁 Xem DOCX'}
                     </button>
                     <button onClick={() => handleDownloadDocx(step.id)}
-                      className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">
+                      className="px-3 py-1.5 bg-primary-600 text-white rounded-lg text-sm hover:bg-primary-700">
                       📥 Tải DOCX
                     </button>
                   </>
@@ -392,8 +382,24 @@ export default function PaymentDetailPage() {
                 {canWork && (
                   <button onClick={() => triggerFileUpload(step.id)}
                     disabled={uploading}
-                    className="px-3 py-1.5 bg-orange-500 text-white rounded-lg text-sm hover:bg-orange-600 disabled:opacity-50">
+                    className="px-3 py-1.5 bg-primary-500 text-white rounded-lg text-sm hover:bg-primary-600 disabled:opacity-50">
                     {uploading ? '⏳ Đang tải...' : '📤 Tải file lên'}
+                  </button>
+                )}
+                {isCompleted && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        await api.reopenPaymentStep(step.id);
+                        toast.success('Đã mở lại bước để chỉnh sửa');
+                        await loadPayment();
+                      } catch (err: any) {
+                        toast.error(err.message || 'Không thể mở lại bước');
+                      }
+                    }}
+                    className="px-3 py-1.5 bg-slate-700 text-white rounded-lg text-sm hover:bg-slate-700 font-medium"
+                  >
+                    🔄 Mở lại để sửa
                   </button>
                 )}
               </div>
@@ -401,17 +407,17 @@ export default function PaymentDetailPage() {
               {/* Attachments */}
               {attachments.length > 0 && (
                 <div>
-                  <p className="text-xs font-medium text-gray-500 mb-2">Đính kèm ({attachments.length}):</p>
+                  <p className="text-sm font-medium text-gray-500 mb-2">Đính kèm ({attachments.length}):</p>
                   <div className="space-y-1">
                     {attachments.map((att: any, i: number) => (
                       <div key={i} className="bg-gray-50 rounded-lg px-4 py-2 flex items-center justify-between">
                         <span className="text-sm text-gray-600 truncate">{att.fileName}</span>
                         <div className="flex gap-2 shrink-0 ml-2">
                           <button onClick={() => handlePreviewFile(att.path)}
-                            className="text-xs text-blue-600 hover:text-blue-700 font-medium">Xem</button>
+                            className="text-sm text-slate-600 hover:text-slate-700 font-medium">Xem</button>
                           {canWork && (
                             <button onClick={() => handleDeleteAttachment(step.id, att.path)}
-                              className="text-xs text-red-600 hover:text-red-700 font-medium">Xóa</button>
+                              className="text-sm text-red-600 hover:text-red-700 font-medium">Xóa</button>
                           )}
                         </div>
                       </div>
@@ -432,7 +438,7 @@ export default function PaymentDetailPage() {
         downloadZip={() => api.downloadPaymentZip(paymentId)}
       />
       {previewPath && (
-        <OnlyOfficeFilePreview objectPath={previewPath} onClose={() => setPreviewPath(null)} />
+        <AttachmentPreview path={previewPath} source="payment" onClose={() => setPreviewPath(null)} />
       )}
     </div>
   );

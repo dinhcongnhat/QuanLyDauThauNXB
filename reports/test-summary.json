@@ -1,0 +1,53 @@
+{
+  "verifiedAt": "2026-11-17T19:17:00.626131+00:00",
+  "suites": [
+    {
+      "suite": "books",
+      "passed": 75,
+      "total": 75,
+      "evidence": "artifacts/books/results.json"
+    },
+    {
+      "suite": "devices",
+      "passed": 96,
+      "total": 96,
+      "evidence": "artifacts/devices/results.json"
+    },
+    {
+      "suite": "bids",
+      "passed": 52,
+      "total": 52,
+      "evidence": "bid-workflow-results.json"
+    },
+    {
+      "suite": "system",
+      "passed": 60,
+      "total": 60,
+      "evidence": "system-audit-results.json"
+    },
+    {
+      "suite": "approval-chain",
+      "passed": 18,
+      "total": 18,
+      "evidence": "dossier-chain-results.json"
+    },
+    {
+      "suite": "onlyoffice",
+      "passed": 7,
+      "total": 7,
+      "evidence": "onlyoffice-browser-results.json"
+    },
+    {
+      "suite": "pdf-ocr",
+      "passed": 3,
+      "total": 3,
+      "evidence": "pdf-ocr-browser-results.json"
+    }
+  ],
+  "deploymentChecks": {
+    "passed": 4,
+    "total": 4
+  },
+  "publicDomainReady": false,
+  "httpsEnabled": false
+}

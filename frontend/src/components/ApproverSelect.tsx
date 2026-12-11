@@ -44,14 +44,14 @@ export function ApproverSelect({
   }, [approvers, query]);
 
   return (
-    <section className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4">
+    <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
       <div className="flex items-start gap-3">
-        <CheckCircle2 className="mt-0.5 h-5 w-5 text-blue-600" />
+        <CheckCircle2 className="mt-0.5 h-5 w-5 text-slate-600" />
         <div>
           <h3 className="text-sm font-bold text-slate-900">
             Chọn người phê duyệt
           </h3>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-0.5 text-sm text-slate-500">
             Bắt buộc đối với Quyết định. Chỉ các tài khoản được Admin cấp quyền mới xuất hiện.
           </p>
         </div>
@@ -63,14 +63,14 @@ export function ApproverSelect({
           disabled={disabled}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Tìm theo tên, email, phòng ban..."
-          className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-400"
+          className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-slate-400"
         />
       </div>
       <select
         value={value}
         disabled={disabled || loading}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-400 disabled:opacity-60"
+        className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-slate-400 disabled:opacity-60"
       >
         <option value="">
           {loading ? 'Đang tải danh sách...' : '-- Chọn người phê duyệt --'}
@@ -84,7 +84,7 @@ export function ApproverSelect({
         ))}
       </select>
       {!loading && approvers.length === 0 && (
-        <p className="mt-2 text-xs text-amber-700">
+        <p className="mt-2 text-sm text-amber-700">
           Chưa có tài khoản nào được cấp quyền phê duyệt.
         </p>
       )}

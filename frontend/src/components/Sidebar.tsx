@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import NotificationBell from './NotificationBell';
 import { useSocket } from '@/lib/socket';
 import { useNotificationStore } from '@/lib/notifications';
+import { adminNavigation } from '@/lib/admin-navigation';
 import {
   BadgeCheck,
   Archive,
@@ -21,11 +22,9 @@ import {
   FolderKanban,
   Gavel,
   LayoutDashboard,
-  LibraryBig,
   Monitor,
   Settings,
   ShoppingCart,
-  UsersRound,
   WalletCards,
   X,
 } from 'lucide-react';
@@ -67,11 +66,6 @@ const Icon = {
       <path strokeLinecap="round" strokeLinejoin="round" d="M18 18.72a9.094 9.094 0 0 0-3.741-.479 3 3 0 0 0-4.518 0 9.094 9.094 0 0 0-3.741.479M15 7.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM19.5 12a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0ZM6.75 12a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0M19.5 17.25c-.015-.03-.032-.058-.05-.087a8.977 8.977 0 0 0-3.412-2.72m3.462 2.807V19.5A1.5 1.5 0 0 1 18 21h-2.25M6.75 14.443a8.977 8.977 0 0 0-3.412 2.72 1.499 1.499 0 0 0-.05.087M1.5 19.5v-2.25A1.5 1.5 0 0 1 3 16h2.25" />
     </svg>
   ),
-  shield: (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.75} stroke="currentColor" className="w-5 h-5">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" />
-    </svg>
-  ),
   docApproval: (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.75} stroke="currentColor" className="w-5 h-5">
       <path strokeLinecap="round" strokeLinejoin="round" d="M10.125 2.25h-4.5c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125v-9M10.125 2.25h.375a9 9 0 0 1 9 9v.375M10.125 2.25A3.375 3.375 0 0 1 13.5 5.625v1.5c0 .621.504 1.125 1.125 1.125h1.5a3.375 3.375 0 0 1 3.375 3.375M9 15l2.25 2.25L15 12" />
@@ -107,12 +101,6 @@ const Icon = {
       <path strokeLinecap="round" strokeLinejoin="round" d="M14.25 9.75 16.5 12l-7.5 7.5H6.75v-2.25l7.5-7.5Zm0 0 2.25-2.25M14.25 9.75 12 7.5M16.5 12l2.25-2.25M12 7.5l-3-3M6.75 19.5H3" />
     </svg>
   ),
-  gear: (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.75} stroke="currentColor" className="w-5 h-5">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.43l-1.003.828c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.43l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 0 1 0-.255c.007-.378-.138-.75-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.28Z" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-    </svg>
-  ),
   switchRole: (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.75} stroke="currentColor" className="w-5 h-5">
       <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
@@ -140,9 +128,6 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout, activeView, setActiveView } = useAuthStore();
-  const [quanLyOpen, setQuanLyOpen] = useState(
-    pathname.startsWith('/dashboard/quan-ly') || pathname.startsWith('/dashboard/admin'),
-  );
   const [muaSamOpen, setMuaSamOpen] = useState(
     pathname.startsWith('/dashboard/mua-sam/sach'),
   );
@@ -177,11 +162,11 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
   useSocket(
     handleNotification,
     handleUnreadCount,
-    undefined,
     handleApprovalCount,
   );
 
   useEffect(() => {
+    if (!user || user.role === 'ADMIN') return;
     const canUseApproval =
       user?.canApprove ||
       user?.permissions?.includes('approval:review') ||
@@ -194,7 +179,7 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
       .getApprovalPendingCount()
       .then((result) => setApprovalCount(result.count || 0))
       .catch(() => setApprovalCount(0));
-  }, [user?.id, user?.canApprove, user?.permissions]);
+  }, [user?.id, user?.role, user?.canApprove, user?.permissions]);
 
   useEffect(() => {
     if (!user || user.role === 'ADMIN') return;
@@ -236,14 +221,12 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
   const isAdmin = user.role === 'ADMIN';
   const permissionSet = new Set(user.permissions || []);
   const hasFeature = (key: string) =>
-    isAdmin ||
     permissionSet.has(key) ||
     ((user.permissions?.length || 0) === 0 && !!user.isInvestor);
   const canProjects = hasFeature('feature:projects');
   const canBookProcurement = hasFeature('feature:book-procurement');
   const canEquipmentProcurement = hasFeature('feature:equipment-procurement');
   const canUseApproval =
-    isAdmin ||
     !!user.canApprove ||
     permissionSet.has('approval:review') ||
     permissionSet.has('approval:final');
@@ -255,11 +238,10 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
   const canCDT =
     canProjects ||
     canBookProcurement ||
-    canEquipmentProcurement ||
-    !!user.isContractor;
+    canEquipmentProcurement;
   const canNT = !!user.isContractor;
   const canSwitch = !isAdmin && canCDT && canNT;
-  const isCDT = isAdmin || (!isAdmin && canCDT && activeView === 'chu-dau-tu');
+  const isCDT = !isAdmin && canCDT && activeView === 'chu-dau-tu';
   const isNT = !isAdmin && canNT && (activeView === 'nha-thau' || (!canCDT && canNT));
 
   const isActive = (href: string) =>
@@ -282,7 +264,7 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
     }`;
 
   const subLinkCls = (href: string) =>
-    `grid min-h-10 w-full grid-cols-[18px_minmax(0,1fr)] items-center gap-2.5 whitespace-nowrap rounded-md border-l-[3px] px-3 py-2 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#AEB8C4] ${
+    `grid min-h-10 w-full grid-cols-[18px_minmax(0,1fr)] items-center gap-2.5 whitespace-nowrap rounded-md border-l-[3px] px-3 py-2 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#AEB8C4] ${
       isActive(href)
         ? 'border-primary-700 bg-primary-100 text-primary-800 font-semibold'
         : 'border-transparent text-[#667085] hover:bg-[#F3F7F9] hover:text-[#2F4858] font-medium'
@@ -302,8 +284,8 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
             <Image src="/logo.png" alt="Biểu trưng Nhà xuất bản" width={38} height={38} className="object-contain" />
           </div>
           <div className="min-w-0">
-            <p className="text-[13px] font-bold uppercase leading-tight tracking-[0.04em] text-primary-900">Hệ thống QLĐT</p>
-            <p className="mt-1 truncate text-[10px] font-medium text-[#667085]">NXB Chính trị quốc gia Sự thật</p>
+            <p className="text-sm font-bold uppercase leading-tight tracking-[0.04em] text-primary-900">Hệ thống QLĐT</p>
+            <p className="mt-1 truncate text-sm font-medium text-[#667085]">NXB Chính trị quốc gia Sự thật</p>
           </div>
           <button
             type="button"
@@ -319,7 +301,7 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
       {/* ── Role indicator ── */}
       {!isAdmin && (isCDT || isNT) && (
         <div className="mx-3 mb-1 mt-3 rounded-md border border-[#E4E7EC] bg-[#FAFAFA] px-3 py-2.5">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#667085]">Không gian làm việc</p>
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-[#667085]">Không gian làm việc</p>
           <p className="mt-1 text-sm font-semibold text-[#344054]">{roleDisplay}</p>
         </div>
       )}
@@ -327,54 +309,35 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
       {/* ── Navigation ── */}
       <nav className="flex flex-1 flex-col space-y-1 overflow-y-auto px-3 py-3">
         {/* Tổng quan */}
-        {(canCDT || canNT) && (
-          <Link href="/dashboard" className={linkCls('/dashboard')}>
+        {(isAdmin || canCDT || canNT) && (
+          <Link href="/dashboard" className={linkCls('/dashboard')} aria-current={pathname === '/dashboard' ? 'page' : undefined}>
             <LayoutDashboard className="h-[18px] w-[18px]" /><span>Tổng quan</span>
           </Link>
         )}
 
         {/* Phê duyệt */}
-        {canOpenAssignedDossiers && (
+        {!isAdmin && canOpenAssignedDossiers && (
           <Link href="/dashboard/phe-duyet" className={linkCls('/dashboard/phe-duyet')}>
             <BadgeCheck className="h-[18px] w-[18px]" />
             <span>Phê duyệt</span>
             {approvalCount > 0 && (
-              <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-primary-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-primary-700 px-1.5 py-0.5 text-sm font-bold text-white">
                 {approvalCount > 99 ? '99+' : approvalCount}
               </span>
             )}
           </Link>
         )}
 
-        {/* ===== ADMIN NAV ===== */}
         {isAdmin && (
-          <>
-            {/* Quản lý hệ thống */}
-            <div>
-              <button
-                onClick={() => setQuanLyOpen(!quanLyOpen)}
-                className={dropdownCls(quanLyOpen)}
-              >
-                <span className="flex items-center gap-3">
-                  {Icon.gear}<span>Quản lý hệ thống</span>
-                </span>
-                <span className={`text-[10px] transition-transform ${quanLyOpen ? 'rotate-90' : ''}`}>▶</span>
-              </button>
-              {quanLyOpen && (
-                <div className="ml-6 mt-1 space-y-1 border-l border-[#E4E7EC] pl-3">
-                  <Link href="/dashboard/admin/thu-vien-van-ban" className={linkCls('/dashboard/admin/thu-vien-van-ban')}>
-                    <LibraryBig className="h-[18px] w-[18px]" /><span>Thư viện văn bản</span>
-                  </Link>
-                  <Link href="/dashboard/quan-ly/nguoi-dung" className={linkCls('/dashboard/quan-ly/nguoi-dung')}>
-                    <UsersRound className="h-[18px] w-[18px]" /><span>Quản lý người dùng</span>
-                  </Link>
-                  <Link href="/dashboard/quan-ly/phan-quyen" className={linkCls('/dashboard/quan-ly/phan-quyen')}>
-                    {Icon.shield}<span>Quản lý phân quyền</span>
-                  </Link>
-                </div>
-              )}
-            </div>
-          </>
+          <div className="mt-4 space-y-1 border-t border-slate-200 pt-3" role="group" aria-labelledby="system-navigation-title">
+            <p id="system-navigation-title" className="px-3 pb-1 text-sm font-semibold text-slate-500">Quản lý hệ thống</p>
+            {adminNavigation.map(({ href, label, icon: NavIcon }) => (
+              <Link key={href} href={href} className={linkCls(href)} aria-current={isActive(href) ? 'page' : undefined}>
+                <NavIcon aria-hidden="true" className="size-[18px] shrink-0" />
+                <span>{label}</span>
+              </Link>
+            ))}
+          </div>
         )}
 
         {/* ===== CHỦ ĐẦU TƯ NAV ===== */}
@@ -390,19 +353,19 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
             {/* Thầu Sách - expandable */}
             {canBookProcurement && <div>
               <button
-                onClick={() => setQuanLyOpen(prev => {
+                onClick={() => setMuaSamOpen(prev => {
                   const next = !prev;
-                  if (next) { setMuaSamOpen(false); setThietBiOpen(false); }
+                  if (next) setThietBiOpen(false);
                   return next;
                 })}
-                className={dropdownCls(quanLyOpen)}
+                className={dropdownCls(muaSamOpen)}
               >
                 <span className="flex items-center gap-3">
                   <BookOpen className="h-[18px] w-[18px]" /><span>Thầu sách</span>
                 </span>
-                <span className={`text-[10px] transition-transform ${quanLyOpen ? 'rotate-90' : ''}`}>▶</span>
+                <span className={`text-sm transition-transform ${muaSamOpen ? 'rotate-90' : ''}`}>▶</span>
               </button>
-              {quanLyOpen && (
+              {muaSamOpen && (
                 <div className="ml-6 mt-1 space-y-1 border-l border-[#E4E7EC] pl-3">
                   <Link href="/dashboard/mua-sam/sach/dat-sach" className={subLinkCls('/dashboard/mua-sam/sach/dat-sach')}>
                     <ShoppingCart className="h-4 w-4" /><span>Đặt sách</span>
@@ -428,7 +391,7 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
               <button
                 onClick={() => setThietBiOpen(prev => {
                   const next = !prev;
-                  if (next) { setQuanLyOpen(false); setMuaSamOpen(false); }
+                  if (next) setMuaSamOpen(false);
                   return next;
                 })}
                 className={dropdownCls(thietBiOpen)}
@@ -436,7 +399,7 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
                 <span className="flex items-center gap-3">
                   <Monitor className="h-[18px] w-[18px]" /><span>Thầu thiết bị</span>
                 </span>
-                <span className={`text-[10px] transition-transform ${thietBiOpen ? 'rotate-90' : ''}`}>▶</span>
+                <span className={`text-sm transition-transform ${thietBiOpen ? 'rotate-90' : ''}`}>▶</span>
               </button>
               {thietBiOpen && (
                 <div className="ml-6 mt-1 space-y-1 border-l border-[#E4E7EC] pl-3">
@@ -470,7 +433,7 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
           </>
         )}
 
-        {(isAdmin || isCDT) && (
+        {isCDT && (
           <div
             className="border-t border-[#E4E7EC] pt-3"
             style={{ marginTop: 'auto' }}
@@ -500,7 +463,7 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
           </div>
           <div className="flex-1 min-w-0">
             <p className="truncate text-sm font-medium text-[#1F2328]">{user.name}</p>
-            <p className="text-xs text-[#667085]">{roleLabels[user.role]}</p>
+            <p className="text-sm text-[#667085]">{roleLabels[user.role]}</p>
           </div>
           <NotificationBell onOpenNotifications={onOpenNotifications} />
           <button
@@ -553,7 +516,7 @@ export function Sidebar({ onOpenNotifications, isOpen = false, onClose }: Sideba
             className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => setShowChangePw(false)}>
             <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
               className="mx-4 w-full max-w-sm rounded-lg border border-[#E4E7EC] bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}>
-              <h3 className="mb-4 text-lg font-semibold">Đổi mật khẩu</h3>
+              <h3 className="mb-4 text-base font-semibold">Đổi mật khẩu</h3>
               <div className="space-y-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Mật khẩu hiện tại</label>

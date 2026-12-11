@@ -15,8 +15,10 @@ import { ChatModule } from './chat/chat.module';
 import { LegalDocumentsModule } from './legal-documents/legal-documents.module';
 import { DocumentWarehouseModule } from './document-warehouse/document-warehouse.module';
 import { ApprovalsModule } from './approvals/approvals.module';
+import { HealthController } from './health.controller';
 
 @Module({
+  controllers: [HealthController],
   imports: [
     PrismaModule,
     MinioModule,
@@ -43,7 +45,7 @@ export class AppModule implements NestModule {
         const start = Date.now();
         res.on('finish', () => {
           const duration = Date.now() - start;
-          const msg = `[Request] ${req.method} ${req.originalUrl} - ${res.statusCode} (${duration}ms)`;
+          const msg = `[Request] ${req.method} ${req.path} - ${res.statusCode} (${duration}ms)`;
           if (duration > 1000) {
             console.warn(`\x1b[33m${msg}\x1b[0m`);
           } else {
@@ -52,6 +54,6 @@ export class AppModule implements NestModule {
         });
         next();
       })
-      .forRoutes('*');
+      .forRoutes('{*path}');
   }
 }

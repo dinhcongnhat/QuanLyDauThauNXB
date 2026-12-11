@@ -1,7 +1,7 @@
 'use client';
 
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
+import { displayDate } from '@/lib/display-date';
+
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -127,7 +127,7 @@ function ThietBiKHLcntPageInner() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">
+        <h1 className="text-heading font-bold text-gray-900">
           Phê duyệt KHLCNT
         </h1>
         <p className="mt-1 text-sm text-gray-500">
@@ -136,14 +136,14 @@ function ThietBiKHLcntPageInner() {
         </p>
       </div>
 
-      <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
-        <label className="mb-2 block text-sm font-medium text-blue-900">
+      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+        <label className="mb-2 block text-sm font-medium text-slate-900">
           Dự án Thầu Thiết Bị
         </label>
         <select
           value={selectedProject}
           onChange={(event) => setSelectedProject(event.target.value)}
-          className="w-full max-w-xl rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-300"
+          className="w-full max-w-xl rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-700"
         >
           <option value="">— Tất cả dự án —</option>
           {projects.map((project: any) => (
@@ -193,7 +193,7 @@ function ThietBiKHLcntPageInner() {
                 <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
+                      <span className="rounded bg-green-50 px-2 py-1 text-sm font-medium text-green-700">
                         Đã duyệt
                       </span>
                       <span className="text-sm font-semibold text-gray-900">
@@ -213,7 +213,7 @@ function ThietBiKHLcntPageInner() {
                     <p className="mt-1 text-sm text-gray-600">
                       Gói thầu: {getPackageNames(data) || '—'}
                     </p>
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-500">
                       <span>
                         Tổng dự toán:{' '}
                         {formatMoney(
@@ -227,9 +227,7 @@ function ThietBiKHLcntPageInner() {
                         Người tạo: {document.creator?.name || '—'}
                       </span>
                       <span>
-                        {format(new Date(document.createdAt), 'dd/MM/yyyy', {
-                          locale: vi,
-                        })}
+                        {displayDate(document.createdAt, 'dd/MM/yyyy')}
                       </span>
                     </div>
                   </div>

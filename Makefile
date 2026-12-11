@@ -6,61 +6,61 @@ GREEN  := \033[0;32m
 YELLOW := \033[1;33m
 RESET  := \033[0m
 
-SUDO := sudo
+SUDO ?=
 
 help: ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "$(GREEN)%-15s$(RESET) %s\n", $$1, $$2}'
 
 # ── Docker Operations ───────────────────────────────────────
 
-build: ## Build all images (requires sudo)
+build: ## Build all images
 	@echo "$(YELLOW)Building Docker images...$(RESET)"
-	cd $(shell pwd) && $(SUDO) docker-compose build
+	cd $(shell pwd) && $(SUDO) docker compose build
 
 build-no-cache: ## Build all images without cache
 	@echo "$(YELLOW)Building Docker images (no cache)...$(RESET)"
-	cd $(shell pwd) && $(SUDO) docker-compose build --no-cache
+	cd $(shell pwd) && $(SUDO) docker compose build --no-cache
 
 up: ## Start all containers
 	@echo "$(YELLOW)Starting containers...$(RESET)"
-	cd $(shell pwd) && $(SUDO) docker-compose up -d
+	cd $(shell pwd) && $(SUDO) docker compose up -d
 	@$(MAKE) status
 
 down: ## Stop all containers
 	@echo "$(YELLOW)Stopping containers...$(RESET)"
-	cd $(shell pwd) && $(SUDO) docker-compose down
+	cd $(shell pwd) && $(SUDO) docker compose down
 
 restart: down up ## Restart all containers
 
 clean: down ## Stop and remove all containers + networks
 	@echo "$(YELLOW)Removing containers and networks...$(RESET)"
-	cd $(shell pwd) && $(SUDO) docker rm -f qlda_backend_1 qlda_frontend_1 qlda_nginx_1 qlda_postgres_1 2>/dev/null; $(SUDO) docker network prune -f 2>/dev/null || true
+	cd $(shell pwd) && $(SUDO) docker compose down --remove-orphans
 	@echo "$(GREEN)Clean complete.$(RESET)"
 
 status: ## Show container status
-	@cd $(shell pwd) && $(SUDO) docker-compose ps
+	@cd $(shell pwd) && $(SUDO) docker compose ps
 
 logs: ## Show all container logs
-	@cd $(shell pwd) && $(SUDO) docker-compose logs --tail=30
+	@cd $(shell pwd) && $(SUDO) docker compose logs --tail=30
 
 logs-backend: ## Show backend logs
-	@cd $(shell pwd) && $(SUDO) docker-compose logs --tail=50 backend
+	@cd $(shell pwd) && $(SUDO) docker compose logs --tail=50 backend
 
 logs-frontend: ## Show frontend logs
-	@cd $(shell pwd) && $(SUDO) docker-compose logs --tail=50 frontend
+	@cd $(shell pwd) && $(SUDO) docker compose logs --tail=50 frontend
 
 logs-nginx: ## Show nginx logs
-	@cd $(shell pwd) && $(SUDO) docker-compose logs --tail=50 nginx
+	@cd $(shell pwd) && $(SUDO) docker compose logs --tail=50 nginx
 
 # ── Database ────────────────────────────────────────────────
 
 migrate: ## Run Prisma migrations inside container
 	@echo "$(YELLOW)Running migrations...$(RESET)"
-	cd $(shell pwd) && $(SUDO) docker-compose exec backend npx prisma migrate deploy
+	cd $(shell pwd) && $(SUDO) docker compose exec backend npx prisma migrate deploy
 
 seed: ## Run seed inside container
 	@echo "$(YELLOW)Running seed...$(RESET)"
-	cd $(shell pwd) && $(SUDO) docker-compose exec backend node dist/prisma/seed.js
+	cd $(shell pwd) && $(SUDO) docker compose exec backend node dist/prisma/seed.js
 
 seed-verify: test ## Run seed verification (runs API tests first)
 
@@ -80,10 +80,10 @@ test-seed: ## Verify seed data
 # ── Shell Access ─────────────────────────────────────────────
 
 shell-backend: ## Open shell in backend container
-	@cd $(shell pwd) && $(SUDO) docker-compose exec backend sh
+	@cd $(shell pwd) && $(SUDO) docker compose exec backend sh
 
 shell-frontend: ## Open shell in frontend container
-	@cd $(shell pwd) && $(SUDO) docker-compose exec frontend sh
+	@cd $(shell pwd) && $(SUDO) docker compose exec frontend sh
 
 shell-postgres: ## Open psql in postgres container
-	@cd $(shell pwd) && $(SUDO) docker-compose exec postgres psql -U postgres -d qlda_nxb
+	@cd $(shell pwd) && $(SUDO) docker compose exec postgres psql -U postgres -d qlda_nxb

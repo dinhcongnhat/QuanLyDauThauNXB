@@ -1,3 +1,4 @@
+import { requiredEnv } from '../utils/required-env';
 import {
   BadRequestException,
   ConflictException,
@@ -20,6 +21,7 @@ import {
   Role,
 } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { EffectivePermissionsService } from '../auth/effective-permissions.service';
 import { buildWorkflowPayload } from '../contractor-selection/contractor-selection.service';
 import {
@@ -38,7 +40,7 @@ import { MinioService } from '../minio/minio.service';
 import { NotificationService } from '../notifications/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { convertDocxToPdf } from '../utils/docx-to-pdf';
-import { getOnlyOfficeAppUrl } from '../utils/onlyoffice-url';
+import { downloadOnlyOfficeSave, getOnlyOfficeAppUrl, resolveOnlyOfficeSaveUrl } from '../utils/onlyoffice-url';
 import {
   appendDocxAttachment,
   prepareWorkflowTemplateData,
@@ -109,7 +111,7 @@ export class ApprovalDossiersService {
     private readonly jwt: JwtService,
     private readonly permissions: EffectivePermissionsService,
     private readonly notifications: NotificationService,
-  ) {}
+  ) { }
 
   async create(userId: string, input: CreateApprovalDossierDto) {
     await this.assertCanCreate(userId, input.workflowType, input.projectId);
@@ -227,6 +229,11 @@ export class ApprovalDossiersService {
         request.approverId === userId,
     );
 
+    const hasExplicitGranular =
+      resolved.effectivePermissions.includes('approval:review') ||
+      resolved.effectivePermissions.includes('approval:final');
+    const legacyCanApprove = !!resolved.user.canApprove && !hasExplicitGranular;
+
     return {
       ...dossier,
       actions: {
@@ -237,12 +244,12 @@ export class ApprovalDossiersService {
             dossier.status === DossierStatus.REWORK),
         canForward:
           !!pendingRequest &&
-          (resolved.effectivePermissions.includes('approval:review') ||
-            resolved.effectivePermissions.includes('approval:final') ||
-            isAdmin),
+          (hasExplicitGranular || !!resolved.user.canApprove || isAdmin),
         canFinalApprove:
           !!pendingRequest &&
-          (resolved.effectivePermissions.includes('approval:final') || isAdmin),
+          (resolved.effectivePermissions.includes('approval:final') ||
+            legacyCanApprove ||
+            isAdmin),
         canReject: !!pendingRequest,
         canReturn:
           dossier.status === DossierStatus.REWORK &&
@@ -250,6 +257,10 @@ export class ApprovalDossiersService {
           this.findReturnRecipient(dossier.requests, userId) !== null,
       },
       activeRequestId: pendingRequest?.id || null,
+      recallRequestId:
+        isCreator && dossier.status === DossierStatus.IN_REVIEW
+          ? dossier.requests.find(request => request.status === ApprovalRequestStatus.PENDING)?.id || null
+          : null,
     };
   }
 
@@ -262,6 +273,7 @@ export class ApprovalDossiersService {
     const item = await this.getEditableItem(dossierId, itemId, userId);
     const beforeData = item.data;
     const updated = await this.prisma.$transaction(async (tx) => {
+      const dossier = await this.bumpEditableDossier(tx, dossierId, userId);
       const result = await tx.approvalDossierItem.updateMany({
         where: {
           id: itemId,
@@ -282,7 +294,6 @@ export class ApprovalDossiersService {
           'Tài liệu đã được người khác cập nhật. Vui lòng tải lại hồ sơ.',
         );
       }
-      const dossier = await this.bumpDossier(tx, dossierId);
       const current = await tx.approvalDossierItem.findUniqueOrThrow({
         where: { id: itemId },
       });
@@ -349,6 +360,7 @@ export class ApprovalDossiersService {
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     );
     return this.prisma.$transaction(async (tx) => {
+      const dossier = await this.bumpEditableDossier(tx, dossierId, userId);
       const result = await tx.approvalDossierItem.updateMany({
         where: { id: itemId, dossierId, version: expectedVersion },
         data: {
@@ -366,7 +378,6 @@ export class ApprovalDossiersService {
           'Tài liệu đã được cập nhật. Vui lòng tải lại hồ sơ.',
         );
       }
-      const dossier = await this.bumpDossier(tx, dossierId);
       const current = await tx.approvalDossierItem.findUniqueOrThrow({
         where: { id: itemId },
       });
@@ -463,6 +474,9 @@ export class ApprovalDossiersService {
     if (!dossier) throw new NotFoundException('Không tìm thấy bộ hồ sơ');
     const item = dossier.items.find((candidate) => candidate.id === itemId);
     if (!item) throw new NotFoundException('Không tìm thấy tài liệu');
+    if (item.version !== payload.itemVersion) {
+      throw new ConflictException('Phiên bản tài liệu đã thay đổi');
+    }
     return this.renderItemDocx(dossier as any, item);
   }
 
@@ -483,12 +497,12 @@ export class ApprovalDossiersService {
     }
     const editable = dossier.actions.canEdit && item.editable;
     const appUrl = getOnlyOfficeAppUrl();
-    const secret = process.env.ONLYOFFICE_JWT_SECRET || 'onlyoffice-secret';
+    const secret = requiredEnv('ONLYOFFICE_JWT_SECRET');
     const contentToken = this.jwt.sign(
       { purpose: 'content', dossierId, itemId, itemVersion: item.version },
       { secret, expiresIn: '2h' },
     );
-    const callbackToken = this.jwt.sign(
+    const callbackToken = editable ? this.jwt.sign(
       {
         purpose: 'callback',
         dossierId,
@@ -497,11 +511,11 @@ export class ApprovalDossiersService {
         actorId: userId,
       },
       { secret, expiresIn: '24h' },
-    );
+    ) : null;
     const editorConfig: any = {
       document: {
         fileType: 'docx',
-        key: `${item.id}-${item.version}`,
+        key: `${item.id}-${item.version}-${editable ? userId : 'view'}`,
         title: item.originalName || `${item.label}.docx`,
         url: `${appUrl}/api/approval-dossiers/${dossierId}/items/${itemId}/content?token=${encodeURIComponent(contentToken)}`,
         permissions: {
@@ -515,7 +529,10 @@ export class ApprovalDossiersService {
       editorConfig: {
         mode: editable ? 'edit' : 'view',
         lang: 'vi',
-        callbackUrl: `${appUrl}/api/approval-dossiers/${dossierId}/items/${itemId}/onlyoffice-callback?token=${encodeURIComponent(callbackToken)}`,
+        customization: {},
+        ...(callbackToken
+          ? { callbackUrl: `${appUrl}/api/approval-dossiers/${dossierId}/items/${itemId}/onlyoffice-callback?token=${encodeURIComponent(callbackToken)}` }
+          : {}),
         user: {
           id: userId,
           name:
@@ -546,18 +563,8 @@ export class ApprovalDossiersService {
       return { error: 1 };
     }
     if (![2, 6].includes(Number(body?.status))) return { error: 0 };
-    if (!body?.url || !this.isAllowedOnlyOfficeUrl(body.url)) {
-      return { error: 1 };
-    }
-    const response = await fetch(body.url);
-    if (!response.ok) return { error: 1 };
-    const buffer = Buffer.from(await response.arrayBuffer());
-    try {
-      await validateDocxAttachmentForMerge(buffer);
-    } catch {
-      return { error: 1 };
-    }
-
+    const downloadUrl = resolveOnlyOfficeSaveUrl(body?.url);
+    if (!downloadUrl) return { error: 1 };
     const item = await this.prisma.approvalDossierItem.findFirst({
       where: { id: itemId, dossierId },
       include: { dossier: true },
@@ -572,46 +579,128 @@ export class ApprovalDossiersService {
     ) {
       return { error: 1 };
     }
+    let buffer: Buffer;
+    try {
+      buffer = await downloadOnlyOfficeSave(downloadUrl);
+      await validateDocxAttachmentForMerge(buffer);
+    } catch {
+      return { error: 1 };
+    }
     const objectPath = `approval-dossiers/${dossierId}/${itemId}/onlyoffice-v${item.version + 1}-${randomUUID()}.docx`;
     await this.minio.upload(
       objectPath,
       buffer,
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     );
-    await this.prisma.$transaction(async (tx) => {
-      const result = await tx.approvalDossierItem.updateMany({
-        where: { id: itemId, dossierId, version: payload.itemVersion },
-        data: {
-          renderedOverridePath: objectPath,
-          version: { increment: 1 },
-        },
-      });
-      if (result.count !== 1) throw new ConflictException();
-      const dossier = await this.bumpDossier(tx, dossierId);
-      await this.syncFileEntity(tx, item.entityType, item.entityId, {
-        objectPath,
-        originalName: item.originalName || `${item.label}.docx`,
-        mimeType:
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        size: buffer.length,
-      });
-      await tx.approvalDossierRevision.create({
-        data: {
-          dossierId,
-          itemId,
-          actorId: payload.actorId,
-          action: 'ONLYOFFICE_SAVE',
-          fromVersion: payload.itemVersion,
-          toVersion: payload.itemVersion + 1,
-          metadata: {
-            previousRenderedOverridePath: item.renderedOverridePath,
-            objectPath,
-            dossierVersion: dossier.version,
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const dossier = await this.bumpEditableDossier(tx, dossierId, payload.actorId);
+        const result = await tx.approvalDossierItem.updateMany({
+          where: { id: itemId, dossierId, version: payload.itemVersion },
+          data: {
+            renderedOverridePath: objectPath,
+            version: { increment: 1 },
           },
-        },
+        });
+        if (result.count !== 1) throw new ConflictException();
+        await this.syncFileEntity(tx, item.entityType, item.entityId, {
+          objectPath,
+          originalName: item.originalName || `${item.label}.docx`,
+          mimeType:
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          size: buffer.length,
+        });
+        await tx.approvalDossierRevision.create({
+          data: {
+            dossierId,
+            itemId,
+            actorId: payload.actorId,
+            action: 'ONLYOFFICE_SAVE',
+            fromVersion: payload.itemVersion,
+            toVersion: payload.itemVersion + 1,
+            metadata: {
+              previousRenderedOverridePath: item.renderedOverridePath,
+              objectPath,
+              dossierVersion: dossier.version,
+            },
+          },
+        });
       });
-    });
+    } catch (error) {
+      if (error instanceof ConflictException) return { error: 1 };
+      throw error;
+    }
     return { error: 0 };
+  }
+
+  async submitForTarget(
+    requesterId: string,
+    input: CreateApprovalDossierDto & { approverId: string; comment?: string },
+  ) {
+    if (input.targetType && input.targetId) {
+      const existing = await this.prisma.approvalDossier.findFirst({
+        where: {
+          targetType: input.targetType,
+          targetId: input.targetId,
+          status: { in: [DossierStatus.DRAFT, DossierStatus.REWORK] },
+          currentHandlerId: requesterId,
+        },
+        include: { items: true },
+        orderBy: { updatedAt: 'desc' },
+      });
+      if (existing) {
+        const freshSeeds = await this.buildItemSeeds(input);
+        const updated = await this.prisma.$transaction(async (tx) => {
+          const dossier = await this.updateDossierVersion(tx, existing.id, existing.version, {});
+          for (const seed of freshSeeds) {
+            const match = existing.items.find((i) => i.itemKey === seed.itemKey);
+            if (!match || !seed.entityId) continue;
+            const data = seed.data || {};
+            const previousEntity = match.entityId === seed.entityId;
+            const mirrorsFile = seed.entityType === 'PROCUREMENT_STEP' || seed.entityType === 'DAT_SACH_ITEM';
+            const workflowPath = seed.objectPath ?? null;
+            const retainUpload = previousEntity && match.source === DossierItemSource.FILE &&
+              (!mirrorsFile || workflowPath === match.objectPath);
+            const retainOverride = previousEntity && isDeepStrictEqual(data, match.data) &&
+              (!mirrorsFile || workflowPath === match.objectPath || workflowPath === match.renderedOverridePath);
+            await tx.approvalDossierItem.update({
+              where: { id: match.id },
+              data: {
+                label: seed.label,
+                source: retainUpload ? match.source : seed.source,
+                data: data as Prisma.InputJsonValue,
+                entityType: seed.entityType ?? null,
+                entityId: seed.entityId,
+                objectPath: retainUpload ? match.objectPath : workflowPath,
+                originalName: retainUpload ? match.originalName : seed.originalName ?? null,
+                mimeType: retainUpload ? match.mimeType : seed.mimeType ?? null,
+                required: seed.required ?? true,
+                renderedOverridePath: retainOverride ? match.renderedOverridePath : null,
+                version: { increment: 1 },
+              },
+            });
+          }
+          return dossier;
+        });
+        return existing.status === DossierStatus.REWORK
+          ? this.resubmit(existing.id, requesterId, {
+            approverId: input.approverId,
+            expectedVersion: updated.version,
+            comment: input.comment,
+          })
+          : this.submit(existing.id, requesterId, {
+            approverId: input.approverId,
+            expectedVersion: updated.version,
+            comment: input.comment,
+          });
+      }
+    }
+    const created = await this.create(requesterId, input);
+    return this.submit(created.id, requesterId, {
+      approverId: input.approverId,
+      expectedVersion: created.version,
+      comment: input.comment,
+    });
   }
 
   async submit(
@@ -628,6 +717,56 @@ export class ApprovalDossiersService {
     input: DossierTransitionDto,
   ) {
     return this.sendForReview(dossierId, userId, input, true);
+  }
+
+  async recall(requestId: string, userId: string, input: DossierDecisionDto) {
+    const request = await this.prisma.approvalRequest.findUnique({
+      where: { id: requestId },
+      include: { dossier: true },
+    });
+    if (!request?.dossier) throw new NotFoundException('Không tìm thấy yêu cầu phê duyệt');
+    const dossier = request.dossier;
+    if (dossier.createdBy !== userId) {
+      throw new ForbiddenException('Chỉ người lập bộ hồ sơ được thu hồi yêu cầu');
+    }
+    if (
+      request.status !== ApprovalRequestStatus.PENDING ||
+      dossier.status !== DossierStatus.IN_REVIEW ||
+      dossier.currentHandlerId !== request.approverId ||
+      dossier.version !== input.expectedVersion
+    ) {
+      throw new ConflictException('Yêu cầu đã thay đổi. Vui lòng tải lại hồ sơ.');
+    }
+    const comment = input.comment?.trim() || 'Thu hồi để chỉnh sửa hồ sơ';
+    await this.prisma.$transaction(async tx => {
+      await this.resolvePendingRequest(
+        tx, requestId, request.approverId, ApprovalRequestStatus.CANCELLED, comment,
+      );
+      const updated = await this.updateDossierVersion(
+        tx,
+        dossier.id,
+        input.expectedVersion,
+        { status: DossierStatus.REWORK, currentHandlerId: userId },
+      );
+      await tx.approvalDossierItem.updateMany({
+        where: { dossierId: dossier.id },
+        data: { version: { increment: 1 } },
+      });
+      await this.recallTarget(tx, request.targetType, this.requestTargetId(request), userId, comment);
+      await tx.approvalDossierRevision.create({
+        data: {
+          dossierId: dossier.id,
+          actorId: userId,
+          action: 'RECALL',
+          fromVersion: input.expectedVersion,
+          toVersion: updated.version,
+          comment,
+          metadata: { requestId, recalledFrom: request.approverId },
+        },
+      });
+    });
+    await this.notifications.emitApprovalCount(request.approverId);
+    return this.getOne(dossier.id, userId);
   }
 
   async forward(
@@ -992,8 +1131,8 @@ export class ApprovalDossiersService {
     }
     const project = dossier.projectId
       ? await this.prisma.project.findUnique({
-          where: { id: dossier.projectId },
-        })
+        where: { id: dossier.projectId },
+      })
       : null;
     if (dossier.projectId && !project) {
       throw new NotFoundException('Không tìm thấy dự án');
@@ -1046,13 +1185,13 @@ export class ApprovalDossiersService {
       );
       const attachmentData = appendix
         ? {
-            khaiToanAttachment: {
-              objectPath: appendix.objectPath,
-              originalName: appendix.originalName,
-              mimeType: appendix.mimeType,
-            },
-            khaiToanAttachmentOverride: true,
-          }
+          khaiToanAttachment: {
+            objectPath: appendix.objectPath,
+            originalName: appendix.originalName,
+            mimeType: appendix.mimeType,
+          },
+          khaiToanAttachmentOverride: true,
+        }
         : {};
       const proposalDocument = await tx.document.create({
         data: {
@@ -1521,9 +1660,9 @@ export class ApprovalDossiersService {
     if (item.itemKey === 'gdn_in') {
       const gdn = item.entityId
         ? await this.prisma.gDNInSach.findUnique({
-            where: { id: item.entityId },
-            include: { assignments: true },
-          })
+          where: { id: item.entityId },
+          include: { assignments: true },
+        })
         : null;
       return generateGdnInDocx(
         data,
@@ -1540,16 +1679,16 @@ export class ApprovalDossiersService {
       const projectId = item.entityId || dossier.targetId;
       const project = projectId
         ? await this.prisma.datSachProject.findUnique({
-            where: { id: projectId },
-            include: {
-              gdnDocuments: {
-                include: { assignments: true },
-                orderBy: { createdAt: 'desc' },
-                take: 1,
-              },
-              pcdiDocuments: { orderBy: { createdAt: 'desc' }, take: 1 },
+          where: { id: projectId },
+          include: {
+            gdnDocuments: {
+              include: { assignments: true },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
             },
-          })
+            pcdiDocuments: { orderBy: { createdAt: 'desc' }, take: 1 },
+          },
+        })
         : null;
       const gdn = project?.gdnDocuments[0];
       const pcdi = project?.pcdiDocuments[0];
@@ -1576,6 +1715,9 @@ export class ApprovalDossiersService {
         break;
       case 'tt_khlcnt':
         buffer = await generateKhlcntDocx('TT_KHLCNT', data);
+        break;
+      case 'bc_khlcnt':
+        buffer = await this.renderDocumentType(DocType.BC_KHLCNT, data);
         break;
       case 'qd_khlcnt':
         buffer = await generateKhlcntDocx('QD_KHLCNT', data);
@@ -1709,19 +1851,20 @@ export class ApprovalDossiersService {
     });
     const project = projectId
       ? await this.prisma.project.findUnique({
-          where: { id: projectId },
-          select: { procurementType: true },
-        })
+        where: { id: projectId },
+        select: { procurementType: true },
+      })
       : null;
     const feature =
       workflowType === DossierWorkflowType.DAT_SACH ||
-      project?.procurementType === 'THAU_SACH'
+        project?.procurementType === 'THAU_SACH'
         ? 'feature:book-procurement'
         : 'feature:equipment-procurement';
     if (
       resolved.user.role !== Role.ADMIN &&
       !user.isInvestor &&
-      !resolved.effectivePermissions.includes(feature)
+      !resolved.effectivePermissions.includes(feature) &&
+      !resolved.effectivePermissions.includes('feature:projects')
     ) {
       throw new ForbiddenException('Bạn không có quyền mở nghiệp vụ này');
     }
@@ -1759,13 +1902,17 @@ export class ApprovalDossiersService {
 
   private async assertApprovalPermission(userId: string, final: boolean) {
     const resolved = await this.permissions.resolve(userId);
-    const required = final ? 'approval:final' : 'approval:review';
-    if (
-      resolved.user.role !== Role.ADMIN &&
-      !resolved.effectivePermissions.includes(required) &&
-      !(final === false &&
-        resolved.effectivePermissions.includes('approval:final'))
-    ) {
+    const hasExplicitGranular =
+      resolved.effectivePermissions.includes('approval:review') ||
+      resolved.effectivePermissions.includes('approval:final');
+    const legacyCanApprove = !!resolved.user.canApprove && !hasExplicitGranular;
+    const allowed =
+      resolved.user.role === Role.ADMIN ||
+      (final
+        ? resolved.effectivePermissions.includes('approval:final') ||
+        legacyCanApprove
+        : hasExplicitGranular || !!resolved.user.canApprove);
+    if (!allowed) {
       throw new ForbiddenException(
         final
           ? 'Bạn không có quyền phê duyệt cuối'
@@ -1859,14 +2006,84 @@ export class ApprovalDossiersService {
     return tx.approvalDossier.findUniqueOrThrow({ where: { id: dossierId } });
   }
 
-  private async bumpDossier(
+  private async bumpEditableDossier(
     tx: Prisma.TransactionClient,
     dossierId: string,
+    actorId: string,
   ) {
-    return tx.approvalDossier.update({
-      where: { id: dossierId },
+    const result = await tx.approvalDossier.updateMany({
+      where: {
+        id: dossierId,
+        currentHandlerId: actorId,
+        status: { in: [DossierStatus.DRAFT, DossierStatus.REWORK, DossierStatus.IN_REVIEW] },
+      },
       data: { version: { increment: 1 } },
     });
+    if (result.count !== 1) {
+      throw new ConflictException('Bộ hồ sơ đã đổi người xử lý. Vui lòng tải lại.');
+    }
+    return tx.approvalDossier.findUniqueOrThrow({ where: { id: dossierId } });
+  }
+
+  async recallTarget(
+    tx: Prisma.TransactionClient,
+    targetType: ApprovalTargetType,
+    targetId: string,
+    actorId: string,
+    comment: string,
+  ) {
+    const requirePendingTarget = (count: number) => {
+      if (count !== 1) throw new ConflictException('Quyết định đã đổi trạng thái. Vui lòng tải lại.');
+    };
+    if (targetType === ApprovalTargetType.DOCUMENT) {
+      const result = await tx.document.updateMany({
+        where: {
+          id: targetId,
+          status: { in: [DocStatus.PENDING_APPROVAL, DocStatus.PENDING_HEAD, DocStatus.PENDING_DIRECTOR] },
+        },
+        data: { status: DocStatus.DRAFT, assignedTo: null },
+      });
+      requirePendingTarget(result.count);
+      await tx.review.create({
+        data: { documentId: targetId, userId: actorId, action: 'RECALL', comment },
+      });
+    } else if (targetType === ApprovalTargetType.DAT_SACH_DECISION) {
+      const project = await tx.datSachProject.findUnique({
+        where: { id: targetId },
+        select: { reviewHistory: true, updatedAt: true },
+      });
+      if (!project) throw new NotFoundException('Không tìm thấy hồ sơ Đặt sách');
+      const history = Array.isArray(project.reviewHistory) ? project.reviewHistory : [];
+      const result = await tx.datSachProject.updateMany({
+        where: { id: targetId, reviewStatus: 'PENDING', updatedAt: project.updatedAt },
+        data: {
+          status: 'IN_PROGRESS',
+          reviewerId: null,
+          reviewStatus: null,
+          reviewComment: null,
+          reviewedAt: null,
+          reviewHistory: [...history, { userId: actorId, action: 'RECALL', comment, timestamp: new Date().toISOString() }] as Prisma.InputJsonValue,
+        },
+      });
+      requirePendingTarget(result.count);
+    } else {
+      const result = await tx.procurementStep.updateMany({
+        where: { id: targetId, approvalStatus: 'PENDING_APPROVAL' },
+        data: {
+          status: 'IN_PROGRESS',
+          completedAt: null,
+          approvalStatus: 'NO_APPROVAL_REQUIRED',
+          approvedBy: null,
+          approvedAt: null,
+          approverRole: null,
+          approvalComment: null,
+        },
+      });
+      requirePendingTarget(result.count);
+      await tx.stepApprovalRequest.create({
+        data: { stepId: targetId, userId: actorId, action: 'RECALL', comment },
+      });
+    }
   }
 
   private async updateTargetStatus(
@@ -1911,25 +2128,25 @@ export class ApprovalDossiersService {
         data:
           action === 'APPROVE'
             ? {
-                reviewerId: actorId,
-                reviewStatus: 'APPROVED',
-                reviewComment: comment?.trim() || null,
-                reviewedAt: new Date(),
-                status: 'COMPLETED',
-              }
+              reviewerId: actorId,
+              reviewStatus: 'APPROVED',
+              reviewComment: comment?.trim() || null,
+              reviewedAt: new Date(),
+              status: 'COMPLETED',
+            }
             : action === 'REJECT'
               ? {
-                  reviewerId: actorId,
-                  reviewStatus: 'REWORK',
-                  reviewComment: comment?.trim() || null,
-                  reviewedAt: new Date(),
-                  status: 'IN_PROGRESS',
-                }
+                reviewerId: actorId,
+                reviewStatus: 'REWORK',
+                reviewComment: comment?.trim() || null,
+                reviewedAt: new Date(),
+                status: 'IN_PROGRESS',
+              }
               : {
-                  reviewerId: assignedTo,
-                  reviewStatus: 'PENDING',
-                  reviewComment: comment?.trim() || null,
-                },
+                reviewerId: assignedTo,
+                reviewStatus: 'PENDING',
+                reviewComment: comment?.trim() || null,
+              },
       });
     } else {
       await tx.procurementStep.update({
@@ -1937,28 +2154,28 @@ export class ApprovalDossiersService {
         data:
           action === 'APPROVE'
             ? {
-                requiresApproval: true,
-                approvalStatus: 'APPROVED',
-                approvedBy: actorId,
-                approvedAt: new Date(),
-                approvalComment: comment?.trim() || null,
-                status: 'COMPLETED',
-                completedAt: new Date(),
-              }
+              requiresApproval: true,
+              approvalStatus: 'APPROVED',
+              approvedBy: actorId,
+              approvedAt: new Date(),
+              approvalComment: comment?.trim() || null,
+              status: 'COMPLETED',
+              completedAt: new Date(),
+            }
             : action === 'REJECT'
               ? {
-                  approvalStatus: 'REJECTED',
-                  approvedBy: null,
-                  approvedAt: null,
-                  approvalComment: comment?.trim() || null,
-                  status: 'IN_PROGRESS',
-                  completedAt: null,
-                }
+                approvalStatus: 'REJECTED',
+                approvedBy: null,
+                approvedAt: null,
+                approvalComment: comment?.trim() || null,
+                status: 'IN_PROGRESS',
+                completedAt: null,
+              }
               : {
-                  requiresApproval: true,
-                  approvalStatus: 'PENDING_APPROVAL',
-                  approvalComment: comment?.trim() || null,
-                },
+                requiresApproval: true,
+                approvalStatus: 'PENDING_APPROVAL',
+                approvalComment: comment?.trim() || null,
+              },
       });
       await tx.stepApprovalRequest.create({
         data: {
@@ -2010,53 +2227,56 @@ export class ApprovalDossiersService {
   }
 
   private findReturnRecipient(requests: any[], currentUserId: string) {
-    const latestRejected = [...requests]
+    const lastClosedIndex = this.lastClosedRequestIndex(requests);
+    if (requests[lastClosedIndex]?.status !== ApprovalRequestStatus.REJECTED) return null;
+    const recallIndex = requests.map(request => request.status).lastIndexOf(ApprovalRequestStatus.CANCELLED);
+    const inbound = requests.slice(recallIndex + 1, lastClosedIndex)
       .reverse()
       .find(
         (request) =>
-          request.status === ApprovalRequestStatus.REJECTED &&
-          request.requesterId === currentUserId,
-      );
-    if (!latestRejected) return null;
-    const previousInbound = [...requests]
-      .filter(
-        (request) =>
-          request.submittedAt < latestRejected.submittedAt &&
           request.approverId === currentUserId &&
-          request.requesterId !== currentUserId,
-      )
-      .sort(
-        (left, right) =>
-          new Date(right.submittedAt).getTime() -
-          new Date(left.submittedAt).getTime(),
-      )[0];
-    return previousInbound?.requesterId || null;
+          request.requesterId !== currentUserId &&
+          request.status === ApprovalRequestStatus.APPROVED,
+      );
+    return inbound?.requesterId || null;
   }
 
   private assertForwardRecipientNotInChain(
     requests: any[],
     recipientId: string,
   ) {
-    const lastRejectedIndex = requests.reduce(
-      (latest, request, index) =>
-        request.status === ApprovalRequestStatus.REJECTED ? index : latest,
-      -1,
-    );
-    // Một lần bị trả lại mở một nhánh xử lý mới. Người duyệt ở nhánh cũ có
-    // thể nhận lại hồ sơ sau khi đã sửa, nhưng không ai trong nhánh hiện tại
-    // được xuất hiện lần hai vì điều đó tạo vòng chuyển tiếp thực sự.
-    const activeRequests = requests.slice(lastRejectedIndex + 1);
+    const lastClosedIndex = this.lastClosedRequestIndex(requests);
+    const activeRequests = requests.slice(lastClosedIndex + 1);
     const chainUsers = new Set(
       activeRequests.flatMap((request) => [
         request.requesterId,
         request.approverId,
       ]),
     );
+    // A resubmission keeps the approved handoffs that led to its sender.
+    const recallIndex = requests.map(request => request.status).lastIndexOf(ApprovalRequestStatus.CANCELLED);
+    let upstream = activeRequests[0]?.requesterId;
+    for (let index = lastClosedIndex; index > recallIndex && upstream; index--) {
+      const request = requests[index];
+      if (request.status === ApprovalRequestStatus.APPROVED && request.approverId === upstream) {
+        chainUsers.add(request.requesterId);
+        upstream = request.requesterId;
+      }
+    }
     if (chainUsers.has(recipientId)) {
       throw new BadRequestException(
         'Không thể chuyển tiếp ngược lại người đã có trong chuỗi phê duyệt',
       );
     }
+  }
+
+  private lastClosedRequestIndex(requests: any[]) {
+    return requests.reduce((last, request, index) =>
+      request.status === ApprovalRequestStatus.REJECTED ||
+      request.status === ApprovalRequestStatus.CANCELLED
+        ? index
+        : last,
+    -1);
   }
 
   private async syncFormEntity(
@@ -2128,32 +2348,12 @@ export class ApprovalDossiersService {
   private verifyOnlyOfficeToken(token: string, purpose: string): any {
     try {
       const payload = this.jwt.verify(token, {
-        secret: process.env.ONLYOFFICE_JWT_SECRET || 'onlyoffice-secret',
+        secret: requiredEnv('ONLYOFFICE_JWT_SECRET'),
       }) as any;
       if (payload.purpose !== purpose) throw new Error();
       return payload;
     } catch {
       throw new ForbiddenException('Chữ ký OnlyOffice không hợp lệ');
-    }
-  }
-
-  private isAllowedOnlyOfficeUrl(value: string) {
-    try {
-      const candidate = new URL(value);
-      const configured = process.env.ONLYOFFICE_URL;
-      const internal = process.env.ONLYOFFICE_INTERNAL_URL;
-      const allowedHosts = [configured, internal]
-        .filter((entry): entry is string => !!entry && !entry.startsWith('/'))
-        .map(entry => new URL(entry).host);
-      if (allowedHosts.length === 0) {
-        return ['http:', 'https:'].includes(candidate.protocol);
-      }
-      return (
-        ['http:', 'https:'].includes(candidate.protocol) &&
-        allowedHosts.includes(candidate.host)
-      );
-    } catch {
-      return false;
     }
   }
 

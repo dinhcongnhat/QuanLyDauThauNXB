@@ -1,38 +1,37 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { requiredEnv } from '../utils/required-env';
+import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { PrismaService } from '../prisma/prisma.service';
 import { EffectivePermissionsService } from './effective-permissions.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
-    private readonly prisma: PrismaService,
     private readonly effectivePermissions: EffectivePermissionsService,
   ) {
-    const secret = process.env.JWT_SECRET;
-    if (!secret) {
-      throw new Error('JWT_SECRET environment variable is not set');
-    }
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: secret,
+      secretOrKey: requiredEnv('JWT_SECRET'),
+      algorithms: ['HS256'],
     });
   }
 
   async validate(payload: any) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: { id: true, email: true, role: true, canApprove: true },
-    });
-    if (!user) {
+    if (typeof payload?.sub !== 'string' || !Number.isInteger(payload.sessionVersion)) {
+      throw new UnauthorizedException('Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.');
+    }
+    const resolved = await this.effectivePermissions.resolve(payload.sub).catch((error) => {
+      if (!(error instanceof NotFoundException)) throw error;
       throw new UnauthorizedException(
         'Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.',
       );
-    }
+    });
 
-    const resolved = await this.effectivePermissions.resolve(user.id);
+    const { user } = resolved;
+    if (user.sessionVersion !== payload.sessionVersion) {
+      throw new UnauthorizedException('Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.');
+    }
     const canFinalApprove =
       resolved.effectivePermissions.includes('approval:final');
 

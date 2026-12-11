@@ -1,5 +1,11 @@
 'use client';
 
+import { RowActions } from '@/components/RowActions';
+
+import { AttachmentPreview } from '@/components/AttachmentPreview';
+
+import { displayDate } from '@/lib/display-date';
+
 import Link from 'next/link';
 import {
   Archive,
@@ -7,8 +13,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  Download,
-  Eye,
   FileCheck2,
   FileText,
   FolderKanban,
@@ -25,7 +29,6 @@ import {
   OnlyOfficePreview,
   type PreviewType,
 } from '@/components/OnlyOfficePreview';
-import { OnlyOfficeFilePreview } from '@/components/OnlyOfficeFilePreview';
 
 type WarehouseTag =
   | 'DAT_SACH'
@@ -88,36 +91,36 @@ const TAGS: Array<{
     key: 'DAT_SACH',
     label: 'Đặt sách',
     icon: BookOpen,
-    activeClass: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    badgeClass: 'bg-emerald-100 text-emerald-700',
+    activeClass: 'border-primary-700 bg-primary-50 text-primary-800',
+    badgeClass: 'bg-slate-100 text-slate-700',
   },
   {
     key: 'DU_TOAN',
     label: 'Dự toán',
     icon: FileCheck2,
-    activeClass: 'border-blue-200 bg-blue-50 text-blue-800',
-    badgeClass: 'bg-blue-100 text-blue-700',
+    activeClass: 'border-primary-700 bg-primary-50 text-primary-800',
+    badgeClass: 'bg-slate-100 text-slate-700',
   },
   {
     key: 'KHLCNT',
     label: 'Kế hoạch LCNT',
     icon: ClipboardList,
-    activeClass: 'border-violet-200 bg-violet-50 text-violet-800',
-    badgeClass: 'bg-violet-100 text-violet-700',
+    activeClass: 'border-primary-700 bg-primary-50 text-primary-800',
+    badgeClass: 'bg-slate-100 text-slate-700',
   },
   {
     key: 'LCNT',
     label: 'Lựa chọn nhà thầu',
     icon: Gavel,
-    activeClass: 'border-amber-200 bg-amber-50 text-amber-800',
-    badgeClass: 'bg-amber-100 text-amber-700',
+    activeClass: 'border-primary-700 bg-primary-50 text-primary-800',
+    badgeClass: 'bg-slate-100 text-slate-700',
   },
   {
     key: 'THANH_TOAN',
     label: 'Thanh toán',
     icon: WalletCards,
-    activeClass: 'border-rose-200 bg-rose-50 text-rose-800',
-    badgeClass: 'bg-rose-100 text-rose-700',
+    activeClass: 'border-primary-700 bg-primary-50 text-primary-800',
+    badgeClass: 'bg-slate-100 text-slate-700',
   },
 ];
 
@@ -157,11 +160,7 @@ function statusClass(status: string) {
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(new Date(value));
+  return displayDate(value);
 }
 
 function onlyOfficeType(item: WarehouseItem): PreviewType | null {
@@ -230,7 +229,7 @@ function WarehousePdfPreview({
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
           <div className="min-w-0">
             <p className="truncate font-semibold text-slate-900">{item.title}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-500">
+            <p className="mt-0.5 truncate text-sm text-slate-500">
               {item.projectName}
               {item.packageName ? ` · ${item.packageName}` : ''}
             </p>
@@ -329,7 +328,9 @@ export default function DocumentWarehousePage() {
   const handleDownload = async (item: WarehouseItem) => {
     try {
       if (item.sourceType === 'ATTACHMENT' && item.objectPath) {
-        const { url } = await api.getLCNTFileUrl(item.objectPath);
+        const { url } = item.tag === 'THANH_TOAN'
+          ? await api.getPaymentFileUrl(item.objectPath)
+          : await api.getLCNTFileUrl(item.objectPath);
         const anchor = document.createElement('a');
         anchor.href = url;
         anchor.download = item.fileName || item.title;
@@ -377,11 +378,11 @@ export default function DocumentWarehousePage() {
       <div className="w-full">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-blue-600">
+            <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.12em] text-slate-600">
               <Archive className="h-4 w-4" />
               Không gian làm việc · Chủ đầu tư
             </div>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950">
+            <h1 className="mt-2 text-heading font-bold tracking-tight text-slate-950">
               Kho văn bản
             </h1>
             <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500">
@@ -390,8 +391,8 @@ export default function DocumentWarehousePage() {
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-            <p className="text-xs font-medium text-slate-500">Kết quả đang quản lý</p>
-            <p className="mt-0.5 text-2xl font-bold text-slate-950">
+            <p className="text-sm font-medium text-slate-500">Kết quả đang quản lý</p>
+            <p className="mt-0.5 text-heading font-bold text-slate-950">
               {totalAcrossTags.toLocaleString('vi-VN')}
             </p>
           </div>
@@ -405,7 +406,7 @@ export default function DocumentWarehousePage() {
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
                 placeholder="Tìm theo keyword, số văn bản, tên gói thầu…"
-                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-12 pr-10 text-sm text-slate-900 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100"
+                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-12 pr-10 text-sm text-slate-900 outline-none transition focus:border-slate-400 focus:bg-white focus:ring-4 focus:ring-primary-700"
               />
               {searchInput && (
                 <button
@@ -426,7 +427,7 @@ export default function DocumentWarehousePage() {
                   setProjectId(event.target.value);
                   setPage(1);
                 }}
-                className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm font-medium text-slate-700 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+                className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm font-medium text-slate-700 outline-none focus:border-slate-400 focus:ring-4 focus:ring-primary-700"
               >
                 <option value="">Tất cả dự án</option>
                 {data.projects.map((project) => (
@@ -462,7 +463,7 @@ export default function DocumentWarehousePage() {
                       {item.label}
                     </span>
                   </span>
-                  <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-bold ${item.badgeClass}`}>
+                  <span className={`ml-2 rounded-full px-2 py-0.5 text-sm font-bold ${item.badgeClass}`}>
                     {data.stats[item.key] || 0}
                   </span>
                 </button>
@@ -472,16 +473,16 @@ export default function DocumentWarehousePage() {
         </div>
 
         <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-2.5">
             <div>
               <h2 className="font-semibold text-slate-900">Danh sách văn bản</h2>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="mt-0.5 text-sm text-slate-500">
                 {data.pagination.total.toLocaleString('vi-VN')} kết quả
                 {query ? ` cho “${query}”` : ''}
               </p>
             </div>
             {loading && (
-              <span className="flex items-center gap-2 text-xs font-medium text-blue-600">
+              <span className="flex items-center gap-2 text-sm font-medium text-slate-600">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Đang cập nhật
               </span>
@@ -489,8 +490,8 @@ export default function DocumentWarehousePage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1050px] text-left">
-              <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">
+            <table className="w-full min-w-[850px] text-left">
+              <thead className="bg-slate-50 text-sm font-bold uppercase tracking-[0.08em] text-slate-500">
                 <tr>
                   <th className="px-5 py-3">Văn bản</th>
                   <th className="px-4 py-3">Phân loại</th>
@@ -516,13 +517,13 @@ export default function DocumentWarehousePage() {
                   </tr>
                 )}
                 {data.items.map((item) => {
-                  const tagMeta = TAGS.find((entry) => entry.key === item.tag)!;
+                  const tagMeta = TAGS.find((entry) => entry.key === item.tag) ?? TAGS[0];
                   const TagIcon = tagMeta.icon;
                   return (
                     <tr key={item.id} className="group hover:bg-slate-50/80">
-                      <td className="max-w-[320px] px-5 py-4">
+                      <td className="max-w-[320px] px-5 py-2.5">
                         <div className="flex items-start gap-3">
-                          <span className="mt-0.5 rounded-lg bg-blue-50 p-2 text-blue-600">
+                          <span className="mt-0.5 rounded-lg bg-slate-50 p-2 text-slate-600">
                             <FileText className="h-4 w-4" />
                           </span>
                           <div className="min-w-0">
@@ -530,61 +531,42 @@ export default function DocumentWarehousePage() {
                               {item.title}
                             </p>
                             {item.sourceType === 'ATTACHMENT' && (
-                              <p className="mt-1 text-xs text-slate-400">Tệp đính kèm</p>
+                              <p className="mt-1 text-sm text-slate-400">Tệp đính kèm</p>
                             )}
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-4">
-                        <span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${tagMeta.badgeClass}`}>
+                      <td className="px-4 py-2.5">
+                        <span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold ${tagMeta.badgeClass}`}>
                           <TagIcon className="h-3.5 w-3.5" />
                           {tagMeta.label}
                         </span>
                       </td>
-                      <td className="max-w-[280px] px-4 py-4">
+                      <td className="max-w-[280px] px-4 py-2.5">
                         <p className="truncate text-sm font-medium text-slate-700">
                           {item.projectName}
                         </p>
-                        <p className="mt-1 truncate text-xs text-slate-500">
+                        <p className="mt-1 truncate text-sm text-slate-500">
                           {item.packageName || 'Chưa gắn tên gói thầu'}
                         </p>
                       </td>
-                      <td className="px-4 py-4 text-sm font-medium text-slate-700">
+                      <td className="px-4 py-2.5 text-sm font-medium text-slate-700">
                         {item.documentNumber || '—'}
                       </td>
-                      <td className="px-4 py-4">
-                        <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset ${statusClass(item.status)}`}>
+                      <td className="px-4 py-2.5">
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-sm font-semibold ring-1 ring-inset ${statusClass(item.status || '')}`}>
                           {STATUS_LABELS[item.status] || item.status}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4 text-xs text-slate-500">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-sm text-slate-500">
                         {formatDate(item.updatedAt)}
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="flex justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setPreviewItem(item)}
-                            className="rounded-lg p-2 text-slate-500 hover:bg-blue-50 hover:text-blue-700"
-                            title="Xem trước"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDownload(item)}
-                            className="rounded-lg p-2 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700"
-                            title="Tải văn bản"
-                          >
-                            <Download className="h-4 w-4" />
-                          </button>
-                          <Link
-                            href={item.openHref}
-                            className="rounded-lg px-2.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"
-                          >
-                            Mở hồ sơ
-                          </Link>
-                        </div>
+                      <td className="px-5 py-2.5">
+                        <RowActions label={item.title} items={[
+                          { label: 'Xem trước', run: () => setPreviewItem(item) },
+                          { label: 'Tải xuống', run: () => handleDownload(item) },
+                          { label: 'Mở hồ sơ', href: item.openHref },
+                        ]} />
                       </td>
                     </tr>
                   );
@@ -595,7 +577,7 @@ export default function DocumentWarehousePage() {
 
           {data.pagination.totalPages > 1 && (
             <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3">
-              <p className="text-xs text-slate-500">
+              <p className="text-sm text-slate-500">
                 Trang {data.pagination.page}/{data.pagination.totalPages}
               </p>
               <div className="flex gap-2">
@@ -629,8 +611,9 @@ export default function DocumentWarehousePage() {
         />
       )}
       {previewItem?.sourceType === 'ATTACHMENT' && previewItem.objectPath && (
-        <OnlyOfficeFilePreview
-          objectPath={previewItem.objectPath}
+        <AttachmentPreview
+          path={previewItem.objectPath}
+          source={previewItem.tag === 'THANH_TOAN' ? 'payment' : 'lcnt'}
           onClose={() => setPreviewItem(null)}
         />
       )}

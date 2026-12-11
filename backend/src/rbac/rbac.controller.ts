@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Put, Patch, Delete, Body, Param, UseGuards } from '@nestjs/common';
 import { RbacService } from './rbac.service';
-import { CreateRoleDto, UpdateRoleDto, CreatePermissionDto, UpdatePermissionDto, SetPermissionsDto, SetUserRolesDto } from './dto/rbac.dto';
+import { CreateRoleDto, UpdateRoleDto, CreatePermissionDto, UpdatePermissionDto, SetPermissionsDto, SetUserRolesDto, UpdateUserAccessDto } from './dto/rbac.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -108,6 +108,11 @@ export class RbacController {
   @Delete('users/:id/roles/:roleId')
   async removeUserRole(@Param('id') id: string, @Param('roleId') roleId: string) {
     return this.rbacService.removeUserRole(id, roleId);
+  }
+
+  @Patch('users/:id/access')
+  updateUserAccess(@Param('id') id: string, @Body() dto: UpdateUserAccessDto) {
+    return this.rbacService.updateUserAccess(id, dto);
   }
 
   @Get('users/:id/direct-permissions')

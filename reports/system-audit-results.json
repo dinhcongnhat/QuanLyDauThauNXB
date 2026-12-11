@@ -1,0 +1,2266 @@
+{
+  "testedAt": "2026-11-17T19:11:17.637436+00:00",
+  "baseUrl": "http://127.0.0.1",
+  "checks": [
+    {
+      "name": "FileMau ZIP/XML integrity",
+      "passed": true,
+      "detail": {
+        "documents": 43,
+        "invalid": []
+      }
+    },
+    {
+      "name": "Anonymous /api/auth/profile",
+      "passed": true,
+      "detail": {
+        "http": 401
+      }
+    },
+    {
+      "name": "Anonymous /api/users",
+      "passed": true,
+      "detail": {
+        "http": 401
+      }
+    },
+    {
+      "name": "Anonymous /api/projects",
+      "passed": true,
+      "detail": {
+        "http": 401
+      }
+    },
+    {
+      "name": "Anonymous /api/documents/stats",
+      "passed": true,
+      "detail": {
+        "http": 401
+      }
+    },
+    {
+      "name": "Anonymous /api/notifications",
+      "passed": true,
+      "detail": {
+        "http": 401
+      }
+    },
+    {
+      "name": "Anonymous /api/chat/conversations",
+      "passed": true,
+      "detail": {
+        "http": 401
+      }
+    },
+    {
+      "name": "Admin /api/auth/profile",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Admin /api/users",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Admin /api/projects",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Admin /api/notifications",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Admin /api/notifications/unread-count",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Admin /api/chat/conversations",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Invalid download token /api/documents/audit-nonexistent/download-public",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Invalid download token /api/chat/attachments/download-public",
+      "passed": true,
+      "detail": {
+        "http": 400
+      }
+    },
+    {
+      "name": "Login rendered",
+      "passed": true,
+      "detail": "Email/password inputs and submit visible"
+    },
+    {
+      "name": "UI /dashboard",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 414,
+        "finalPath": "/dashboard/phe-duyet"
+      }
+    },
+    {
+      "name": "UI /dashboard/du-an",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 2967,
+        "finalPath": "/dashboard/du-an"
+      }
+    },
+    {
+      "name": "UI /dashboard/mua-sam/sach/du-toan",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 1226,
+        "finalPath": "/dashboard/mua-sam/sach/du-toan"
+      }
+    },
+    {
+      "name": "UI /dashboard/mua-sam/sach/dat-sach",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 1283,
+        "finalPath": "/dashboard/mua-sam/sach/dat-sach"
+      }
+    },
+    {
+      "name": "UI /dashboard/mua-sam/thiet-bi/du-toan",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 2605,
+        "finalPath": "/dashboard/mua-sam/thiet-bi/du-toan"
+      }
+    },
+    {
+      "name": "UI /dashboard/mua-sam/thiet-bi/khlcnt",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 1662,
+        "finalPath": "/dashboard/mua-sam/thiet-bi/khlcnt"
+      }
+    },
+    {
+      "name": "UI /dashboard/lua-chon-nha-thau",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 1507,
+        "finalPath": "/dashboard/lua-chon-nha-thau"
+      }
+    },
+    {
+      "name": "UI /dashboard/thanh-toan",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 4130,
+        "finalPath": "/dashboard/thanh-toan"
+      }
+    },
+    {
+      "name": "UI /dashboard/phe-duyet",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 414,
+        "finalPath": "/dashboard/phe-duyet"
+      }
+    },
+    {
+      "name": "UI /dashboard/kho-van-ban",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 5750,
+        "finalPath": "/dashboard/kho-van-ban"
+      }
+    },
+    {
+      "name": "UI /dashboard/admin/users",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 7293,
+        "finalPath": "/dashboard/admin/users"
+      }
+    },
+    {
+      "name": "UI /dashboard/admin/permissions",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 820,
+        "finalPath": "/dashboard/admin/permissions"
+      }
+    },
+    {
+      "name": "UI /dashboard/admin/thu-vien-van-ban",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 1525,
+        "finalPath": "/dashboard/admin/thu-vien-van-ban"
+      }
+    },
+    {
+      "name": "UI /dashboard/nha-thau/tham-du-dau-thau",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "pageErrors": [],
+        "renderedCharacters": 405,
+        "finalPath": "/dashboard/nha-thau/tham-du-dau-thau"
+      }
+    },
+    {
+      "name": "Storage anonymous denied",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Storage signed proxy download",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "signedHost": "minio:9000"
+      }
+    },
+    {
+      "name": "Storage backend SDK download",
+      "passed": true,
+      "detail": "Canary byte equality"
+    },
+    {
+      "name": "OnlyOffice server signed fetch",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "bytesMatch": true
+      }
+    },
+    {
+      "name": "Storage canary cleanup",
+      "passed": true,
+      "detail": "Audit object removed"
+    },
+    {
+      "name": "Assign audit user feature permissions",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "feature": "feature:book-procurement"
+      }
+    },
+    {
+      "name": "Non-admin RBAC denied feature:book-procurement",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Non-admin role permissions denied feature:book-procurement",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Assign audit user feature permissions",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "feature": "feature:equipment-procurement"
+      }
+    },
+    {
+      "name": "Non-admin RBAC denied feature:equipment-procurement",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Non-admin role permissions denied feature:equipment-procurement",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Equipment user book API denied",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Chat outsider denied messages",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Chat outsider denied members",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Chat WebSocket authenticated room join",
+      "passed": true,
+      "detail": "Receiver joined assigned project"
+    },
+    {
+      "name": "Notification WebSocket authenticated",
+      "passed": true,
+      "detail": "Receiver initial unread-count received"
+    },
+    {
+      "name": "Chat send mention",
+      "passed": true,
+      "detail": {
+        "http": 201
+      }
+    },
+    {
+      "name": "Chat cross-user realtime delivery",
+      "passed": true,
+      "detail": "Recipient received exact message ID"
+    },
+    {
+      "name": "Mention notification realtime delivery",
+      "passed": true,
+      "detail": "Recipient received notification event"
+    },
+    {
+      "name": "Chat recipient persisted history",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Mention notification persisted",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Notification other-user read denied",
+      "passed": true,
+      "detail": {
+        "http": 404
+      }
+    },
+    {
+      "name": "Notification recipient read",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Chat client retry deduplicated",
+      "passed": true,
+      "detail": {
+        "http": 201
+      }
+    },
+    {
+      "name": "Chat mark read",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Chat read clears unread count",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "UI feature route denied /dashboard/admin/users",
+      "passed": true,
+      "detail": {
+        "redirectedTo": "/dashboard/du-an"
+      }
+    },
+    {
+      "name": "UI feature route denied /dashboard/mua-sam/thiet-bi/du-toan",
+      "passed": true,
+      "detail": {
+        "redirectedTo": "/dashboard/du-an"
+      }
+    },
+    {
+      "name": "UI feature route denied /dashboard/mua-sam/sach/du-toan",
+      "passed": true,
+      "detail": {
+        "redirectedTo": "/dashboard/du-an"
+      }
+    },
+    {
+      "name": "Collaboration fixture retained",
+      "passed": true,
+      "detail": {
+        "projectId": "c5c51031-c24e-4754-846f-8e9a637afb29",
+        "accounts": 2
+      }
+    }
+  ],
+  "templates": [
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/ChaoHangCanhTranh/Hợp đồng.docx",
+      "bytes": 1300286,
+      "placeholders": [
+        "BaoHanh",
+        "BoiThuongThietHai",
+        "CacDichVuBaoGom",
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienNhaThau",
+        "DaiDienChuDauTu",
+        "DaiDienNhaThau",
+        "DanhSachChungTuCungCap",
+        "DanhSachNhaThauPhu",
+        "DiaChiChuDauTu",
+        "DiaChiNhaThau",
+        "DiaDanh",
+        "DiaDiemBaoHanh",
+        "DiaDiemKiemTraThuNghiem",
+        "DongGoiHangHoa",
+        "GiaHDBangChu",
+        "GiaHDBangSo",
+        "GiaTriBaoDamThucHienHD",
+        "HieuLucHD",
+        "HoSoThanhToan",
+        "KiemTraThuNghiemHangHoa",
+        "LoaiHopDong",
+        "MaSoThueChuDauTu",
+        "MaSoThueNhaThau",
+        "MucPhatToiDa",
+        "NamKyHD",
+        "NhaThau",
+        "NoiDungBaoHiem",
+        "SoDienThoaiChuDauTu",
+        "SoDienThoaiNhaThau",
+        "SoLuongHDCuaChuDauTu",
+        "SoLuongHDCuaNhaThau",
+        "SoTienBaoDamBangChu",
+        "SoTienBaoDamBangSo",
+        "SoTienPhatViPhamHD",
+        "SoTienThanhToanBangChu",
+        "SoTienThanhToanBangSo",
+        "TamUng",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenQuyetDinhPheDuyetKeHoachLuaChonNhaThau",
+        "ThanhPhanHDVaThuTuUuTienPhapLy",
+        "ThanhToan",
+        "ThoiGianKyHĐ",
+        "ThoiGianThucHienHD",
+        "ThoiHanBaoHanh",
+        "ThoiHanCuThe",
+        "ThoiHanDeTrinhToaAn",
+        "ThoiHanHoanTraBaoDam",
+        "ThoiHanNopBaoDam",
+        "ThoiHanSuaChuaKhacPhuc",
+        "ThoiHanThanhToan",
+        "ThongTinTaiKhoanChuDauTu",
+        "ThongTinTaiKhoanNhaThau",
+        "TongGiaTriHopDongBangChu",
+        "TongGiaTriHopDongBangSo",
+        "TongSoLuongInHD",
+        "TyLePhanTramBaoDam",
+        "TyLePhatMoiTuan",
+        "TyLeThanhToan",
+        "TyLeThanhToanTietKiem",
+        "{LoaiHopDong",
+        "{MaSoHD"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/ChaoHangCanhTranh/Quyết định lựa chọn nhà thầu.docx",
+      "bytes": 753364,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "DaiDienChuDauTu",
+        "DiemKyThuat",
+        "DonViDuocGiao",
+        "GiaDanhGia",
+        "GiaDuThau",
+        "GiaDuThauSauHieuChinh",
+        "GiaGoiThauBangChu",
+        "GiaGoiThauBangSo",
+        "GiaTrungThau",
+        "HinhThucLuaChonNhaThau",
+        "LydoKhongTrungThau",
+        "MaSoThueNhaThau",
+        "NhaThauKhongTrung Thau",
+        "NhaThauTrung Thau",
+        "NoiDungKhac",
+        "Phan/LoNhaThauThamDu",
+        "SoTBMT",
+        "TenCacVanBanPhapLyLienQuan",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenKeHoachLuaChonNhaThau",
+        "TenQuyetDinhPheDuyetKeHoachLuaChonNhaThau",
+        "ThoiGianThucHienGoiThau",
+        "ThoiGianThucHienHD",
+        "VietTatNoiLuuVanBan",
+        "{LoaiHopDong"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/ChaoHangCanhTranh/Quyết định phê duyệt hồ sơ mời thầu.docx",
+      "bytes": 30097,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "DaiDienChuDauTu",
+        "DonViDuocGiao",
+        "TenCacVanBanPhapLyLienQuan",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenKeHoachLuaChonNhaThau",
+        "ThoiGianToTrinhPheDuyetHSMT"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/ChaoHangCanhTranh/Tờ trình phê duyệt HSMT.docx",
+      "bytes": 763399,
+      "placeholders": [
+        "CachThucLamViecCuaToChuyenGia",
+        "ChuDauTu",
+        "ChuDauTu/DonViTuVanDauThau",
+        "ChucVuTrongTCG",
+        "GiaGoiThauBangSo",
+        "HinhThucPhuongThucLuaChonNhaThau",
+        "HoVaTenThanhVienTCG",
+        "LyDoBaoLuu",
+        "MaSoQuyetDinhLapHSMT",
+        "MaSoToTrinhPheDuyetHSMT",
+        "Nam",
+        "Ngay",
+        "NguonVon",
+        "NoiDungHSMTBaoLuu",
+        "PhanCongCongViec",
+        "STT",
+        "TenCacVanBanPhapLyLienQuan",
+        "TenChuDauTu",
+        "TenChuyenGia1",
+        "TenChuyenGia2",
+        "TenChuyenGia3",
+        "TenDonViTuVanDauThau",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenKeHoachLuaChonNhaThau",
+        "TenQuyetDinhPheDuyetKeHoachLuaChonNhaThau",
+        "Tendonvicuatochuyengia",
+        "Thang",
+        "ThoiGianBatDauToChucLuaChonNhaThau",
+        "ThoiGianKyHĐ",
+        "ThoiGianThucHienGoiThau",
+        "ThoiGianToChucLuaChonNhaThau",
+        "TomTatNoiDungHSMT",
+        "TuyChonMuaThem",
+        "YKienBaoLuu",
+        "YKienBaoLuuTongQuat",
+        "{LoaiHopDong",
+        "{MaSoHD",
+        "ĐiaDanh"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/ChaoHangCanhTranh/Tờ trình phê duyệt KQLCNT.docx",
+      "bytes": 856923,
+      "placeholders": [
+        "CacVanDeKhacKhiMoThau",
+        "ChuDauTu",
+        "ChucDanhNguoiKy",
+        "DaiDienChuDauTu",
+        "DanhGiaKyThuat",
+        "DanhGiaNangLucKinhNghiem",
+        "DanhGiaTinhHopLe",
+        "DanhSachNhaThauBiLoai",
+        "DiaDanh",
+        "DonViLapBCDG",
+        "DonViTrinh",
+        "GiaDeNghiTrungThau",
+        "GiaDuThau",
+        "GiaDuThauSauHieuChinh",
+        "GiaGoiThauBangSo",
+        "GiaTrungThau",
+        "HinhThucPhuongThucLuaChonNhaThau",
+        "HoVaTenNguoiKy",
+        "KetQuaDoiChieuTaiLieu",
+        "KetQuaThuongThaoHopDong",
+        "LyDoNhaThauBiLoai",
+        "MaSoBBDCTL",
+        "MaSoBCDG",
+        "MaSoThueNhaThau",
+        "Nam",
+        "Ngay",
+        "NguonVon",
+        "NhaThauDuocDoiChieu",
+        "NhaThauKhongTrungThau",
+        "NhaThauVuotQuaKyThuat",
+        "NhanXetTinhCanhTranhCongBangMinhBach",
+        "NhanXetTinhMinhBachCuaBenMoiThau",
+        "NoiDungHSMTChuaPhuHopVaBienPhapXuLy",
+        "NoiDungKhacCuaNhaThauTrungThau",
+        "QuaTrinhThuongThaoHopDong",
+        "STT",
+        "SoToTrinh",
+        "TenChuDauTu",
+        "TenDonViTrinh",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenNhaThau",
+        "TenNhaThauDeNghiTrungThau",
+        "TenNhaThauDoiChieu",
+        "TenNhaThauTrungThau",
+        "TenQuyetDinhPheDuyetHSMT",
+        "TenQuyetDinhPheDuyetKeHoachLuaChonNhaThau",
+        "TenVietTatDonViTrinh",
+        "Thang",
+        "ThoiGianBatDauToChucLuaChonNhaThau",
+        "ThoiGianDangTaiKHLCNT",
+        "ThoiGianDangTaiTBMTVaPhatHanhHSMT",
+        "ThoiGianDanhGiaHSDT",
+        "ThoiGianDoiChieuTaiLieu",
+        "ThoiGianLamRoHSMT",
+        "ThoiGianMoThau",
+        "ThoiGianRaBBDCTL",
+        "ThoiGianRaBCDG",
+        "ThoiGianSuaDoiEHSMT",
+        "ThoiGianThucHienGoiThau",
+        "ThoiGianThucHienHD",
+        "ThoiGianThucHienHopDong",
+        "ThoiGianToChucLuaChonNhaThau",
+        "TuyChonMuaThem",
+        "VanDePhatSinhKhiDoiChieu",
+        "XepHangCuaNhaThauDoiChieu",
+        "XuLyTinhHuongTrongDanhGia",
+        "YKienBenMoiThauVeBaoCao",
+        "{LoaiHopDong",
+        "{ThoiDiemDongThau"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/ChiDinhThau/Biên bản hoàn thiện hợp đồng.docx",
+      "bytes": 518129,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVu",
+        "DaiDienNhaThau",
+        "DiaChi",
+        "Diadanh",
+        "GiaTriHopDongBangSo",
+        "MaNganHangCDT",
+        "MaNganHangNT",
+        "MaSoThueCDT",
+        "NganHangCDT",
+        "NganHangNT",
+        "Ngay",
+        "NhaThau",
+        "SoDienThoai",
+        "SoTaiKhoanCDT",
+        "SoTaiKhoanNT",
+        "TenDuAn",
+        "TenGoiThau",
+        "nam",
+        "thang",
+        "{LoaiHopDong"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/ChiDinhThau/Hợp đồng.docx",
+      "bytes": 46486,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienNhaThau",
+        "DaiDienChuDauTu",
+        "DiaChiChuDauTu",
+        "DiaChiNhaThau",
+        "Diadanh",
+        "GiaTriHopDongBangChu",
+        "GiaTriHopDongBangSo",
+        "MaSoNganHangChuDauTu",
+        "MaSoNganHangNhaThau",
+        "MaSoThueChuDauTu",
+        "MaSoThueNhaThau",
+        "NganHangChuDauTu",
+        "NganHangNhaThau",
+        "Ngay",
+        "NhaThau",
+        "SanPhamGoiThau",
+        "SoDienThoaiChuDauTu",
+        "SoDienThoaiNhaThau",
+        "SoLuong",
+        "SoNgayThucHienHopDong",
+        "SoTaiKhoanChuDauTu",
+        "SoTaiKhoanNhaThau",
+        "TenDuAn",
+        "TenGoiThau",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/ChiDinhThau/Quyết định phê duyệt KQLCNT.docx",
+      "bytes": 1145686,
+      "placeholders": [
+        "CanCuVanBanPhapLy",
+        "ChuDauTu",
+        "DaiDienChuDauTu",
+        "Diadanh",
+        "DonViMoi",
+        "DonViTrinh",
+        "GiaTriDuToanDuocDuyet",
+        "GiaTrungThau",
+        "LoaiHopDong",
+        "MaSoThueNhaThau",
+        "Ngay",
+        "NhaThau",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenVietTatChuDauTu",
+        "TenVietTatDonViTrinh",
+        "ThoiGianThucHienGoiThau",
+        "ThoiGianThucHienHopDong",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/ChiDinhThau/Thư mời hoàn thiện hợp đồng.docx",
+      "bytes": 57977,
+      "placeholders": [
+        "CanCuVanBanPhapLy",
+        "ChuDauTu",
+        "ChucVu",
+        "DaiDien",
+        "DiaChi",
+        "DiaChiChuDauTu",
+        "DiaDanh",
+        "DienThoai",
+        "DonViMoi",
+        "GiaTriHopDongBangChu",
+        "GiaTriHopDongBangSo",
+        "MaSoThue",
+        "NamThucHienHopDong",
+        "Ngay",
+        "NhaThau",
+        "SanPhamGoiThau",
+        "SoLuong",
+        "SoNgayThucHienHopDong",
+        "SoTaiKhoan",
+        "SoTaiKhoanCDT",
+        "TaiNganHang",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenVietTatChuDauTu",
+        "TenVietTatNhaThau",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/ChiDinhThau/Tờ trình phê duyệt KQLCNT.docx",
+      "bytes": 34360,
+      "placeholders": [
+        "CanCuVanBanPhapLy",
+        "ChuDauTu",
+        "CoKhongApDung",
+        "CoQuanCapMaSoThue",
+        "DaiDienChuDauTu",
+        "DiaChiNhaThau",
+        "Diadanh",
+        "DonViTrinh",
+        "GhiChuThoiGian",
+        "GiaTriHopDongBangChu",
+        "GiaTriHopDongBangSo",
+        "MaSoThueNhaThau",
+        "Ngay",
+        "NgayCapMaSoThueNhaThau",
+        "NguonVon",
+        "NhaThau",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenVietTatDonViTrinh",
+        "TenVietTatNhaThau",
+        "ThoiGianBatDauToChucLuaChonNhaThau",
+        "ThoiGianLuaChonNhaThau",
+        "ThoiGianThucHienGoiThau",
+        "ThoiGianThucHienHopDong",
+        "nam",
+        "thang",
+        "{LoaiHopDong"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/dat-sach/dat-sach-docx-generator.ts"
+      ],
+      "path": "FileMau/DatSach/giay_de_nghi_in.docx",
+      "bytes": 28102,
+      "placeholders": [
+        "BBT",
+        "BanBienTap",
+        "DeNghiNoiIn",
+        "GhiChu",
+        "KhoSach",
+        "Nam",
+        "NamXB",
+        "Ngay",
+        "SLDeNghiIn",
+        "SoLuongTon",
+        "SoTrang",
+        "TacGia",
+        "TenSach",
+        "Thang",
+        "ThoiGianCanSach",
+        "VuKHTKBT"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/dat-sach/dat-sach-docx-generator.ts"
+      ],
+      "path": "FileMau/DatSach/phieu_chi_dinh_co_so_in.docx",
+      "bytes": 28649,
+      "placeholders": [
+        "BBT",
+        "CoQuan",
+        "CoSoIn",
+        "GiaTriHopDong",
+        "KhoSach",
+        "Nam",
+        "Ngay",
+        "PhuongThuc",
+        "SoLuongIn",
+        "SoPhieu",
+        "SoTrang",
+        "TacGia",
+        "TenSach",
+        "Thang",
+        "ThongSoKyThuat"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/dat-sach/dat-sach-docx-generator.ts"
+      ],
+      "path": "FileMau/DatSach/quyet_dinh.docx",
+      "bytes": 28085,
+      "placeholders": [
+        "CoSoIn",
+        "DoiTacLienKetXuatBan",
+        "MaSoCachTieuChuanQuocTe - ISBN",
+        "Nam",
+        "Ngay",
+        "NgonNgu",
+        "So",
+        "SoLuongIn",
+        "SoTrangCuaXuatBanPhamIn",
+        "TacGia",
+        "TenBienTapVien",
+        "Thang",
+        "khuonKho"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/DauThauRongRai/Hợp đồng.docx",
+      "bytes": 1254867,
+      "placeholders": [
+        "BaoHanh",
+        "BoiThuongThietHai",
+        "CacDichVuBaoGom",
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienNhaThau",
+        "DaiDienChuDauTu",
+        "DaiDienNhaThau",
+        "DanhSachChungTuCungCap",
+        "DanhSachNhaThauPhu",
+        "DiaChiChuDauTu",
+        "DiaChiNhaThau",
+        "DiaDanh",
+        "DiaDiemBaoHanh",
+        "DiaDiemKiemTraThuNghiem",
+        "DongGoiHangHoa",
+        "GiaHDBangChu",
+        "GiaHDBangSo",
+        "GiaTriBaoDamThucHienHD",
+        "HieuLucHD",
+        "HoSoThanhToan",
+        "KiemTraThuNghiemHangHoa",
+        "LoaiHopDong",
+        "MaSoThueChuDauTu",
+        "MaSoThueNhaThau",
+        "MucPhatToiDa",
+        "NamKyHD",
+        "NhaThau",
+        "NoiDungBaoHiem",
+        "SoDienThoaiChuDauTu",
+        "SoDienThoaiNhaThau",
+        "SoLuongHDCuaChuDauTu",
+        "SoLuongHDCuaNhaThau",
+        "SoTienBaoDamBangChu",
+        "SoTienBaoDamBangSo",
+        "SoTienPhatViPhamHD",
+        "SoTienThanhToanBangChu",
+        "SoTienThanhToanBangSo",
+        "TamUng",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenQuyetDinhPheDuyetKeHoachLuaChonNhaThau",
+        "ThanhPhanHDVaThuTuUuTienPhapLy",
+        "ThanhToan",
+        "ThoiGianKyHĐ",
+        "ThoiGianThucHienHD",
+        "ThoiHanBaoHanh",
+        "ThoiHanCuThe",
+        "ThoiHanDeTrinhToaAn",
+        "ThoiHanHoanTraBaoDam",
+        "ThoiHanNopBaoDam",
+        "ThoiHanSuaChuaKhacPhuc",
+        "ThoiHanThanhToan",
+        "ThongTinTaiKhoanChuDauTu",
+        "ThongTinTaiKhoanNhaThau",
+        "TongGiaTriHopDongBangChu",
+        "TongGiaTriHopDongBangSo",
+        "TongSoLuongInHD",
+        "TyLePhanTramBaoDam",
+        "TyLePhatMoiTuan",
+        "TyLeThanhToan",
+        "TyLeThanhToanTietKiem",
+        "{LoaiHopDong",
+        "{MaSoHD"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/DauThauRongRai/Quyết định lựa chọn nhà thầu.docx",
+      "bytes": 762267,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "DaiDienChuDauTu",
+        "DiemKyThuat",
+        "DonViDuocGiao",
+        "GiaDanhGia",
+        "GiaDuThau",
+        "GiaDuThauSauHieuChinh",
+        "GiaGoiThauBangChu",
+        "GiaGoiThauBangSo",
+        "GiaTrungThau",
+        "HinhThucLuaChonNhaThau",
+        "LydoKhongTrungThau",
+        "MaSoThueNhaThau",
+        "NoiDungKhac",
+        "Phan/LoNhaThauThamDu",
+        "SoTBMT",
+        "TenCacVanBanPhapLyLienQuan",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenKeHoachLuaChonNhaThau",
+        "TenNhaThauKhongTrung Thau",
+        "TenNhaThauTrung Thau",
+        "TenQuyetDinhPheDuyetKeHoachLuaChonNhaThau",
+        "ThoiGianThucHienGoiThau",
+        "ThoiGianThucHienHD",
+        "VietTatNoiLuuVanBan",
+        "{LoaiHopDong"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/DauThauRongRai/Quyết định phê duyệt hồ sơ mời thầu.docx",
+      "bytes": 30083,
+      "placeholders": [
+        "ChucVuDaiDienChuDauTu",
+        "DaiDienChuDauTu",
+        "DonViDuocGiao",
+        "TenCacVanBanPhapLyLienQuan",
+        "TenChuDauTu",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenKeHoachLuaChonNhaThau",
+        "ThoiGianToTrinhPheDuyetHSMT"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/DauThauRongRai/Tờ trình phê duyệt HSMT.docx",
+      "bytes": 752055,
+      "placeholders": [
+        "CachThucLamViecCuaToChuyenGia",
+        "ChuDauTu",
+        "ChucVuTrongTCG",
+        "DiaDanh",
+        "GiaGoiThauBangSo",
+        "HinhThucPhuongThucLuaChonNhaThau",
+        "HoVaTenThanhVienTCG",
+        "LyDoBaoLuu",
+        "MaSoQuyetDinhLapHSMT",
+        "MaSoToTrinhPheDuyetHSMT",
+        "Nam",
+        "Ngay",
+        "NguonVon",
+        "NoiDungHSMTBaoLuu",
+        "PhanCongCongViec",
+        "STT",
+        "TenCacVanBanPhapLyLienQuan",
+        "TenChuDauTu/DonViTuVanDauThau",
+        "TenChuyenGia1",
+        "TenChuyenGia2",
+        "TenChuyenGia3",
+        "TenDonViTuVanDauThau",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenKeHoachLuaChonNhaThau",
+        "TenQuyetDinhPheDuyetKeHoachLuaChonNhaThau",
+        "Tendonvicuatochuyengia",
+        "Thang",
+        "ThoiGianKyHĐ",
+        "ThoiGianThucHienGoiThau",
+        "ThoiGianToChucLuaChonNhaThau",
+        "TomTatNoiDungHSMT",
+        "TuyChonMuaThem",
+        "YKienBaoLuu",
+        "YKienBaoLuuTongQuat",
+        "{LoaiHopDong",
+        "{MaSoHD"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/contractor-selection/lcnt-docx-generator.ts"
+      ],
+      "path": "FileMau/DauThauRongRai/Tờ trình phê duyệt KQLCNT.docx",
+      "bytes": 42381,
+      "placeholders": [
+        "CacVanDeKhacKhiMoThau",
+        "ChucDanhNguoiKy",
+        "DaiDienChuDauTu",
+        "DanhGiaKyThuat",
+        "DanhGiaNangLucKinhNghiem",
+        "DanhGiaTinhHopLe",
+        "DanhSachNhaThauBiLoai",
+        "DiaDanh",
+        "DonViLapBCDG",
+        "DonViTrinh",
+        "GiaDeNghiTrungThau",
+        "GiaDuThau",
+        "GiaDuThauSauHieuChinh",
+        "GiaGoiThauBangSo",
+        "GiaTrungThau",
+        "HinhThucPhuongThucLuaChonNhaThau",
+        "HoVaTenNguoiKy",
+        "KetQuaDoiChieuTaiLieu",
+        "KetQuaThuongThaoHopDong",
+        "LoaiHopDong",
+        "LyDoNhaThauBiLoai",
+        "MaSoBBDCTL",
+        "MaSoBCDG",
+        "MaSoThueNhaThau",
+        "Nam",
+        "Ngay",
+        "NguonVon",
+        "NhaThauKhongTrungThau",
+        "NhaThauVuotQuaKyThuat",
+        "NhanXetTinhCanhTranhCongBangMinhBach",
+        "NhanXetTinhMinhBachCuaBenMoiThau",
+        "NoiDungHSMTChuaPhuHopVaBienPhapXuLy",
+        "NoiDungKhacCuaNhaThauTrungThau",
+        "QuaTrinhThuongThaoHopDong",
+        "STT",
+        "SoToTrinh",
+        "TenChuDauTu",
+        "TenDonViTrinh",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenNhaThau",
+        "TenNhaThauDeNghiTrungThau",
+        "TenNhaThauDoiChieu",
+        "TenNhaThauDuocDoiChieu",
+        "TenNhaThauTrungThau",
+        "TenQuyetDinhPheDuyetHSMT",
+        "TenQuyetDinhPheDuyetKeHoachLuaChonNhaThau",
+        "TenVietTatDonViTrinh",
+        "Thang",
+        "ThoiDiemDongThau",
+        "ThoiGianBatDauToChucLuaChonNhaThau",
+        "ThoiGianDangTaiKHLCNT",
+        "ThoiGianDangTaiTBMTVaPhatHanhHSMT",
+        "ThoiGianDanhGiaHSDT",
+        "ThoiGianLamRoHSMT",
+        "ThoiGianMoThau",
+        "ThoiGianRaBBDCTL",
+        "ThoiGianRaBCDG",
+        "ThoiGianSuaDoiEHSMT",
+        "ThoiGianThucHienGoiThau",
+        "ThoiGianThucHienHD",
+        "ThoiGianThucHienHopDong",
+        "ThoiGianToChucLuaChonNhaThau",
+        "TuyChonMuaThem",
+        "VanDePhatSinhKhiDoiChieu",
+        "XepHangCuaNhaThauDoiChieu",
+        "XuLyTinhHuongTrongDanhGia",
+        "YKienBenMoiThauVeBaoCao"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/documents/dutoan-docx-generator.ts"
+      ],
+      "path": "FileMau/DuToan/Quyết định phê duyệt dự toán.docx",
+      "bytes": 25211,
+      "placeholders": [
+        "ChuDauTu",
+        "DaiDienCacPhongBanLienQuan",
+        "DaiDienChuDauTu",
+        "DiaDanh",
+        "DiaDiemThucHien",
+        "DonViMuaSam",
+        "DuToanBangChu",
+        "DuToanBangSo",
+        "GhiChu1",
+        "GhiChu2",
+        "GiaTriSauThue1",
+        "GiaTriSauThue2",
+        "GiaTriTruocThue1",
+        "GiaTriTruocThue2",
+        "KyHieuChiPhi1",
+        "Nam",
+        "Ngay",
+        "NguonVon",
+        "NoiDungChiPhi1",
+        "NoiDungChiPhi2",
+        "PhongBanChuTriThuocDonViTrinh",
+        "PhongBanThuocDonViTrinh",
+        "SoQuyetDinh",
+        "SoToTrinh",
+        "TenCacVanBanPhapLyLienQuan",
+        "TenGoiThau",
+        "Thang",
+        "ThoiGianThucHien",
+        "ThueGTGT1",
+        "ThueGTGT2",
+        "VietTat PhongBanThuocDonViTrinh",
+        "VietTatChuDauTu"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/documents/dutoan-docx-generator.ts"
+      ],
+      "path": "FileMau/DuToan/Tờ trình phê duyệt dự toán.docx",
+      "bytes": 3908508,
+      "placeholders": [
+        "CacNoiDungKhac",
+        "CacPhongBanLienQuan",
+        "ChiPhi1BangChu",
+        "ChiPhi1BangSo",
+        "ChiPhi2BangChu",
+        "ChiPhi2BangSo",
+        "ChuDauTu",
+        "DiaDanh",
+        "DiaDiemThucHien",
+        "DonViMuaSam",
+        "DonViTrinh",
+        "DuToanBangChu",
+        "DuToanBangSo",
+        "GhiChu1",
+        "GhiChu2",
+        "GiaTriSauThue1",
+        "GiaTriSauThue2",
+        "GiaTriTruocThue1",
+        "GiaTriTruocThue2",
+        "KyHieuChiPhi1",
+        "Nam",
+        "Ngay",
+        "NguonVon",
+        "NoiDungChiPhi1",
+        "NoiDungChiPhi2",
+        "PhongBanThuocDonViTrinh",
+        "SoToTrinh",
+        "TenCacVanBanPhapLyLienQuan",
+        "TenDuAn",
+        "TenGoiThau",
+        "Thang",
+        "ThoiGianThucHien",
+        "ThueGTGT1",
+        "ThueGTGT2",
+        "VietTat PhongBanThuocDonViTrinh"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauPhiTuVan/Biên bản bàn giao dịch vụ.docx",
+      "bytes": 32659,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienBGChuDauTu",
+        "ChucVuDaiDienBGNhaThau",
+        "MaSoHopDong",
+        "NhaThau",
+        "SoLuongBBBGMoiBenGiu",
+        "SoLuongSanPhamBGBanCung",
+        "TenDaiDienBGChuDauTu",
+        "TenDaiDienBGNhaThau",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenSanPhamBanGiao",
+        "ThoiGianBBBG",
+        "ThoiGianKyHopDong",
+        "TongSoLuongBBBG"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauPhiTuVan/Biên bản nghiệm thu dịch vụ.docx",
+      "bytes": 36361,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienDonViLapBCKTKT",
+        "ChucVuDaiDienNhaThauTrienKhai",
+        "ChucVuGiamSatTrienKhai",
+        "ChucVuNhaThauTrienKhai",
+        "ChucVuTuVanQLDA",
+        "DaiDienChuDauTu",
+        "DaiDienDonViLapBCKTKT",
+        "DaiDienGiamSatTrienKhai",
+        "DaiDienNhaThauTrienKhai",
+        "DaiDienNhaThauTuVanThietKe",
+        "DaiDienTuVanQLDA",
+        "DiaDiemNT",
+        "Diadanh",
+        "DoiTuongNghiemThu",
+        "DonViGiamSatTrienKhai",
+        "DonViLapBCKTKT",
+        "DonViTuVanQLDA",
+        "DonViTuVanThietKe",
+        "GioBatDauNTVHT",
+        "GioKetThucNT",
+        "KetLuanNT",
+        "NamBatDauNT",
+        "NamKetThucNT",
+        "Ngay",
+        "NgayBatDauNT",
+        "NgayKetThucNT",
+        "NhaThauTrienKhai",
+        "PhanCongViecNT",
+        "TaiLieuCanCuNghiemThu",
+        "TenDuAn",
+        "TenGoiThau",
+        "ThangBatDauNT",
+        "ThangKetThucNT",
+        "TongSoLuongBBNT",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauPhiTuVan/Biên bản thanh lý hợp đồng.docx",
+      "bytes": 784053,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienNhaThau",
+        "DaiDienChuDauTu",
+        "DaiDienNhaThau",
+        "DiaChiChuDauTu",
+        "DiaChiNhaThau",
+        "DienThoaiChuDauTu",
+        "DienThoaiNhaThau",
+        "GiaTriThanhLyBangChu",
+        "GiaTriThanhLyBangSo",
+        "MaSoThueChuDauTu",
+        "MaSoThueNhaThau",
+        "NhaThau",
+        "SoLuongBBTLHDBenA",
+        "SoLuongBBTLHDBenB",
+        "SoTienTamUngBangSo",
+        "TenDuAn",
+        "TenGoiThau",
+        "ThoiGianBBBG",
+        "ThoiGianBBNT",
+        "ThoiGianBBTLHD",
+        "ThoiGianKyHD",
+        "ThongTinTaiKhoanChuDauTu",
+        "ThongTinTaiKhoanNhaThau",
+        "TongSoLuongBBTLHD",
+        "{MaSoHD"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauPhiTuVan/Biên bản vận hành thử.docx",
+      "bytes": 31758,
+      "placeholders": [
+        "CacChucNangTheoThietKe",
+        "CacChucNangThucTeDatDuoc",
+        "CanBoGiamSatThiCong",
+        "CanBoThiCong",
+        "CanBoThietKe",
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienDVSD",
+        "DaiDienChuDauTu",
+        "DaiDienDonViQLSD",
+        "DanhGiaChatLuongKiemThu",
+        "DiaDanh",
+        "DiaDiemNTVHT",
+        "DonViDuocGiaoQLSD",
+        "DonViThiCong",
+        "DonViTuVanGiamSatThiCong",
+        "DonViTuVanThietKe",
+        "GioBatDauNTVHT",
+        "GioKetThucNTVHT",
+        "NamBatDauNTVHT",
+        "NamKetThucNTVHT",
+        "NamVHT",
+        "NgayBatDauKiemThu",
+        "NgayBatDauNTVHT",
+        "NgayKetThucKiemThu",
+        "NgayKetThucNTVHT",
+        "NgayVHT",
+        "NoiDungNghiemThu",
+        "TaiLieuCanCuNghiemThu",
+        "TenDuAn",
+        "TenGoiThau",
+        "ThangBatDauNTVHT",
+        "ThangKetThucNTVHT",
+        "ThangVHT",
+        "Y KienKhac"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauPhiTuVan/Mẫu 08A.docx",
+      "bytes": 32864,
+      "placeholders": [
+        "ChuDauTu",
+        "DiaDanh",
+        "DonGiaHDBangSo",
+        "GiaHDBangChu",
+        "GiaHDBangSo",
+        "GiaTriThanhToanTamUng",
+        "GiaTriThanhToanTrucTiep",
+        "MaDonVi",
+        "MaHieu",
+        "MaNguon",
+        "MaSoHopDong",
+        "Ngay",
+        "NhaThau",
+        "So",
+        "SoDeNghiThanhToanKyNay",
+        "SoDuTamUngKyTruoc",
+        "TenDuAn",
+        "TenGoiThau",
+        "ThoiGianKyHopDong",
+        "ThoiGianNghiemThu",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/Biên bản kiểm tra Vật tư.docx",
+      "bytes": 31903,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienDonViLienQuanKhac",
+        "ChucVuDaiDienGiamSatTrienKhai",
+        "ChucVuDaiDienNhaThauTrienKhai",
+        "ChucVuDaiDienTuVanThietKe",
+        "DaiDienChuDauTu",
+        "DaiDienDonViLienQuanKhac",
+        "DaiDienGiamSatTrienKhai",
+        "DaiDienNhaThauTrienKhai",
+        "DaiDienTuVanThietKe",
+        "DiaChiChuDauTu",
+        "Diadanh",
+        "DonViGiamSatTrienKhai",
+        "DonViLienQuanKhac",
+        "DonViTuVanThietKe",
+        "GioBatDauKiemTraVatTu",
+        "GioKetThucKiemTraVatTu",
+        "NamBatDauKiemTraVatTu",
+        "NamKetThucKiemTraVatTu",
+        "Ngay",
+        "NgayBatDauKiemTraVatTu",
+        "NgayKetThucKiemTraVatTu",
+        "NhaThauTrienKhai",
+        "SoLuongBBKiemTraVatTuBenA",
+        "SoLuongBBKiemTraVatTuBenB",
+        "TenGoiThau",
+        "ThangBatDauKiemTraVatTu",
+        "ThangKetThucKiemTraVatTu",
+        "ThongTinChungTu",
+        "ThongTinThongSoKyThuat",
+        "TongSoLuongBBKiemTraVatTu",
+        "YKienKienNghiDeXuat",
+        "YeuCauSuaChuaKhac",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/Biên bản kiểm tra năng lực triển khai.docx",
+      "bytes": 30612,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienDonViLienQuanKhac",
+        "ChucVuDaiDienGiamSatTrienKhai",
+        "ChucVuDaiDienNhaThauTrienKhai",
+        "ChucVuDaiDienTuVanThietKe",
+        "DaiDienChuDauTu",
+        "DaiDienDonViLienQuanKhac",
+        "DaiDienGiamSatTrienKhai",
+        "DaiDienNhaThauTrienKhai",
+        "DaiDienTuVanThietKe",
+        "DiaChiChuDauTu",
+        "Diadanh",
+        "DonViGiamSatTrienKhai",
+        "DonViLienQuanKhac",
+        "DonViTuVanThietKe",
+        "GioBatDauKiemTraNangLucTrienKhai",
+        "GioKetThucKiemTraNangLucTrienKhai",
+        "NamBatDauKiemTraNangLucTrienKhai",
+        "NamKetThucKiemTraNangLucTrienKhai",
+        "Ngay",
+        "NgayBatDauKiemTraNangLucTrienKhai",
+        "NgayKetThucKiemTraNangLucTrienKhai",
+        "NhaThauTrienKhai",
+        "NoiDungKiemTraNangLucTrienKhai",
+        "SoLuongBBKiemTraNangLucTrienKhaiBenA",
+        "SoLuongBBKiemTraNangLucTrienKhaiBenB",
+        "TenGoiThau",
+        "ThangBatDauKiemTraNangLucTrienKhai",
+        "ThangKetThucKiemTraNangLucTrienKhai",
+        "TongSoLuongBBKiemTraNangLucTrienKhai",
+        "YKienKienNghiDeXuat",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/Biên bản kiểm tra điều kiện triển khai.docx",
+      "bytes": 30227,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienDonViLienQuanKhac",
+        "ChucVuDaiDienGiamSatTrienKhai",
+        "ChucVuDaiDienNhaThauTrienKhai",
+        "ChucVuDaiDienTuVanThietKe",
+        "DaiDienChuDauTu",
+        "DaiDienDonViLienQuanKhac",
+        "DaiDienGiamSatTrienKhai",
+        "DaiDienNhaThauTrienKhai",
+        "DaiDienTuVanThietKe",
+        "DiaChiChuDauTu",
+        "Diadanh",
+        "DonViGiamSatTrienKhai",
+        "DonViLienQuanKhac",
+        "DonViTuVanThietKe",
+        "GioBatDauKiemTraDieuKienTrienKhai",
+        "GioKetThucKiemTraDieuKienTrienKhai",
+        "NamBatDauKiemTraDieuKienTrienKhai",
+        "NamKetThucKiemTraDieuKienTrienKhai",
+        "Ngay",
+        "NgayBatDauKiemTraDieuKienTrienKhai",
+        "NgayKetThucKiemTraDieuKienTrienKhai",
+        "NhaThauTrienKhai",
+        "NoiDungHoSoThietKe",
+        "NoiDungHopDong",
+        "NoiDungMatBang",
+        "NoiDungTienDoChiTiet",
+        "SoLuongBBKiemTraDieuKienTrienKhaiBenA",
+        "SoLuongBBKiemTraDieuKienTrienKhaiBenB",
+        "TenGoiThau",
+        "ThangBatDauKiemTraDieuKienTrienKhai",
+        "ThangKetThucKiemTraDieuKienTrienKhai",
+        "TongSoLuongBBKiemTraDieuKienTrienKhai",
+        "YKienKienNghiDeXuat",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/Biên bản nghiệm thu cài đặt.docx",
+      "bytes": 32637,
+      "placeholders": [
+        "CacYeuCauYKienKhac",
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienDonViLienQuanKhac",
+        "ChucVuDaiDienGiamSatTrienKhai",
+        "ChucVuDaiDienNhaThauTrienKhai",
+        "ChucVuDaiDienQuanLySuDung",
+        "ChucVuDaiDienTuVanThietKe",
+        "DaiDienChuDauTu",
+        "DaiDienDonViLienQuanKhac",
+        "DaiDienGiamSatTrienKhai",
+        "DaiDienNhaThauTrienKhai",
+        "DaiDienQuanLySuDung",
+        "DaiDienTuVanThietKe",
+        "DiaChiChuDauTu",
+        "Diadanh",
+        "DoiTuongNghiemThuCaiDat",
+        "DonViGiamSatTrienKhai",
+        "DonViLienQuanKhac",
+        "DonViQuanLySuDung",
+        "DonViTuVanThietKe",
+        "GioBatDauNghiemThuCaiDat",
+        "GioKetThucNghiemThuCaiDat",
+        "KetLuanNghiemThu",
+        "KetQuaNghiemThuChatLuong",
+        "KetQuaNghiemThuKhoiLuong",
+        "KetQuaNghiemThuTienDo",
+        "NamBatDauNghiemThuCaiDat",
+        "NamKetThucNghiemThuCaiDat",
+        "Ngay",
+        "NgayBatDauNghiemThuCaiDat",
+        "NgayKetThucNghiemThuCaiDat",
+        "NhaThauTrienKhai",
+        "SoLuongBBNghiemThuCaiDatBenA",
+        "SoLuongBBNghiemThuCaiDatBenB",
+        "TaiLieuCanCuNghiemThu",
+        "TenGoiThau",
+        "ThangBatDauNghiemThuCaiDat",
+        "ThangKetThucNghiemThuCaiDat",
+        "TongSoLuongBBNghiemThuCaiDat",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/Biên bản nghiệm thu tổng thể.docx",
+      "bytes": 32861,
+      "placeholders": [
+        "CacYeuCauYKienKhac",
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienDonViLienQuanKhac",
+        "ChucVuDaiDienGiamSatTrienKhai",
+        "ChucVuDaiDienNhaThauTrienKhai",
+        "ChucVuDaiDienQuanLySuDung",
+        "ChucVuDaiDienTuVanThietKe",
+        "DaiDienChuDauTu",
+        "DaiDienDonViLienQuanKhac",
+        "DaiDienGiamSatTrienKhai",
+        "DaiDienNhaThauTrienKhai",
+        "DaiDienQuanLySuDung",
+        "DaiDienTuVanThietKe",
+        "DiaChiChuDauTu",
+        "Diadanh",
+        "DonViGiamSatTrienKhai",
+        "DonViLienQuanKhac",
+        "DonViQuanLySuDung",
+        "DonViTuVanThietKe",
+        "GioBatDauNghiemThuTongThe",
+        "GioKetThucNghiemThuTongThe",
+        "KetLuanNghiemThuTongThe",
+        "MaSoHopDong",
+        "NamBatDauNghiemThuTongThe",
+        "NamKetThucNghiemThuTongThe",
+        "Ngay",
+        "NgayBatDauNghiemThuTongThe",
+        "NgayKetThucNghiemThuTongThe",
+        "NghiemThuChatLuong",
+        "NghiemThuKhoiLuong",
+        "NghiemThuTienDo",
+        "NhaThau",
+        "NhaThauTrienKhai",
+        "SoLuongBBNghiemThuTongTheBenA",
+        "SoLuongBBNghiemThuTongTheBenB",
+        "TaiLieuCanCuNghiemThu",
+        "TenGoiThau",
+        "ThangBatDauNghiemThuTongThe",
+        "ThangKetThucNghiemThuTongThe",
+        "ThoiGianKyHopDong",
+        "TongSoLuongBBNghiemThuTongThe",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/Biên bản nghiệm thu đào tạo.docx",
+      "bytes": 34329,
+      "placeholders": [
+        "CacYeuCauYKienKhacDaoTao",
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienDonViLienQuanKhac",
+        "ChucVuDaiDienGiamSatTrienKhai",
+        "ChucVuDaiDienNhaThauTrienKhai",
+        "ChucVuDaiDienQuanLySuDung",
+        "ChucVuDaiDienTuVanThietKe",
+        "DaiDienChuDauTu",
+        "DaiDienDonViLienQuanKhac",
+        "DaiDienGiamSatTrienKhai",
+        "DaiDienNhaThauTrienKhai",
+        "DaiDienQuanLySuDung",
+        "DaiDienTuVanThietKe",
+        "DiaChiChuDauTu",
+        "Diadanh",
+        "DoiTuongNghiemThuDaoTao",
+        "DonViGiamSatTrienKhai",
+        "DonViLienQuanKhac",
+        "DonViQuanLySuDung",
+        "DonViTuVanThietKe",
+        "GioBatDauNghiemThuDaoTao",
+        "GioKetThucNghiemThuDaoTao",
+        "KetLuanNghiemThuDaoTao",
+        "NamBatDauNghiemThuDaoTao",
+        "NamKetThucNghiemThuDaoTao",
+        "Ngay",
+        "NgayBatDauNghiemThuDaoTao",
+        "NgayKetThucNghiemThuDaoTao",
+        "NghiemThuChatLuongDaoTao",
+        "NghiemThuKhoiLuongDaoTao",
+        "NghiemThuTienDoDaoTao",
+        "NhaThauTrienKhai",
+        "SoLuongBBNghiemThuDaoTaoBenA",
+        "SoLuongBBNghiemThuDaoTaoBenB",
+        "TaiLieuCanCuNghiemThuDaoTao",
+        "TenGoiThau",
+        "ThangBatDauNghiemThuDaoTao",
+        "ThangKetThucNghiemThuDaoTao",
+        "TongSoLuongBBNghiemThuDaoTao",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/Biên bản thanh lý hợp đồng.docx",
+      "bytes": 784053,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienNhaThau",
+        "DaiDienChuDauTu",
+        "DaiDienNhaThau",
+        "DiaChiChuDauTu",
+        "DiaChiNhaThau",
+        "DienThoaiChuDauTu",
+        "DienThoaiNhaThau",
+        "GiaTriThanhLyBangChu",
+        "GiaTriThanhLyBangSo",
+        "MaSoThueChuDauTu",
+        "MaSoThueNhaThau",
+        "NhaThau",
+        "SoLuongBBTLHDBenA",
+        "SoLuongBBTLHDBenB",
+        "SoTienTamUngBangSo",
+        "TenDuAn",
+        "TenGoiThau",
+        "ThoiGianBBBG",
+        "ThoiGianBBNT",
+        "ThoiGianBBTLHD",
+        "ThoiGianKyHD",
+        "ThongTinTaiKhoanChuDauTu",
+        "ThongTinTaiKhoanNhaThau",
+        "TongSoLuongBBTLHD",
+        "{MaSoHD"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/Biên bản vận hành thử.docx",
+      "bytes": 34807,
+      "placeholders": [
+        "CacYKienKhacVanHanhThu",
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienDonViLienQuanKhac",
+        "ChucVuDaiDienGiamSatTrienKhai",
+        "ChucVuDaiDienNhaThauTrienKhai",
+        "ChucVuDaiDienQuanLySuDung",
+        "ChucVuDaiDienTuVanThietKe",
+        "DaiDienChuDauTu",
+        "DaiDienDonViLienQuanKhac",
+        "DaiDienGiamSatTrienKhai",
+        "DaiDienNhaThauTrienKhai",
+        "DaiDienQuanLySuDung",
+        "DaiDienTuVanThietKe",
+        "DiaChiChuDauTu",
+        "Diadanh",
+        "DonViGiamSatTrienKhai",
+        "DonViLienQuanKhac",
+        "DonViQuanLySuDung",
+        "DonViTuVanThietKe",
+        "GioBatDauNghiemThuVanHanhThu",
+        "GioKetThucNghiemThuVanHanhThu",
+        "KetLuanNghiemThuVanHanhThu",
+        "NamBatDauNghiemThuVanHanhThu",
+        "NamKetThucNghiemThuVanHanhThu",
+        "Ngay",
+        "NgayBatDauNghiemThuVanHanhThu",
+        "NgayKetThucNghiemThuVanHanhThu",
+        "NghiemThuChatLuongVanHanhThu",
+        "NghiemThuCongSuatVanHanh",
+        "NghiemThuKhoiLuongVanHanhThu",
+        "NghiemThuTienDoVanHanhThu",
+        "NhaThauTrienKhai",
+        "SoLuongBBNghiemThuVanHanhThuBenA",
+        "SoLuongBBNghiemThuVanHanhThuBenB",
+        "TaiLieuCanCuVanHanhThu",
+        "TenGoiThau",
+        "ThangBatDauNghiemThuVanHanhThu",
+        "ThangKetThucNghiemThuVanHanhThu",
+        "TongSoLuongBBNghiemThuVanHanhThu",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/Mẫu 08A.docx",
+      "bytes": 32890,
+      "placeholders": [
+        "ChuDauTu",
+        "Diadanh",
+        "DonGiaHDBangSo",
+        "GiaHDBangChu",
+        "GiaHDBangSo",
+        "GiaTriThanhToanTamUng",
+        "GiaTriThanhToanTrucTiep",
+        "MaDonVi",
+        "MaHieu",
+        "MaNguon",
+        "MaSoHopDong",
+        "Ngay",
+        "NhaThau",
+        "So",
+        "SoDeNghiThanhToanKyNay",
+        "SoDuTamUngKyTruoc",
+        "TenDuAn",
+        "TenGoiThau",
+        "ThoiGianKyHopDong",
+        "ThoiGianNghiemThu",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/NhatKy-CongTacTrienKhai.docx",
+      "bytes": 30866,
+      "placeholders": [
+        "CacNoiDungKhac",
+        "ChuDauTu",
+        "DaiDienChuDauTu",
+        "DaiDienDonViGiamSatTrienKhai",
+        "DaiDienDonViThietKeChiTiet",
+        "DaiDienNhaThauTrienKhai",
+        "DaiDienQLDA",
+        "DiaDiemTrienKhai",
+        "Diadanh",
+        "DonViGiamSatTrienKhai",
+        "MaSoHopDong",
+        "Ngay",
+        "NgayBatDauTrienKhaiTheoHD",
+        "NgayBatDauTrienKhaiThucTe",
+        "NgayKetThucTrienKhaiTheoHD",
+        "NgayKetThucTrienKhaiThucTe",
+        "NguoiPhuTrachTrienKhaiQuanLy",
+        "NhaThauTrienKhai",
+        "NoiDungCongTac",
+        "STT",
+        "SoLuongTrangNhatKyCongTac",
+        "SoTrangCuoiNhatKyCongTac",
+        "TenDuAn",
+        "TenGoiThau",
+        "ThoiGianKyHopDong",
+        "ThoiGianTrienKhai",
+        "ThongTinBanQLDAHoacToChucTuVanQLDA",
+        "YKienGiamSatTacGia",
+        "YKienGiamSatTrienKhai",
+        "nam",
+        "thang"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTrienKhai/Nhật ký giám sát triển khai.docx",
+      "bytes": 32230,
+      "placeholders": [
+        "CacNoiDungKhacNhatKyGiamSatCongTacTrienKhai",
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "DaiDienChuDauTu",
+        "DaiDienDonViGiamSatTrienKhai",
+        "DaiDienNhaThauTrienKhai",
+        "DiaChiChuDauTu",
+        "DiaDanh",
+        "DonViGiamSatTrienKhai",
+        "MaSoHopDong",
+        "NamNhatKycongTacTrienKhai",
+        "NgayKetThucTheoHD",
+        "NgayKetThucThucTe",
+        "NguoiPhuTrachTrienKhai1",
+        "NguoiPhuTrachTrienKhai2",
+        "NhaThau",
+        "NhaThauTrienKhai",
+        "NoiDungGiamSatTrienKhai",
+        "STT",
+        "TenDuToan",
+        "TenGoiThau",
+        "TenNhaThau",
+        "ThoiGianKyHopDong",
+        "ThoiGianLapNhatKyGiamSatTrienKhai",
+        "ThoiGianTrienKhai"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTuVan/Biên bản bàn giao sản phẩm tư vấn.docx",
+      "bytes": 36567,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienBGChuDauTu",
+        "ChucVuDaiDienBGNhaThau",
+        "MaSoHopDong",
+        "NhaThau",
+        "SoLuongBBBGMoiBenGiu",
+        "SoLuongSanPhamBanCung",
+        "TenDaiDienBGChuDauTu",
+        "TenDaiDienBGNhaThau",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenSanPhamBanGiao",
+        "ThoiGianBBBG",
+        "ThoiGianKyHopDong",
+        "TongSoLuongBBBG"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTuVan/Biên bản nghiệm thu sản phẩm tư vấn.docx",
+      "bytes": 36410,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienNhaThau",
+        "DaiDienChuDauTu",
+        "DaiDienNhaThau",
+        "DiaChiChuDauTu",
+        "DiaChiNhaThau",
+        "DienThoaiChuDauTu",
+        "MaSoHopDong",
+        "MaSoNganHangChuDauTu",
+        "MaSoThueChuDauTu",
+        "MaSoThueNhaThau",
+        "NhaThau",
+        "SanPhamBG",
+        "SoDienThoaiNhaThau",
+        "SoLuongBBNTCuaChuDauTu",
+        "SoLuongBBNTCuaNhaThau",
+        "SoLuongSanPham",
+        "TenDuAn",
+        "TenGoiThau",
+        "ThoiGianKyHopDong",
+        "ThoiGianNghiemThu",
+        "ThongTinTaiKhoanChuDauTu",
+        "ThongTinTaiKhoanNhaThau",
+        "TongSoLuongBBNT"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTuVan/Biên bản thanh lý hợp đồng.docx",
+      "bytes": 411183,
+      "placeholders": [
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienNhaThau",
+        "DaiDienChuDauTu",
+        "DaiDienNhaThau",
+        "DiaChiChuDauTu",
+        "DiaChiNhaThau",
+        "DienThoaiChuDauTu",
+        "DienThoaiNhaThau",
+        "GiaTriThanhLyBangChu",
+        "GiaTriThanhLyBangSo",
+        "MaSoThueChuDauTu",
+        "MaSoThueNhaThau",
+        "Ngay",
+        "NhaThau",
+        "SoLuongBBTLHDBenA",
+        "SoLuongBBTLHDBenB",
+        "SoTienTamUngBangSo",
+        "TenDuAn",
+        "TenGoiThau",
+        "ThoiGianBBBG",
+        "ThoiGianBBNT",
+        "ThoiGianKyHD",
+        "ThongTinTaiKhoanChuDauTu",
+        "ThongTinTaiKhoanNhaThau",
+        "TongSoLuongBBTLHD",
+        "nam",
+        "thang",
+        "{MaSoHD"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/payment/payment-docx-generator.ts"
+      ],
+      "path": "FileMau/GoiThauTuVan/Mẫu 08A.docx",
+      "bytes": 32721,
+      "placeholders": [
+        "ChuDauTu",
+        "DiaDanh",
+        "DonGiaHDBangSo",
+        "GiaHDBangChu",
+        "GiaHDBangSo",
+        "GiaTriThanhToanTamUng",
+        "GiaTriThanhToanTrucTiep",
+        "MaDonVi",
+        "MaHieu",
+        "MaNguon",
+        "MaSoHopDong",
+        "Nam",
+        "Ngay",
+        "NhaThau",
+        "So",
+        "SoDeNghiThanhToanKyNay",
+        "SoDuTamUngKyTruoc",
+        "TenDuAn",
+        "TenGoiThau",
+        "Thang",
+        "ThoiGianKyHopDong",
+        "ThoiGianNghiemThu"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/bid-participation/bid-docx-generator.ts"
+      ],
+      "path": "FileMau/NhaThau-ThamDuThau/Hợp đồng thực hiện.docx",
+      "bytes": 1254867,
+      "placeholders": [
+        "BaoHanh",
+        "BoiThuongThietHai",
+        "CacDichVuBaoGom",
+        "ChuDauTu",
+        "ChucVuDaiDienChuDauTu",
+        "ChucVuDaiDienNhaThau",
+        "DaiDienChuDauTu",
+        "DaiDienNhaThau",
+        "DanhSachChungTuCungCap",
+        "DanhSachNhaThauPhu",
+        "DiaChiChuDauTu",
+        "DiaChiNhaThau",
+        "DiaDanh",
+        "DiaDiemBaoHanh",
+        "DiaDiemKiemTraThuNghiem",
+        "DongGoiHangHoa",
+        "GiaHDBangChu",
+        "GiaHDBangSo",
+        "GiaTriBaoDamThucHienHD",
+        "HieuLucHD",
+        "HoSoThanhToan",
+        "KiemTraThuNghiemHangHoa",
+        "LoaiHopDong",
+        "MaSoThueChuDauTu",
+        "MaSoThueNhaThau",
+        "MucPhatToiDa",
+        "NamKyHD",
+        "NhaThau",
+        "NoiDungBaoHiem",
+        "SoDienThoaiChuDauTu",
+        "SoDienThoaiNhaThau",
+        "SoLuongHDCuaChuDauTu",
+        "SoLuongHDCuaNhaThau",
+        "SoTienBaoDamBangChu",
+        "SoTienBaoDamBangSo",
+        "SoTienPhatViPhamHD",
+        "SoTienThanhToanBangChu",
+        "SoTienThanhToanBangSo",
+        "TamUng",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenQuyetDinhPheDuyetKeHoachLuaChonNhaThau",
+        "ThanhPhanHDVaThuTuUuTienPhapLy",
+        "ThanhToan",
+        "ThoiGianKyHĐ",
+        "ThoiGianThucHienHD",
+        "ThoiHanBaoHanh",
+        "ThoiHanCuThe",
+        "ThoiHanDeTrinhToaAn",
+        "ThoiHanHoanTraBaoDam",
+        "ThoiHanNopBaoDam",
+        "ThoiHanSuaChuaKhacPhuc",
+        "ThoiHanThanhToan",
+        "ThongTinTaiKhoanChuDauTu",
+        "ThongTinTaiKhoanNhaThau",
+        "TongGiaTriHopDongBangChu",
+        "TongGiaTriHopDongBangSo",
+        "TongSoLuongInHD",
+        "TyLePhanTramBaoDam",
+        "TyLePhatMoiTuan",
+        "TyLeThanhToan",
+        "TyLeThanhToanTietKiem",
+        "{LoaiHopDong",
+        "{MaSoHD"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/bid-participation/bid-docx-generator.ts"
+      ],
+      "path": "FileMau/NhaThau-ThamDuThau/Quyết định Phê duyệt HSDT.docx",
+      "bytes": 23723,
+      "placeholders": [
+        "BoPhanChuyenTrach",
+        "BoPhanTrinh",
+        "ChucDanhNguoiKy",
+        "DiaDanh",
+        "GiaDuThauBangChu",
+        "GiaDuThauBangSo",
+        "GiaTriBaoDam",
+        "HieuLucHSDT",
+        "HinhThucBaoDam",
+        "HoTenNguoiKy",
+        "Nam",
+        "Ngay",
+        "NgayBanHanhHSMT",
+        "SoHSMT",
+        "SoQuyetDinh",
+        "SoToTrinh",
+        "TenBenMoiThau",
+        "TenCongTy",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenVietTatCongTy",
+        "Thang",
+        "ThoiGianThucHien",
+        "ThoiGianTrinh"
+      ],
+      "errors": []
+    },
+    {
+      "generatorReferences": [
+        "backend/src/bid-participation/bid-docx-generator.ts"
+      ],
+      "path": "FileMau/NhaThau-ThamDuThau/Tờ trình xin ý kiến.docx",
+      "bytes": 17283,
+      "placeholders": [
+        "BanLanhDaoNhaThau",
+        "ChucDanhNguoiKy",
+        "DanhSachNhaThauPhu",
+        "DiaDanh",
+        "DonViTrinh",
+        "GiaDuThauBangChu",
+        "GiaDuThauBangSo",
+        "GiaGoiThauBangSo",
+        "GiaTriBaoDamDuThau",
+        "GioDongThau",
+        "HieuLucHSDT",
+        "HinhThucBaoDam",
+        "HinhThucLuaChonNhaThau",
+        "HoVaTenNguoiKy",
+        "Nam",
+        "Ngay",
+        "NgayBanHanhHSMT",
+        "SoHSMT",
+        "SoToTrinh",
+        "TenBenMoiThau",
+        "TenDonViTrinh",
+        "TenDuAn",
+        "TenGoiThau",
+        "TenVietTatDonViTrinh",
+        "Thang",
+        "ThoiDiemDongThau",
+        "ThoiGianThucHienHD"
+      ],
+      "errors": []
+    }
+  ]
+}

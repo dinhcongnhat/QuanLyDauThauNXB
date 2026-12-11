@@ -1,11 +1,16 @@
 'use client';
 
+import { RowActions } from '@/components/RowActions';
+
+import { WorkflowArrowStepper } from '@/components/WorkflowDocumentUI';
+import { AttachmentPreview } from '@/components/AttachmentPreview';
+
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState, useRef } from 'react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { AnimatePresence, motion } from 'framer-motion';
 import { SmartFormField, FieldDef } from '@/components/SmartFormField';
 import { ZipDownloadModal } from '@/components/ZipDownloadModal';
@@ -22,7 +27,7 @@ const STEP_LABELS: Record<string, string> = {
 
 const STATUS_COLORS: Record<string, string> = {
   NOT_STARTED: 'bg-gray-200 text-gray-600',
-  IN_PROGRESS: 'bg-blue-100 text-blue-700',
+  IN_PROGRESS: 'bg-slate-100 text-slate-700',
   COMPLETED: 'bg-green-100 text-green-700',
 };
 
@@ -191,6 +196,7 @@ export default function ThamDuDauThauPage() {
   const { user } = useAuthStore();
   const [bids, setBids] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [selectedBid, setSelectedBid] = useState<any>(null);
   const [selectedStep, setSelectedStep] = useState<any>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -328,12 +334,7 @@ export default function ThamDuDauThauPage() {
     } catch (err: any) { toast.error(err.message); }
   };
 
-  const handleViewFile = async (objectName: string) => {
-    try {
-      const { url } = await api.getBidFileUrl(objectName);
-      window.open(url, '_blank');
-    } catch (err: any) { toast.error(err.message); }
-  };
+  const handleViewFile = (objectName: string) => setPreviewPath(objectName);
 
   const handleGenerateDocx = async () => {
     if (!selectedStep) return;
@@ -369,7 +370,7 @@ export default function ThamDuDauThauPage() {
     } catch (err: any) { toast.error(err.message); }
   };
 
-  if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-orange-500 border-t-transparent rounded-full" /></div>;
+  if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-slate-500 border-t-transparent rounded-full" /></div>;
 
   // ===== BID DETAIL VIEW =====
   if (selectedBid) {
@@ -386,7 +387,7 @@ export default function ThamDuDauThauPage() {
               className="text-sm text-gray-500 hover:text-gray-700 mb-1">
               ← Quay lại danh sách
             </button>
-            <h1 className="text-xl font-bold text-gray-900">
+            <h1 className="text-base font-bold text-gray-900">
               {selectedBid.tenGoiThau || selectedBid.maThongBaoMoiThau}
             </h1>
             <p className="text-sm text-gray-500">
@@ -394,79 +395,54 @@ export default function ThamDuDauThauPage() {
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <span className={`text-xs font-medium px-3 py-1 rounded-full ${RESULT_COLORS[selectedBid.result]}`}>
+            <span className={`text-sm font-medium px-3 py-1 rounded-full ${RESULT_COLORS[selectedBid.result]}`}>
               {RESULT_LABELS[selectedBid.result]}
             </span>
             {selectedBid.steps?.every((s: any) => s.status === 'COMPLETED') && (
               <button onClick={() => setShowZipModal(true)}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 flex items-center gap-2">
+                className="px-4 py-2 bg-primary-600 text-white rounded-lg text-sm font-medium hover:bg-primary-700 flex items-center gap-2">
                 📦 Tải toàn bộ file
               </button>
             )}
           </div>
         </div>
 
-        {/* Steps Timeline */}
-        <div className="bg-white rounded-xl shadow-sm border p-4">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Tiến trình</h3>
-          <div className="flex items-center gap-1 overflow-x-auto pb-2">
-            {steps.map((step: any, idx: number) => {
-              const isActive = currentStep?.id === step.id;
-              const isDisabled = step.status === 'NOT_STARTED' ||
-                (step.stepKey === 'HOP_DONG_THUC_HIEN' && selectedBid.result !== 'WON' && step.status === 'NOT_STARTED');
-
-              return (
-                <div key={step.id} className="flex items-center">
-                  <button
-                    onClick={() => !isDisabled && handleSelectStep(step)}
-                    disabled={isDisabled}
-                    className={`flex flex-col items-center px-3 py-2 rounded-lg text-xs transition-all min-w-[100px] ${
-                      isActive ? 'bg-orange-50 border-2 border-orange-400 text-orange-700' :
-                      isDisabled ? 'opacity-40 cursor-not-allowed' :
-                      'hover:bg-gray-50 border border-gray-200'
-                    }`}
-                  >
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center mb-1 text-xs font-bold ${
-                      step.status === 'COMPLETED' ? 'bg-green-500 text-white' :
-                      step.status === 'IN_PROGRESS' ? 'bg-blue-500 text-white' :
-                      'bg-gray-200 text-gray-500'
-                    }`}>
-                      {step.status === 'COMPLETED' ? '✓' : idx + 1}
-                    </div>
-                    <span className="text-center leading-tight">{step.title}</span>
-                    <span className={`mt-1 px-2 py-0.5 rounded-full text-[10px] ${STATUS_COLORS[step.status]}`}>
-                      {STATUS_LABELS[step.status]}
-                    </span>
-                  </button>
-                  {idx < steps.length - 1 && (
-                    <div className={`w-6 h-0.5 ${step.status === 'COMPLETED' ? 'bg-green-400' : 'bg-gray-200'}`} />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <WorkflowArrowStepper stages={steps.map((step: any) => {
+          const locked = step.status === 'NOT_STARTED' ||
+            (step.stepKey === 'HOP_DONG_THUC_HIEN' && selectedBid.result !== 'WON');
+          return {
+            label: step.title,
+            number: step.stepOrder,
+            status: step.status === 'COMPLETED' ? 'completed' : locked ? 'pending' : 'active',
+            selected: currentStep?.id === step.id,
+            description: locked
+              ? (step.stepKey === 'HOP_DONG_THUC_HIEN' ? 'Mở khi trúng thầu và đủ bước trước' : 'Chờ hoàn thành bước trước')
+              : STATUS_LABELS[step.status],
+            disabled: locked,
+            onClick: () => handleSelectStep(step),
+          };
+        })} />
 
         {/* Step Detail */}
         {currentStep && (
           <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-            <div className="px-6 py-4 bg-orange-50 border-b flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-50 border-b flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-semibold text-orange-900">{currentStep.title}</h3>
-                <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_COLORS[currentStep.status]}`}>
+                <h3 className="text-base font-semibold text-slate-900">{currentStep.title}</h3>
+                <span className={`text-sm px-2 py-0.5 rounded-full ${STATUS_COLORS[currentStep.status]}`}>
                   {STATUS_LABELS[currentStep.status]}
                 </span>
               </div>
               <div className="flex gap-2">
                 {currentStep.status === 'IN_PROGRESS' && (
                   <button onClick={() => handleCompleteStep(currentStep.id)}
-                    className="text-xs px-3 py-1.5 bg-green-600 text-white rounded-lg hover:bg-green-700">
+                    className="text-sm px-3 py-1.5 bg-slate-700 text-white rounded-lg hover:bg-slate-700">
                     ✓ Hoàn thành
                   </button>
                 )}
                 {currentStep.status === 'COMPLETED' && (
                   <button onClick={() => handleReopenStep(currentStep.id)}
-                    className="text-xs px-3 py-1.5 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600">
+                    className="text-sm px-3 py-1.5 bg-slate-700 text-white rounded-lg hover:bg-slate-700">
                     ↺ Mở lại
                   </button>
                 )}
@@ -479,15 +455,15 @@ export default function ThamDuDauThauPage() {
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-medium text-gray-500 mb-1">Mã thông báo mời thầu</label>
+                      <label className="block text-sm font-medium text-gray-500 mb-1">Mã thông báo mời thầu</label>
                       <p className="text-sm font-medium">{selectedBid.maThongBaoMoiThau}</p>
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-500 mb-1">Tên chủ đầu tư</label>
+                      <label className="block text-sm font-medium text-gray-500 mb-1">Tên chủ đầu tư</label>
                       <p className="text-sm font-medium">{selectedBid.tenChuDauTu}</p>
                     </div>
                     <div className="col-span-2">
-                      <label className="block text-xs font-medium text-gray-500 mb-1">Tên gói thầu</label>
+                      <label className="block text-sm font-medium text-gray-500 mb-1">Tên gói thầu</label>
                       <p className="text-sm font-medium">{selectedBid.tenGoiThau || '-'}</p>
                     </div>
                   </div>
@@ -533,30 +509,25 @@ export default function ThamDuDauThauPage() {
                         />
                       ) : (
                         <div key={f.key} className={f.type === 'textarea' ? 'col-span-2' : ''}>
-                          <label className="block text-xs font-medium text-gray-500 mb-1">{f.label}</label>
+                          <label className="block text-sm font-medium text-gray-500 mb-1">{f.label}</label>
                           <p className="text-sm">{(currentStep.data as any)?.[f.key] || '-'}</p>
                         </div>
                       )
                     ))}
                   </div>
 
-                  {currentStep.status !== 'COMPLETED' && (
-                    <div className="flex gap-2 pt-4 border-t flex-wrap">
-                      <button onClick={handleSaveStepData} disabled={submitting}
-                        className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-sm disabled:opacity-50">
-                        💾 Lưu thông tin
+                  <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+                    {currentStep.status !== 'COMPLETED' && (
+                      <button type="button" onClick={handleSaveStepData} disabled={submitting} className="btn-primary">
+                        Lưu thông tin
                       </button>
-                      <button onClick={handleGenerateDocx} disabled={submitting}
-                        className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm disabled:opacity-50">
-                        📄 Tạo file DOCX
-                      </button>
-                    </div>
-                  )}
-
-                  <button onClick={handleDownloadDocx}
-                    className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-sm">
-                    📥 Tải DOCX
-                  </button>
+                    )}
+                    <RowActions label={currentStep.title} items={[
+                      currentStep.status !== 'COMPLETED' &&
+                        { label: 'Tạo DOCX', run: handleGenerateDocx, disabled: submitting },
+                      { label: 'Tải DOCX', run: handleDownloadDocx },
+                    ]} />
+                  </div>
 
                   {/* Attachments for docx steps too */}
                   <AttachmentSection
@@ -576,21 +547,21 @@ export default function ThamDuDauThauPage() {
                 <div className="space-y-4">
                   {selectedBid.result === 'PENDING' && currentStep.status === 'IN_PROGRESS' ? (
                     <div className="text-center py-8">
-                      <p className="text-gray-600 mb-6 text-lg">Kết quả tham gia đấu thầu</p>
+                      <p className="text-gray-600 mb-6 text-base">Kết quả tham gia đấu thầu</p>
                       <div className="flex gap-4 justify-center">
                         <button onClick={() => handleSetResult('WON')}
-                          className="px-8 py-3 bg-green-600 text-white rounded-xl hover:bg-green-700 font-semibold text-lg shadow-lg hover:shadow-xl transition-all">
+                          className="px-8 py-3 bg-slate-700 text-white rounded-xl hover:bg-slate-700 font-semibold text-base shadow-lg hover:shadow-xl transition-all">
                           🏆 Trúng thầu
                         </button>
                         <button onClick={() => handleSetResult('LOST')}
-                          className="px-8 py-3 bg-red-500 text-white rounded-xl hover:bg-red-600 font-semibold text-lg shadow-lg hover:shadow-xl transition-all">
+                          className="px-8 py-3 bg-red-500 text-white rounded-xl hover:bg-red-600 font-semibold text-base shadow-lg hover:shadow-xl transition-all">
                           ✗ Trượt thầu
                         </button>
                       </div>
                     </div>
                   ) : (
                     <div className="text-center py-8">
-                      <span className={`text-2xl font-bold px-6 py-3 rounded-xl ${RESULT_COLORS[selectedBid.result]}`}>
+                      <span className={`text-heading font-bold px-6 py-3 rounded-xl ${RESULT_COLORS[selectedBid.result]}`}>
                         {selectedBid.result === 'WON' ? '🏆 ' : '✗ '}{RESULT_LABELS[selectedBid.result]}
                       </span>
                       {selectedBid.result === 'LOST' && (
@@ -622,6 +593,7 @@ export default function ThamDuDauThauPage() {
         )}
       </div>
 
+      {previewPath && <AttachmentPreview path={previewPath} source="bid" onClose={() => setPreviewPath(null)} />}
       {/* ZIP Download Modal */}
       <ZipDownloadModal
         open={showZipModal}
@@ -638,12 +610,12 @@ export default function ThamDuDauThauPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Tham dự đấu thầu</h1>
+          <h1 className="text-heading font-bold text-gray-900">Tham dự đấu thầu</h1>
           <p className="text-gray-500 mt-1">Quản lý hồ sơ tham dự đấu thầu</p>
         </div>
         {!showCreateForm && (
           <button onClick={() => setShowCreateForm(true)}
-            className="px-4 py-2.5 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-sm font-medium">
+            className="px-4 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm font-medium">
             + Tạo hồ sơ mới
           </button>
         )}
@@ -654,26 +626,26 @@ export default function ThamDuDauThauPage() {
         {showCreateForm && (
           <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
             className="bg-white rounded-xl shadow-sm border overflow-hidden">
-            <div className="px-6 py-4 bg-orange-50 border-b">
-              <h3 className="text-lg font-semibold text-orange-900">Tạo hồ sơ tham dự đấu thầu mới</h3>
+            <div className="px-6 py-4 bg-slate-50 border-b">
+              <h3 className="text-base font-semibold text-slate-900">Tạo hồ sơ tham dự đấu thầu mới</h3>
             </div>
             <div className="p-6 space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Mã thông báo mời thầu *</label>
-                  <input className="w-full border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-200"
+                  <input className="w-full border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary-700"
                     placeholder="VD: IB2400123456"
                     value={createData.maThongBaoMoiThau} onChange={e => setCreateData({...createData, maThongBaoMoiThau: e.target.value})} />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Tên chủ đầu tư *</label>
-                  <input className="w-full border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-200"
+                  <input className="w-full border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary-700"
                     placeholder="Tên chủ đầu tư"
                     value={createData.tenChuDauTu} onChange={e => setCreateData({...createData, tenChuDauTu: e.target.value})} />
                 </div>
                 <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Tên gói thầu</label>
-                  <input className="w-full border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-orange-200"
+                  <input className="w-full border rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary-700"
                     placeholder="Tên gói thầu (không bắt buộc)"
                     value={createData.tenGoiThau} onChange={e => setCreateData({...createData, tenGoiThau: e.target.value})} />
                 </div>
@@ -682,7 +654,7 @@ export default function ThamDuDauThauPage() {
                 <button onClick={() => { setShowCreateForm(false); setCreateData({ maThongBaoMoiThau: '', tenChuDauTu: '', tenGoiThau: '' }); }}
                   className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm">Hủy</button>
                 <button onClick={handleCreate} disabled={submitting}
-                  className="px-6 py-2.5 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:opacity-50 text-sm font-medium">
+                  className="px-6 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 text-sm font-medium">
                   {submitting ? 'Đang tạo...' : 'Tạo hồ sơ'}
                 </button>
               </div>
@@ -696,12 +668,12 @@ export default function ThamDuDauThauPage() {
         <table className="w-full">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Mã TBMT</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tên gói thầu</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Chủ đầu tư</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tiến trình</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Kết quả</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ngày tạo</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Mã TBMT</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Tên gói thầu</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Chủ đầu tư</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Tiến trình</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Kết quả</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Ngày tạo</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -713,24 +685,24 @@ export default function ThamDuDauThauPage() {
               const totalSteps = (bid.steps || []).length;
               return (
                 <tr key={bid.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => handleSelectBid(bid)}>
-                  <td className="px-4 py-3 text-sm font-medium text-orange-700">{bid.maThongBaoMoiThau}</td>
+                  <td className="px-4 py-3 text-sm font-medium text-slate-700">{bid.maThongBaoMoiThau}</td>
                   <td className="px-4 py-3 text-sm text-gray-700">{bid.tenGoiThau || '-'}</td>
                   <td className="px-4 py-3 text-sm text-gray-600">{bid.tenChuDauTu}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <div className="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div className="h-full bg-green-500 rounded-full" style={{ width: `${totalSteps ? (completedSteps / totalSteps) * 100 : 0}%` }} />
+                        <div className="h-full bg-slate-700 rounded-full" style={{ width: `${totalSteps ? (completedSteps / totalSteps) * 100 : 0}%` }} />
                       </div>
-                      <span className="text-xs text-gray-500">{completedSteps}/{totalSteps}</span>
+                      <span className="text-sm text-gray-500">{completedSteps}/{totalSteps}</span>
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`text-xs px-2 py-1 rounded-full ${RESULT_COLORS[bid.result]}`}>
+                    <span className={`text-sm px-2 py-1 rounded-full ${RESULT_COLORS[bid.result]}`}>
                       {RESULT_LABELS[bid.result]}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-500">
-                    {format(new Date(bid.createdAt), 'dd/MM/yyyy', { locale: vi })}
+                    {displayDate(bid.createdAt, 'dd/MM/yyyy')}
                   </td>
                 </tr>
               );
@@ -746,7 +718,7 @@ export default function ThamDuDauThauPage() {
 function AttachmentSection({ step, uploading, fileInputRef, onUpload, onDelete, onView, label }: {
   step: any;
   uploading: boolean;
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
   onUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onDelete: (objectName: string) => void;
   onView: (objectName: string) => void;
@@ -764,7 +736,7 @@ function AttachmentSection({ step, uploading, fileInputRef, onUpload, onDelete, 
           <input ref={fileInputRef} type="file" className="hidden" onChange={onUpload}
             accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.gif" />
           <button onClick={() => fileInputRef.current?.click()} disabled={uploading}
-            className="px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-500 hover:border-orange-400 hover:text-orange-600 transition-colors disabled:opacity-50 w-full">
+            className="px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-sm text-gray-500 hover:border-slate-400 hover:text-slate-600 transition-colors disabled:opacity-50 w-full">
             {uploading ? 'Đang tải lên...' : '📎 Click để chọn file tải lên (PDF, DOCX, ảnh...)'}
           </button>
         </div>
@@ -776,14 +748,14 @@ function AttachmentSection({ step, uploading, fileInputRef, onUpload, onDelete, 
           {attachments.map((att: any, idx: number) => (
             <div key={idx} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-lg">
+                <span className="text-base">
                   {att.contentType?.includes('pdf') ? '📄' :
                    att.contentType?.includes('image') ? '🖼️' :
                    att.contentType?.includes('word') ? '📝' : '📎'}
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-gray-700 truncate">{att.originalName}</p>
-                  <p className="text-xs text-gray-400">
+                  <p className="text-sm text-gray-400">
                     {att.size ? `${(att.size / 1024).toFixed(1)} KB` : ''}
                     {att.generated && ' · Tự động tạo'}
                   </p>
@@ -791,10 +763,10 @@ function AttachmentSection({ step, uploading, fileInputRef, onUpload, onDelete, 
               </div>
               <div className="flex gap-1 shrink-0">
                 <button onClick={() => onView(att.objectName)}
-                  className="text-xs px-2.5 py-1 bg-blue-50 text-blue-700 rounded hover:bg-blue-100">👁 Xem</button>
+                  className="text-sm px-2.5 py-1 bg-slate-50 text-slate-700 rounded hover:bg-slate-100">Xem trước</button>
                 {step.status !== 'COMPLETED' && (
                   <button onClick={() => onDelete(att.objectName)}
-                    className="text-xs px-2.5 py-1 bg-red-50 text-red-600 rounded hover:bg-red-100">🗑</button>
+                    className="text-sm px-2.5 py-1 bg-red-50 text-red-600 rounded hover:bg-red-100">🗑</button>
                 )}
               </div>
             </div>

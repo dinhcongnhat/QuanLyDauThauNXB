@@ -68,10 +68,10 @@ export function ZipDownloadModal({ open, onClose, loadPreview, downloadZip }: Zi
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl mx-4 max-h-[80vh] flex flex-col">
         <div className="px-6 py-4 border-b flex items-center justify-between shrink-0">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900">📦 Tải toàn bộ file</h3>
+            <h3 className="text-base font-semibold text-gray-900">📦 Tải toàn bộ file</h3>
             <p className="text-sm text-gray-500 mt-0.5">{zipName}</p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-heading leading-none">&times;</button>
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-4">
@@ -88,11 +88,11 @@ export function ZipDownloadModal({ open, onClose, loadPreview, downloadZip }: Zi
                   <h4 className="text-sm font-semibold text-gray-700 mb-2">📄 File DOCX ({docxFiles.length})</h4>
                   <div className="space-y-1.5">
                     {docxFiles.map((f, idx) => (
-                      <div key={`docx-${idx}`} className="flex items-center gap-3 px-3 py-2 bg-blue-50 rounded-lg border border-blue-100">
-                        <span className="text-blue-500 text-lg">📄</span>
+                      <div key={`docx-${idx}`} className="flex items-center gap-3 px-3 py-2 bg-slate-50 rounded-lg border border-slate-100">
+                        <span className="text-slate-500 text-base">📄</span>
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-gray-800 truncate">{f.filename}</p>
-                          <p className="text-xs text-gray-400">{f.stepTitle}</p>
+                          <p className="text-sm text-gray-400">{f.stepTitle}</p>
                         </div>
                       </div>
                     ))}
@@ -104,11 +104,11 @@ export function ZipDownloadModal({ open, onClose, loadPreview, downloadZip }: Zi
                   <h4 className="text-sm font-semibold text-gray-700 mb-2">📎 File đính kèm ({attachmentFiles.length})</h4>
                   <div className="space-y-1.5">
                     {attachmentFiles.map((f, idx) => (
-                      <div key={`att-${idx}`} className="flex items-center gap-3 px-3 py-2 bg-orange-50 rounded-lg border border-orange-100">
-                        <span className="text-orange-500 text-lg">📎</span>
+                      <div key={`att-${idx}`} className="flex items-center gap-3 px-3 py-2 bg-slate-50 rounded-lg border border-slate-100">
+                        <span className="text-slate-500 text-base">📎</span>
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-gray-800 truncate">{f.filename}</p>
-                          <p className="text-xs text-gray-400">{f.stepTitle}</p>
+                          <p className="text-sm text-gray-400">{f.stepTitle}</p>
                         </div>
                       </div>
                     ))}

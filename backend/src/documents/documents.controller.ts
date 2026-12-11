@@ -66,7 +66,7 @@ export class DocumentsController {
   constructor(
     private readonly svc: DocumentsService,
     private readonly approvals: ApprovalsService,
-  ) {}
+  ) { }
 
   @Post()
   async create(@Body() dto: CreateDocumentDto, @Request() req: any) {
@@ -129,7 +129,7 @@ export class DocumentsController {
   @Post('preview-pdf')
   async previewPdf(@Body() dto: PreviewDocumentDto, @Res() res: Response) {
     const docxBuffer = await this.svc.generatePreviewDocx(dto.type, dto.data);
-    const buffer = convertDocxToPdf(docxBuffer);
+    const buffer = await convertDocxToPdf(docxBuffer);
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': 'inline; filename="preview.pdf"',
@@ -167,7 +167,7 @@ export class DocumentsController {
     }
     const document = await this.svc.generatePreviewDocx(body.type || '', data);
     const merged = await appendDocxAttachment(document, file.buffer);
-    const buffer = convertDocxToPdf(merged);
+    const buffer = await convertDocxToPdf(merged);
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': 'inline; filename="preview-with-appendix.pdf"',
@@ -248,7 +248,7 @@ export class DocumentsController {
   async downloadPdf(@Param('id') id: string, @Res() res: Response) {
     const doc = await this.svc.findOne(id);
     const docxBuffer = await this.svc.generateDocx(id);
-    const pdfBuffer = convertDocxToPdf(docxBuffer);
+    const pdfBuffer = await convertDocxToPdf(docxBuffer);
     const filename = this.svc.getDocFilename(doc.type, doc.data as any);
     const encoded = encodeURIComponent(`${filename}.pdf`);
     res.set({
@@ -290,7 +290,7 @@ export class DocumentsController {
   @Get(':id/preview-cover-pdf')
   async previewCoverPdf(@Param('id') id: string, @Res() res: Response) {
     const { buffer } = await this.svc.generateCoverDocx(id);
-    const pdfBuffer = convertDocxToPdf(buffer);
+    const pdfBuffer = await convertDocxToPdf(buffer);
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': 'inline; filename="cover-preview.pdf"',
@@ -340,6 +340,19 @@ export class DocumentsController {
     });
   }
 
+  @Get(':id/khai-toan-attachment/preview')
+  async previewKhaiToanAttachment(@Param('id') id: string, @Request() req: any, @Res() res: Response) {
+    const docx = await this.svc.downloadKhaiToanAttachment(id, req.user.sub);
+    const pdf = await convertDocxToPdf(docx);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': 'inline; filename="phu-luc-khai-toan.pdf"',
+      'Content-Length': pdf.length,
+      'Cache-Control': 'no-store',
+    });
+    res.end(pdf);
+  }
+
   @Get(':id/khai-toan-attachment')
   async getKhaiToanAttachment(@Param('id') id: string, @Request() req: any) {
     return this.svc.getKhaiToanAttachmentUrl(id, req.user.sub);
@@ -368,6 +381,11 @@ export class DocumentsController {
   @Post(':id/resubmit')
   async resubmit(@Param('id') id: string, @Body() dto: ResubmitDto, @Request() req: any) {
     return this.svc.resubmit(id, req.user.sub, dto.data);
+  }
+
+  @Post(':id/reopen')
+  async reopen(@Param('id') id: string, @Request() req: any) {
+    return this.svc.reopen(id, req.user.sub);
   }
 
   @Post('delegate/:parentId')

@@ -46,7 +46,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
   const getActionBadge = (action: string) => {
     const act = action.toUpperCase();
     if (act.includes('CREATE')) {
-      return 'bg-blue-50 text-blue-700 border-blue-200';
+      return 'bg-slate-50 text-slate-700 border-slate-200';
     }
     if (act.includes('APPROVE') || act.includes('COMPLETE')) {
       return 'bg-green-50 text-green-700 border-green-200';
@@ -97,15 +97,15 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
         {/* Header */}
         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-gray-50 to-white">
           <div>
-            <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-              <span className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
+            <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
+              <span className="p-1.5 bg-slate-50 text-slate-600 rounded-lg">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </span>
               {title}
             </h3>
-            <p className="text-xs text-gray-400 mt-0.5">Toàn bộ lịch sử hành động và thay đổi trạng thái của quy trình</p>
+            <p className="text-sm text-gray-400 mt-0.5">Toàn bộ lịch sử hành động và thay đổi trạng thái của quy trình</p>
           </div>
           <button
             onClick={onClose}
@@ -121,7 +121,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
         <div className="p-6 overflow-y-auto flex-1 bg-gray-50/50">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-16 space-y-3">
-              <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+              <div className="w-10 h-10 border-4 border-slate-500 border-t-transparent rounded-full animate-spin"></div>
               <p className="text-sm text-gray-500 font-medium">Đang tải lịch sử dữ liệu...</p>
             </div>
           ) : error ? (
@@ -138,27 +138,27 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
               <p className="text-sm text-gray-500 font-medium">Chưa có bản ghi lịch sử nào được ghi nhận cho bước này.</p>
             </div>
           ) : (
-            <div className="relative border-l-2 border-indigo-100 ml-4 pl-6 space-y-6">
+            <div className="relative border-l-2 border-slate-100 ml-4 pl-6 space-y-6">
               {logs.map((log) => (
                 <div key={log.id} className="relative group">
                   {/* Dot */}
-                  <div className="absolute -left-[31px] top-1.5 w-4 h-4 rounded-full border-2 border-indigo-500 bg-white group-hover:scale-125 transition-transform"></div>
+                  <div className="absolute -left-[31px] top-1.5 w-4 h-4 rounded-full border-2 border-slate-500 bg-white group-hover:scale-125 transition-transform"></div>
 
                   {/* Log Card */}
                   <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                       <div className="flex items-center gap-2">
-                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${getActionBadge(log.action)}`}>
+                        <span className={`text-sm font-semibold px-2 py-0.5 rounded-full border ${getActionBadge(log.action)}`}>
                           {getActionLabel(log.action)}
                         </span>
-                        <span className="text-xs text-gray-400 font-medium">
+                        <span className="text-sm text-gray-400 font-medium">
                           {formatTime(log.createdAt)}
                         </span>
                       </div>
                       {log.user && (
-                        <div className="flex items-center gap-1.5 text-xs text-gray-600 bg-gray-50 px-2 py-1 rounded-lg">
+                        <div className="flex items-center gap-1.5 text-sm text-gray-600 bg-gray-50 px-2 py-1 rounded-lg">
                           <span className="font-semibold text-gray-700">{log.user.name}</span>
-                          <span className="text-[10px] bg-indigo-50 text-indigo-600 px-1.5 py-0.2 rounded font-medium">
+                          <span className="text-sm bg-slate-50 text-slate-600 px-1.5 py-0.2 rounded font-medium">
                             {log.user.role === 'ADMIN' ? 'QLDA' : log.user.role === 'HEAD_OF_DEPARTMENT' ? 'Trưởng phòng' : log.user.role === 'DIRECTOR' ? 'Giám đốc' : 'Nhân viên'}
                           </span>
                         </div>

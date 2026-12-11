@@ -5,6 +5,11 @@ module.exports = {
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
   ],
   theme: {
+    fontSize: {
+      sm: ['0.875rem', '1.5'],
+      base: ['1rem', '1.5'],
+      heading: ['1.375rem', '1.35'],
+    },
     extend: {
       fontFamily: {
         sans: ['var(--font-vietnamese)', '"Segoe UI"', 'Arial', 'sans-serif'],

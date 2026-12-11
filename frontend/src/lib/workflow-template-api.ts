@@ -1,6 +1,5 @@
 import type { FieldDef } from '@/components/SmartFormField';
-
-const API_BASE = '/api';
+import { request } from './api';
 
 export type WorkflowFormData = Record<string, unknown>;
 
@@ -107,23 +106,6 @@ const MONEY_WORD_FIELDS: Record<string, string> = {
   GiaGoiThauBangChu: 'GiaGoiThau',
 };
 
-async function authenticatedGet<T>(path: string): Promise<T> {
-  const token =
-    typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-
-  if (!response.ok) {
-    const body = await response
-      .json()
-      .catch(() => ({ message: 'Không thể tải dữ liệu' }));
-    throw new Error(body.message || `HTTP ${response.status}`);
-  }
-
-  return response.json() as Promise<T>;
-}
-
 function extractTemplateFields(payload: TemplateFieldsResponse): string[] {
   const fields = Array.isArray(payload) ? payload : payload.fields;
   if (!Array.isArray(fields)) return [];
@@ -136,7 +118,7 @@ function extractTemplateFields(payload: TemplateFieldsResponse): string[] {
 export async function getLCNTTemplateFieldKeys(
   stepId: string,
 ): Promise<string[]> {
-  const payload = await authenticatedGet<TemplateFieldsResponse>(
+  const payload = await request<TemplateFieldsResponse>(
     `/contractor-selection/step/${encodeURIComponent(stepId)}/template-fields`,
   );
   return extractTemplateFields(payload);
@@ -145,10 +127,18 @@ export async function getLCNTTemplateFieldKeys(
 export async function getPaymentTemplateFieldKeys(
   stepId: string,
 ): Promise<string[]> {
-  const payload = await authenticatedGet<TemplateFieldsResponse>(
+  const payload = await request<TemplateFieldsResponse>(
     `/payment/step/${encodeURIComponent(stepId)}/template-fields`,
   );
   return extractTemplateFields(payload);
+}
+
+export async function getDocumentTemplateMetadata(type: string): Promise<{
+  fields: string[];
+  templateSource?: 'FILEMAU' | 'BUNDLED' | 'BUILTIN';
+  coverAvailable?: boolean;
+}> {
+  return request(`/documents/template-fields?type=${encodeURIComponent(type)}`);
 }
 
 export function canonicalWorkflowKey(rawKey: string): string {
@@ -485,7 +475,7 @@ export async function getCompletedPaymentContracts(
   if (projectId) params.set('projectId', projectId);
 
   const suffix = params.toString();
-  const contracts = await authenticatedGet<any[]>(
+  const contracts = await request<any[]>(
     `/payment/contracts${suffix ? `?${suffix}` : ''}`,
   );
 

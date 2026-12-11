@@ -1,3 +1,4 @@
+import { requiredEnv } from '../utils/required-env';
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProcurementType, NotificationType } from '@prisma/client';
@@ -12,6 +13,34 @@ export class DatSachService {
     private notificationService: NotificationService,
     private jwtService: JwtService,
   ) {}
+
+  async assertProjectAccess(id: string, userId: string, write = false, sourceCreatorId?: string, assignedGdnId?: string) {
+    const project = await this.prisma.datSachProject.findUnique({
+      where: { id },
+      select: { createdBy: true, projectId: true, reviewerId: true },
+    });
+    if (!project) throw new NotFoundException('Không tìm thấy dự án đặt sách');
+    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (actor?.role === 'ADMIN' || project.createdBy === userId || sourceCreatorId === userId) return;
+    if (project.projectId) {
+      const member = await this.prisma.projectMember.findUnique({
+        where: { projectId_userId: { projectId: project.projectId, userId } },
+        select: { id: true },
+      });
+      if (member) return;
+    }
+    if (!write) {
+      if (project.reviewerId === userId) return;
+      if (assignedGdnId) {
+        const assignment = await this.prisma.gDNAssignment.findUnique({
+          where: { gdnInSachId_userId: { gdnInSachId: assignedGdnId, userId } },
+          select: { id: true },
+        });
+        if (assignment) return;
+      }
+    }
+    throw new ForbiddenException('Bạn không có quyền truy cập hồ sơ đặt sách này');
+  }
 
   async createProject(
     parentId: string,
@@ -68,9 +97,17 @@ export class DatSachService {
     if (resolvedProjectId) {
       const project = await this.prisma.project.findUnique({
         where: { id: resolvedProjectId },
-        select: { procurementType: true },
+        select: { procurementType: true, createdBy: true },
       });
       if (!project) throw new NotFoundException('Không tìm thấy dự án');
+      const actor = await this.prisma.user.findUnique({ where: { id: createdBy }, select: { role: true } });
+      const member = await this.prisma.projectMember.findUnique({
+        where: { projectId_userId: { projectId: resolvedProjectId, userId: createdBy } },
+        select: { id: true },
+      });
+      if (actor?.role !== 'ADMIN' && project.createdBy !== createdBy && !member) {
+        throw new ForbiddenException('Bạn không phải thành viên dự án');
+      }
       if (project.procurementType !== ProcurementType.THAU_SACH) {
         throw new BadRequestException(
           'Dự án Thầu Thiết Bị không thể sử dụng trong phân hệ Thầu Sách',
@@ -94,7 +131,8 @@ export class DatSachService {
     });
   }
 
-  async getProject(id: string) {
+  async getProject(id: string, userId: string) {
+    await this.assertProjectAccess(id, userId);
     const project = await this.prisma.datSachProject.findUnique({
       where: { id },
       include: {
@@ -121,9 +159,18 @@ export class DatSachService {
     return project;
   }
 
-  async getProjectsByParent(parentId: string) {
+  async getProjectsByParent(parentId: string, userId: string) {
+    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     return this.prisma.datSachProject.findMany({
-      where: { parentId },
+      where: {
+        parentId,
+        ...(actor?.role === 'ADMIN' ? {} : {
+          OR: [
+            { createdBy: userId }, { reviewerId: userId },
+            { project: { members: { some: { userId } } } },
+          ],
+        }),
+      },
       include: {
         creator: { select: { id: true, name: true, email: true, role: true } },
         reviewer: { select: { id: true, name: true, email: true } },
@@ -150,6 +197,10 @@ export class DatSachService {
   async createGDNInSach(projectId: string, data: any, createdBy: string) {
     const project = await this.prisma.datSachProject.findUnique({ where: { id: projectId } });
     if (!project) throw new NotFoundException('Không tìm thấy dự án');
+    await this.assertProjectAccess(projectId, createdBy, true);
+    if (project.reviewStatus === 'PENDING' || project.reviewStatus === 'APPROVED' || project.status === 'COMPLETED') {
+      throw new BadRequestException('Quyết định đã khóa hồ sơ nguồn; cần mở lại quyết định trước khi bổ sung');
+    }
     return this.prisma.gDNInSach.create({
       data: { datSachProjectId: projectId, data, createdBy, status: 'DRAFT' },
       include: {
@@ -161,9 +212,10 @@ export class DatSachService {
     });
   }
 
-  async updateGDNInSach(id: string, data: any) {
+  async updateGDNInSach(id: string, data: any, userId: string) {
     const existing = await this.prisma.gDNInSach.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Không tìm thấy GDN');
+    await this.assertProjectAccess(existing.datSachProjectId, userId, true, existing.createdBy);
     if (existing.status === 'COMPLETED' || existing.status === 'APPROVED') {
       throw new BadRequestException('GDN đã hoàn thành và không thể chỉnh sửa');
     }
@@ -182,24 +234,36 @@ export class DatSachService {
   async assignUsersForSL(gdnId: string, userIds: string[], assignedBy: string) {
     const existing = await this.prisma.gDNInSach.findUnique({ where: { id: gdnId } });
     if (!existing) throw new NotFoundException('Không tìm thấy GDN');
+    await this.assertProjectAccess(existing.datSachProjectId, assignedBy, true, existing.createdBy);
     if (existing.status === 'COMPLETED' || existing.status === 'APPROVED') {
       throw new BadRequestException('GDN đã hoàn thành, không thể phân công lại');
     }
 
-    await this.prisma.gDNAssignment.deleteMany({ where: { gdnInSachId: gdnId } });
+    if (
+      !Array.isArray(userIds) || userIds.length === 0 ||
+      userIds.some((id) => typeof id !== 'string' || !id.trim()) ||
+      new Set(userIds).size !== userIds.length
+    ) {
+      throw new BadRequestException('Danh sách người nhập số lượng phải hợp lệ và không trùng lặp');
+    }
+    const userCount = await this.prisma.user.count({ where: { id: { in: userIds } } });
+    if (userCount !== userIds.length) {
+      throw new BadRequestException('Người được phân công không tồn tại');
+    }
 
-    const assignments = await Promise.all(
-      userIds.map((userId) =>
-        this.prisma.gDNAssignment.create({
-          data: { gdnInSachId: gdnId, userId, assignedBy },
-          include: { user: { select: { id: true, name: true, email: true } } },
-        }),
-      ),
-    );
-
-    await this.prisma.gDNInSach.update({
-      where: { id: gdnId },
-      data: { status: 'DRAFT', reviewerId: null, reviewStatus: null, reviewComment: null, reviewedAt: null },
+    const assignments = await this.prisma.$transaction(async (tx) => {
+      await tx.gDNAssignment.deleteMany({ where: { gdnInSachId: gdnId } });
+      await tx.gDNAssignment.createMany({
+        data: userIds.map((userId) => ({ gdnInSachId: gdnId, userId, assignedBy })),
+      });
+      await tx.gDNInSach.update({
+        where: { id: gdnId },
+        data: { status: 'DRAFT', reviewerId: null, reviewStatus: null, reviewComment: null, reviewedAt: null },
+      });
+      return tx.gDNAssignment.findMany({
+        where: { gdnInSachId: gdnId },
+        include: { user: { select: { id: true, name: true, email: true } } },
+      });
     });
 
     // Notify assigned users
@@ -221,6 +285,9 @@ export class DatSachService {
   }
 
   async fillSL(gdnId: string, userId: string, soLuong: number) {
+    if (!Number.isInteger(soLuong) || soLuong < 0 || soLuong > 2147483647) {
+      throw new BadRequestException('Số lượng phải là số nguyên từ 0 đến 2147483647');
+    }
     // Validate user is assigned to this GDN
     const assignment = await this.prisma.gDNAssignment.findUnique({
       where: { gdnInSachId_userId: { gdnInSachId: gdnId, userId } },
@@ -250,7 +317,11 @@ export class DatSachService {
         gdnInSach: {
           include: {
             datSachProject: {
-              include: { creator: { select: { id: true, name: true, email: true } } },
+              select: {
+                id: true, tenDuAn: true, createdBy: true, projectId: true,
+                status: true, reviewStatus: true,
+                creator: { select: { id: true, name: true, email: true } },
+              },
             },
             creator: { select: { id: true, name: true, email: true } },
           },
@@ -293,6 +364,10 @@ export class DatSachService {
   async createPCDI(projectId: string, data: any, createdBy: string) {
     const project = await this.prisma.datSachProject.findUnique({ where: { id: projectId } });
     if (!project) throw new NotFoundException('Không tìm thấy dự án');
+    await this.assertProjectAccess(projectId, createdBy, true);
+    if (project.reviewStatus === 'PENDING' || project.reviewStatus === 'APPROVED' || project.status === 'COMPLETED') {
+      throw new BadRequestException('Quyết định đã khóa hồ sơ nguồn; cần mở lại quyết định trước khi bổ sung');
+    }
     return this.prisma.pCDICoSoIn.create({
       data: { datSachProjectId: projectId, data, createdBy, status: 'DRAFT' },
       include: {
@@ -301,9 +376,10 @@ export class DatSachService {
     });
   }
 
-  async updatePCDI(id: string, data: any) {
+  async updatePCDI(id: string, data: any, userId: string) {
     const existing = await this.prisma.pCDICoSoIn.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Không tìm thấy PCDI');
+    await this.assertProjectAccess(existing.datSachProjectId, userId, true, existing.createdBy);
     if (existing.status === 'COMPLETED' || existing.status === 'APPROVED') {
       throw new BadRequestException('PCDI đã hoàn thành và không thể chỉnh sửa');
     }
@@ -346,7 +422,8 @@ export class DatSachService {
     return updated;
   }
 
-  async saveQdData(projectId: string, qdData: any) {
+  async saveQdData(projectId: string, qdData: any, userId: string) {
+    await this.assertProjectAccess(projectId, userId, true);
     const project = await this.prisma.datSachProject.findUnique({
       where: { id: projectId },
       select: { reviewStatus: true },
@@ -371,7 +448,7 @@ export class DatSachService {
    * Lấy dữ liệu GDN đã duyệt để auto-fill cho PCDI.
    * Các trường trùng: BBT, TenSach, TacGia, SoTrang, KhoSach
    */
-  async getAutoFillForPCDI(projectId: string) {
+  async getAutoFillForPCDI(projectId: string, userId: string) {
     let targetProjectId = projectId;
     let subProj = await this.prisma.datSachProject.findFirst({
       where: {
@@ -396,7 +473,10 @@ export class DatSachService {
       });
     }
     if (subProj) {
+      await this.assertProjectAccess(subProj.id, userId);
       targetProjectId = subProj.id;
+    } else {
+      return null;
     }
 
     const gdn = await this.prisma.gDNInSach.findFirst({
@@ -408,7 +488,7 @@ export class DatSachService {
     if (!gdn) return null;
 
     // Check that all assignments have been filled
-    const unfilledAssignments = gdn.assignments.filter(a => !a.soLuong || a.soLuong <= 0);
+    const unfilledAssignments = gdn.assignments.filter(a => !a.completedAt);
     if (unfilledAssignments.length > 0) {
       throw new BadRequestException(
         `Còn ${unfilledAssignments.length} user(s) chưa nhập số lượng. Cần hoàn thành tất cả assignment trước khi auto-fill PCDI.`,
@@ -439,7 +519,7 @@ export class DatSachService {
    * Lấy dữ liệu GDN + PCDI đã duyệt để auto-fill cho Dự toán.
    * Các trường trùng: TenSach, TacGia, nguonVon, giaTri...
    */
-  async getAutoFillForDutoan(projectId: string) {
+  async getAutoFillForDutoan(projectId: string, userId: string) {
     let targetProjectId = projectId;
     let subProj = await this.prisma.datSachProject.findFirst({
       where: {
@@ -464,20 +544,23 @@ export class DatSachService {
       });
     }
     if (subProj) {
+      await this.assertProjectAccess(subProj.id, userId);
       targetProjectId = subProj.id;
+    } else {
+      return null;
     }
 
     const gdn = await this.prisma.gDNInSach.findFirst({
       where: {
         datSachProjectId: targetProjectId,
-        status: 'COMPLETED',
+        status: { in: ['COMPLETED', 'APPROVED'] },
       },
       include: { assignments: true },
     });
     const pcdi = await this.prisma.pCDICoSoIn.findFirst({
       where: {
         datSachProjectId: targetProjectId,
-        status: 'COMPLETED',
+        status: { in: ['COMPLETED', 'APPROVED'] },
       },
     });
     if (!gdn) return null;
@@ -519,7 +602,9 @@ export class DatSachService {
   /**
    * Lấy tất cả dữ liệu từ GDN + PCDI + Dự toán để auto-fill cho KHLCNT.
    */
-  async getAutoFillForKHLcnt(projectId: string) {
+  async getAutoFillForKHLcnt(projectId: string, userId: string) {
+    const autoFill = await this.getAutoFillForDutoan(projectId, userId);
+    if (!autoFill) throw new BadRequestException('Cần hoàn thành hồ sơ đặt sách trước khi auto-fill KHLCNT');
     const dutoan = await this.prisma.document.findFirst({
       where: {
         projectId,
@@ -528,7 +613,6 @@ export class DatSachService {
       },
     });
     const duToanData: any = dutoan ? (dutoan.data as object) : {};
-    const autoFill = await this.getAutoFillForDutoan(projectId);
     return {
       // QD_DUTOAN fields → KHLCNT fields
       tenDuAn: duToanData.tenDuAn || duToanData.TenDuAn || autoFill?.TenDuAn || '',
@@ -550,7 +634,8 @@ export class DatSachService {
   }
 
   // ─── Generate Quyết Định ────────────────────────────────────
-  async getProjectForGenerate(projectId: string) {
+  async getProjectForGenerate(projectId: string, userId?: string) {
+    if (userId) await this.assertProjectAccess(projectId, userId);
     const project = await this.prisma.datSachProject.findUnique({
       where: { id: projectId },
       include: {
@@ -567,16 +652,17 @@ export class DatSachService {
   }
 
   // ─── OnlyOffice Preview ───────────────────────────────────
-  async getOnlyofficeConfigForGdn(gdnId: string) {
+  async getOnlyofficeConfigForGdn(gdnId: string, userId: string) {
     const gdn = await this.prisma.gDNInSach.findUnique({
       where: { id: gdnId },
       include: { assignments: true },
     });
     if (!gdn) throw new NotFoundException('Không tìm thấy GDN');
+    await this.assertProjectAccess(gdn.datSachProjectId, userId, false, gdn.createdBy, gdnId);
 
     const appUrl = getOnlyOfficeAppUrl();
     const onlyofficeUrl = process.env.ONLYOFFICE_URL || 'https://jtsconlyoffice.duckdns.org';
-    const onlyofficeSecret = process.env.ONLYOFFICE_JWT_SECRET || '10122002';
+    const onlyofficeSecret = requiredEnv('ONLYOFFICE_JWT_SECRET');
     const docKey = `gdn_${gdnId}_${Date.now()}`;
 
     const data: any = { ...(gdn.data as object), assignments: gdn.assignments };
@@ -625,13 +711,14 @@ export class DatSachService {
     return { onlyofficeUrl, editorConfig: { ...editorConfig, token }, replacements };
   }
 
-  async getOnlyofficeConfigForPcdi(pcdiId: string) {
+  async getOnlyofficeConfigForPcdi(pcdiId: string, userId: string) {
     const pcdi = await this.prisma.pCDICoSoIn.findUnique({ where: { id: pcdiId } });
     if (!pcdi) throw new NotFoundException('Không tìm thấy PCDI');
+    await this.assertProjectAccess(pcdi.datSachProjectId, userId, false, pcdi.createdBy);
 
     const appUrl = getOnlyOfficeAppUrl();
     const onlyofficeUrl = process.env.ONLYOFFICE_URL || 'https://jtsconlyoffice.duckdns.org';
-    const onlyofficeSecret = process.env.ONLYOFFICE_JWT_SECRET || '10122002';
+    const onlyofficeSecret = requiredEnv('ONLYOFFICE_JWT_SECRET');
     const docKey = `pcdi_${pcdiId}_${Date.now()}`;
     const data: any = pcdi.data as object;
 
@@ -662,7 +749,8 @@ export class DatSachService {
     return { onlyofficeUrl, editorConfig: { ...editorConfig, token } };
   }
 
-  async getOnlyofficeConfigForQD(projectId: string) {
+  async getOnlyofficeConfigForQD(projectId: string, userId: string) {
+    await this.assertProjectAccess(projectId, userId);
     const project = await this.getProjectForGenerate(projectId);
     const pcdi = project.pcdiDocuments[0];
     const qdData: any = project.qdData as object || {};
@@ -671,7 +759,7 @@ export class DatSachService {
 
     const appUrl = getOnlyOfficeAppUrl();
     const onlyofficeUrl = process.env.ONLYOFFICE_URL || 'https://jtsconlyoffice.duckdns.org';
-    const onlyofficeSecret = process.env.ONLYOFFICE_JWT_SECRET || '10122002';
+    const onlyofficeSecret = requiredEnv('ONLYOFFICE_JWT_SECRET');
     const docKey = `qd_${projectId}_${Date.now()}`;
 
     const downloadToken = this.jwtService.sign(
@@ -712,6 +800,141 @@ export class DatSachService {
     };
   }
 
+  async reopenGDN(gdnId: string, userId: string) {
+    const gdn = await this.prisma.gDNInSach.findUnique({ where: { id: gdnId } });
+    if (!gdn) throw new NotFoundException('Không tìm thấy GDN');
+    const actor = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+    if (gdn.createdBy !== userId && actor?.role !== 'ADMIN') {
+      throw new ForbiddenException('Chỉ người tạo hoặc Admin mới được mở lại GDN');
+    }
+    const parent = await this.prisma.datSachProject.findUniqueOrThrow({
+      where: { id: gdn.datSachProjectId },
+    });
+    if (parent.reviewStatus === 'PENDING') {
+      throw new BadRequestException('Quyết định đang chờ phê duyệt, không thể mở lại hồ sơ nguồn');
+    }
+    const history = [
+      ...((gdn.reviewHistory as any[]) || []),
+      this.buildHistoryEntry(userId, 'REOPEN', 'Mở lại GDN để chỉnh sửa'),
+    ];
+    return this.prisma.$transaction(async (tx) => {
+      if (parent.reviewStatus === 'APPROVED' || parent.status === 'COMPLETED') {
+        await tx.datSachProject.update({
+          where: { id: parent.id },
+          data: {
+            status: 'IN_PROGRESS', reviewerId: null, reviewStatus: null,
+            reviewComment: null, reviewedAt: null,
+            reviewHistory: [
+              ...((parent.reviewHistory as any[]) || []),
+              this.buildHistoryEntry(userId, 'REOPEN', 'Mở lại quyết định do chỉnh sửa hồ sơ nguồn'),
+            ],
+          },
+        });
+      }
+      return tx.gDNInSach.update({
+        where: { id: gdnId },
+        data: {
+          status: 'DRAFT',
+          reviewerId: null,
+          reviewStatus: null,
+          reviewComment: null,
+          reviewedAt: null,
+          reviewHistory: history,
+        },
+        include: {
+          creator: { select: { id: true, name: true, email: true } },
+          reviewer: { select: { id: true, name: true, email: true } },
+          assignments: { include: { user: { select: { id: true, name: true, email: true } } } },
+        },
+      });
+    });
+  }
+
+  async reopenPCDI(pcdiId: string, userId: string) {
+    const pcdi = await this.prisma.pCDICoSoIn.findUnique({ where: { id: pcdiId } });
+    if (!pcdi) throw new NotFoundException('Không tìm thấy PCDI');
+    const actor = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+    if (pcdi.createdBy !== userId && actor?.role !== 'ADMIN') {
+      throw new ForbiddenException('Chỉ người tạo hoặc Admin mới được mở lại PCDI');
+    }
+    const parent = await this.prisma.datSachProject.findUniqueOrThrow({
+      where: { id: pcdi.datSachProjectId },
+    });
+    if (parent.reviewStatus === 'PENDING') {
+      throw new BadRequestException('Quyết định đang chờ phê duyệt, không thể mở lại hồ sơ nguồn');
+    }
+    const history = [
+      ...((pcdi.reviewHistory as any[]) || []),
+      this.buildHistoryEntry(userId, 'REOPEN', 'Mở lại PCDI để chỉnh sửa'),
+    ];
+    return this.prisma.$transaction(async (tx) => {
+      if (parent.reviewStatus === 'APPROVED' || parent.status === 'COMPLETED') {
+        await tx.datSachProject.update({
+          where: { id: parent.id },
+          data: {
+            status: 'IN_PROGRESS', reviewerId: null, reviewStatus: null,
+            reviewComment: null, reviewedAt: null,
+            reviewHistory: [
+              ...((parent.reviewHistory as any[]) || []),
+              this.buildHistoryEntry(userId, 'REOPEN', 'Mở lại quyết định do chỉnh sửa hồ sơ nguồn'),
+            ],
+          },
+        });
+      }
+      return tx.pCDICoSoIn.update({
+        where: { id: pcdiId },
+        data: {
+          status: 'DRAFT',
+          reviewerId: null,
+          reviewStatus: null,
+          reviewComment: null,
+          reviewedAt: null,
+          reviewHistory: history,
+        },
+        include: {
+          creator: { select: { id: true, name: true, email: true } },
+          reviewer: { select: { id: true, name: true, email: true } },
+        },
+      });
+    });
+  }
+
+  async reopenProject(projectId: string, userId: string) {
+    const project = await this.prisma.datSachProject.findUnique({ where: { id: projectId } });
+    if (!project) throw new NotFoundException('Không tìm thấy dự án đặt sách');
+    const actor = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+    if (project.createdBy !== userId && actor?.role !== 'ADMIN') {
+      throw new ForbiddenException('Chỉ người tạo hoặc Admin mới được mở lại dự án đặt sách');
+    }
+    if (project.reviewStatus === 'PENDING') {
+      throw new BadRequestException('Quyết định đang chờ phê duyệt, không thể mở lại trực tiếp');
+    }
+    const history = [
+      ...((project.reviewHistory as any[]) || []),
+      this.buildHistoryEntry(userId, 'REOPEN', 'Mở lại Quyết định / dự án đặt sách để chỉnh sửa'),
+    ];
+    return this.prisma.datSachProject.update({
+      where: { id: projectId },
+      data: {
+        status: 'IN_PROGRESS',
+        reviewerId: null,
+        reviewStatus: null,
+        reviewComment: null,
+        reviewedAt: null,
+        reviewHistory: history,
+      },
+    });
+  }
+
   async submitGDNForReview(gdnId: string, _reviewerId: string, userId: string) {
     const gdn = await this.prisma.gDNInSach.findUnique({
       where: { id: gdnId },
@@ -727,6 +950,9 @@ export class DatSachService {
     }
     if (gdn.assignments.length === 0) {
       throw new BadRequestException('Cần phân công và nhập số lượng trước khi hoàn thành GDN');
+    }
+    if (gdn.assignments.some((assignment) => !assignment.completedAt)) {
+      throw new BadRequestException('Tất cả người được phân công phải hoàn thành nhập số lượng');
     }
     const totalQuantity = gdn.assignments.reduce(
       (total, assignment) => total + (assignment.soLuong || 0),

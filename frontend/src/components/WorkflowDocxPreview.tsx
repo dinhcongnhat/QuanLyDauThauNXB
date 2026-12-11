@@ -28,8 +28,8 @@ export function WorkflowDocxPreview({
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [previewUrl, setPreviewUrl] = useState('');
-  const lastActiveDocumentId = useRef<string>();
-  const selectedRef = useRef<WorkflowDocxPreviewDocument>();
+  const lastActiveDocumentId = useRef<string | undefined>(undefined);
+  const selectedRef = useRef<WorkflowDocxPreviewDocument | undefined>(undefined);
 
   useEffect(() => {
     if (!documents.some((document) => document.id === selectedId)) {
@@ -140,7 +140,7 @@ export function WorkflowDocxPreview({
                   key={document.id}
                   type="button"
                   onClick={() => setSelectedId(document.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${
                     document.id === selected.id
                       ? 'bg-primary-600 text-white shadow-sm'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -164,7 +164,7 @@ export function WorkflowDocxPreview({
           )}
 
           {loading && (
-            <div className="absolute inset-x-0 top-0 flex items-center justify-center gap-2 border-b border-blue-100 bg-blue-50/95 px-4 py-2 text-xs font-medium text-blue-700">
+            <div className="absolute inset-x-0 top-0 flex items-center justify-center gap-2 border-b border-slate-100 bg-slate-50/95 px-4 py-2 text-sm font-medium text-slate-700">
               <Loader2 className="h-4 w-4 animate-spin" />
               Đang điền dữ liệu vào file Word…
             </div>
@@ -176,7 +176,7 @@ export function WorkflowDocxPreview({
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
                   <p className="font-semibold">Chưa thể xem trước DOCX</p>
-                  <p className="mt-1 text-xs leading-5">{error}</p>
+                  <p className="mt-1 text-sm leading-5">{error}</p>
                 </div>
               </div>
             </div>

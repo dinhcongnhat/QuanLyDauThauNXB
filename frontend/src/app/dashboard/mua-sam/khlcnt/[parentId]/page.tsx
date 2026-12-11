@@ -1,8 +1,14 @@
 'use client';
 
+import { RowActions } from '@/components/RowActions';
+
+import { displayDate } from '@/lib/display-date';
+
 import { useCallback, useEffect, useState, Suspense } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
+import { isPendingDocument, useRecallApproval } from '@/lib/use-recall-approval';
+import { getDocumentTemplateMetadata } from '@/lib/workflow-template-api';
 import { useAuthStore } from '@/lib/store';
 import {
   Document as Doc,
@@ -12,8 +18,6 @@ import {
   User,
 } from '@/lib/types';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { OnlyOfficePreview } from '@/components/OnlyOfficePreview';
 import { HistoryModal } from '@/components/HistoryModal';
 import { ApproverSelect } from '@/components/ApproverSelect';
@@ -40,7 +44,7 @@ const statusLabels: Record<DocStatus, string> = {
 };
 const statusColors: Record<DocStatus, string> = {
   DRAFT: 'bg-gray-100 text-gray-700', PENDING_APPROVAL: 'bg-yellow-100 text-yellow-700',
-  COMPLETED: 'bg-blue-100 text-blue-700',
+  COMPLETED: 'bg-slate-100 text-slate-700',
   APPROVED: 'bg-green-100 text-green-700',
   REJECTED: 'bg-red-100 text-red-700',
 };
@@ -59,6 +63,7 @@ function LegacyKHLCNTDetailPageInner() {
   const { user } = useAuthStore();
   const [parent, setParent] = useState<Doc | null>(null);
   const [children, setChildren] = useState<Doc[]>([]);
+  const recall = useRecallApproval(children.filter(item => isPendingDocument(item.status)).map(item => item.id).join(','));
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState<FormType | null>(null);
   const [rejectComment, setRejectComment] = useState('');
@@ -285,8 +290,8 @@ function LegacyKHLCNTDetailPageInner() {
       <div className="bg-white rounded-xl p-5 shadow-sm border">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs text-gray-400 mb-1">QĐ dự toán gốc</p>
-            <h1 className="text-xl font-bold text-gray-900">
+            <p className="text-sm text-gray-400 mb-1">QĐ dự toán gốc</p>
+            <h1 className="text-base font-bold text-gray-900">
               {parent?.data?.soQuyetDinh || 'QĐ dự toán'} – {parent?.data?.tenChuDauTu || ''}
             </h1>
             <p className="text-sm text-gray-500 mt-1">
@@ -296,7 +301,7 @@ function LegacyKHLCNTDetailPageInner() {
           {activeProjectId && (
             <button
               onClick={() => setShowHistory(true)}
-              className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors"
+              className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg text-sm font-semibold flex items-center gap-1 transition-colors"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -310,12 +315,12 @@ function LegacyKHLCNTDetailPageInner() {
       {/* Action buttons */}
       <div className="flex gap-2 flex-wrap">
         {!hasTT && (
-          <button onClick={() => setShowForm('TT_KHLCNT')} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+          <button onClick={() => setShowForm('TT_KHLCNT')} className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm">
             + Tờ trình KHLCNT
           </button>
         )}
         {canCreateQD && !hasQD && canApprove && (
-          <button onClick={() => setShowForm('QD_KHLCNT')} className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm">
+          <button onClick={() => setShowForm('QD_KHLCNT')} className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm">
             + Quyết định KHLCNT
           </button>
         )}
@@ -336,12 +341,12 @@ function LegacyKHLCNTDetailPageInner() {
               <option value="">-- Chọn nhân viên --</option>
               {users.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
             </select>
-            <button onClick={handleDelegate} className="px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 text-sm">
+            <button onClick={handleDelegate} className="px-4 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-700 text-sm">
               Ủy quyền
             </button>
           </div>
           {delegationReview && (
-            <p className="text-xs text-yellow-600 mt-2">
+            <p className="text-sm text-yellow-600 mt-2">
               ✅ Đã ủy quyền cho nhân viên ID: {delegationReview.comment}
             </p>
           )}
@@ -352,7 +357,7 @@ function LegacyKHLCNTDetailPageInner() {
       {showForm === 'TT_KHLCNT' && (
         <div className="bg-white rounded-xl p-6 shadow-sm border">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold">Tạo Tờ trình phê duyệt KHLCNT (Mẫu 02A)</h3>
+            <h3 className="text-base font-semibold">Tạo Tờ trình phê duyệt KHLCNT (Mẫu 02A)</h3>
           </div>
           <h4 className="text-sm font-medium text-gray-600 mb-2">Thông tin chung</h4>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -385,8 +390,8 @@ function LegacyKHLCNTDetailPageInner() {
           {ttData.goiThau.map((gt, i) => (
             <div key={i} className="border rounded-lg p-3 mb-2 bg-gray-50">
               <div className="flex justify-between items-center mb-2">
-                <span className="text-xs font-medium text-gray-500">Gói thầu {i + 1}</span>
-                <button onClick={() => { const a = ttData.goiThau.filter((_, j) => j !== i); setTtData({...ttData, goiThau: a.length ? a : [{ tenGoiThau: '', tomTatCongViec: '', giaGoiThau: 0, nguonVon: '', hinhThucLuaChon: '', phuongThucLuaChon: '', loaiHopDong: '', thoiGianToChuc: '', thoiGianBatDau: '', thoiGianThucHien: '', tuyChonMuaThem: '', giamSatDauThau: '', tenChuDauTu: '' }]}); }} className="text-red-500 text-xs">Xóa</button>
+                <span className="text-sm font-medium text-gray-500">Gói thầu {i + 1}</span>
+                <button onClick={() => { const a = ttData.goiThau.filter((_, j) => j !== i); setTtData({...ttData, goiThau: a.length ? a : [{ tenGoiThau: '', tomTatCongViec: '', giaGoiThau: 0, nguonVon: '', hinhThucLuaChon: '', phuongThucLuaChon: '', loaiHopDong: '', thoiGianToChuc: '', thoiGianBatDau: '', thoiGianThucHien: '', tuyChonMuaThem: '', giamSatDauThau: '', tenChuDauTu: '' }]}); }} className="text-red-500 text-sm">Xóa</button>
               </div>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
                 <input className="inp" placeholder="Tên gói thầu" value={gt.tenGoiThau} onChange={e => { const a = [...ttData.goiThau]; a[i] = {...gt, tenGoiThau: e.target.value}; setTtData({...ttData, goiThau: a}); }} />
@@ -408,7 +413,7 @@ function LegacyKHLCNTDetailPageInner() {
             <textarea className="inp w-full mt-1" rows={3} placeholder="Giải trình cơ sở phân chia gói thầu, giá, nguồn vốn, hình thức, thời gian..." value={ttData.giaiTrinh} onChange={e => setTtData({...ttData, giaiTrinh: e.target.value})} />
           </div>
           <div className="flex gap-2 mt-6 justify-end">
-            <button onClick={() => handleCreate('TT_KHLCNT')} className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Tạo & Gửi</button>
+            <button onClick={() => handleCreate('TT_KHLCNT')} className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700">Tạo & Gửi</button>
             <button onClick={() => setShowForm(null)} className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg">Hủy</button>
           </div>
         </div>
@@ -419,14 +424,14 @@ function LegacyKHLCNTDetailPageInner() {
       {showForm === 'QD_KHLCNT' && (
         <div className="bg-white rounded-xl p-6 shadow-sm border">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold">Tạo Quyết định phê duyệt KHLCNT (Mẫu 02C)</h3>
+            <h3 className="text-base font-semibold">Tạo Quyết định phê duyệt KHLCNT (Mẫu 02C)</h3>
           </div>
 
           {/* Link from approved TT */}
           <div className="mb-6">
             {approvedTTs.length > 0 && (
-              <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-                <label className="block text-sm font-medium text-blue-800 mb-2">Liên kết từ Tờ trình KHLCNT đã duyệt</label>
+              <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">
+                <label className="block text-sm font-medium text-slate-800 mb-2">Liên kết từ Tờ trình KHLCNT đã duyệt</label>
                 <select className="inp w-full" value={selectedTTRef} onChange={e => handleSelectTTForQD(e.target.value)}>
                   <option value="">-- Chọn Tờ trình đã duyệt --</option>
                   {approvedTTs.map(tt => (
@@ -435,7 +440,7 @@ function LegacyKHLCNTDetailPageInner() {
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-blue-600 mt-1">Tự động điền: tên dự án, chủ đầu tư, đơn vị trình, gói thầu, căn cứ pháp lý</p>
+                <p className="text-sm text-slate-600 mt-1">Tự động điền: tên dự án, chủ đầu tư, đơn vị trình, gói thầu, căn cứ pháp lý</p>
               </div>
             )}
           </div>
@@ -474,8 +479,8 @@ function LegacyKHLCNTDetailPageInner() {
           {qdData.goiThau.map((gt, i) => (
             <div key={i} className="border rounded-lg p-3 mb-2 bg-gray-50">
               <div className="flex justify-between items-center mb-2">
-                <span className="text-xs font-medium text-gray-500">Gói thầu {i + 1}</span>
-                <button onClick={() => { const a = qdData.goiThau.filter((_, j) => j !== i); setQdData({...qdData, goiThau: a.length ? a : [{ tenGoiThau: '', tomTatCongViec: '', giaGoiThau: 0, nguonVon: '', hinhThucLuaChon: '', phuongThucLuaChon: '', loaiHopDong: '', thoiGianToChuc: '', thoiGianBatDau: '', thoiGianThucHien: '', tuyChonMuaThem: '', giamSatDauThau: '', tenChuDauTu: '' }]}); }} className="text-red-500 text-xs">Xóa</button>
+                <span className="text-sm font-medium text-gray-500">Gói thầu {i + 1}</span>
+                <button onClick={() => { const a = qdData.goiThau.filter((_, j) => j !== i); setQdData({...qdData, goiThau: a.length ? a : [{ tenGoiThau: '', tomTatCongViec: '', giaGoiThau: 0, nguonVon: '', hinhThucLuaChon: '', phuongThucLuaChon: '', loaiHopDong: '', thoiGianToChuc: '', thoiGianBatDau: '', thoiGianThucHien: '', tuyChonMuaThem: '', giamSatDauThau: '', tenChuDauTu: '' }]}); }} className="text-red-500 text-sm">Xóa</button>
               </div>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
                 <input className="inp" placeholder="Tên gói thầu" value={gt.tenGoiThau} onChange={e => { const a = [...qdData.goiThau]; a[i] = {...gt, tenGoiThau: e.target.value}; setQdData({...qdData, goiThau: a}); }} />
@@ -499,7 +504,7 @@ function LegacyKHLCNTDetailPageInner() {
             />
           </div>
           <div className="flex gap-2 mt-6 justify-end">
-            <button onClick={() => handleCreate('QD_KHLCNT')} className="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700">Tạo & Gửi</button>
+            <button onClick={() => handleCreate('QD_KHLCNT')} className="px-6 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700">Tạo & Gửi</button>
             <button onClick={() => setShowForm(null)} className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg">Hủy</button>
           </div>
         </div>
@@ -513,11 +518,11 @@ function LegacyKHLCNTDetailPageInner() {
         <table className="w-full min-w-[900px]">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Loại</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Thông tin</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Người tạo</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Trạng thái</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Thao tác</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Loại</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Thông tin</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Người tạo</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Trạng thái</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -529,10 +534,10 @@ function LegacyKHLCNTDetailPageInner() {
               return (
                 <tr key={doc.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3">
-                    <span className={`text-xs font-medium px-2 py-1 rounded ${
-                      doc.type === 'TT_KHLCNT' ? 'bg-blue-50 text-blue-700' :
-                      doc.type === 'BC_KHLCNT' ? 'bg-teal-50 text-teal-700' :
-                      'bg-purple-50 text-purple-700'
+                    <span className={`text-sm font-medium px-2 py-1 rounded ${
+                      doc.type === 'TT_KHLCNT' ? 'bg-slate-50 text-slate-700' :
+                      doc.type === 'BC_KHLCNT' ? 'bg-slate-50 text-slate-700' :
+                      'bg-slate-50 text-slate-700'
                     }`}>
                       {typeLabels[doc.type]}
                     </span>
@@ -542,41 +547,50 @@ function LegacyKHLCNTDetailPageInner() {
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-600">{doc.creator.name}</td>
                   <td className="px-4 py-3">
-                    <span className={`text-xs px-2 py-1 rounded-full ${statusColors[doc.status]}`}>
+                    <span className={`inline-flex whitespace-nowrap text-sm px-2 py-1 rounded-full ${statusColors[doc.status]}`}>
                       {statusLabels[doc.status]}
                     </span>
                     {doc.reviews?.find(r => r.action === 'REJECT')?.comment && (
-                      <p className="text-xs text-red-500 mt-1">💬 {doc.reviews.find(r => r.action === 'REJECT')?.comment}</p>
+                      <p className="text-sm text-red-500 mt-1">💬 {doc.reviews.find(r => r.action === 'REJECT')?.comment}</p>
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex gap-1 flex-wrap">
-                      <button onClick={() => handleDownload(doc.id)} className="text-xs px-2 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200">📥 DOCX</button>
-                      <button onClick={() => setPreviewDocId(doc.id)} className="text-xs px-2 py-1 bg-blue-50 text-blue-700 rounded hover:bg-blue-100">👁 Xem</button>
-                      {canApproveThis && (
-                        <>
-                          <button onClick={() => handleApprove(doc.id)} className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded hover:bg-green-200">✅ Duyệt</button>
-                          {rejectingId === doc.id ? (
-                            <div className="flex gap-1 items-center">
-                              <input className="text-xs border rounded px-2 py-1 w-32" placeholder="Lý do..." value={rejectComment} onChange={e => setRejectComment(e.target.value)} />
-                              <button onClick={() => handleReject(doc.id)} className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded">Gửi</button>
-                              <button onClick={() => setRejectingId(null)} className="text-xs px-2 py-1 bg-gray-100 rounded">Hủy</button>
-                            </div>
-                          ) : (
-                            <button onClick={() => setRejectingId(doc.id)} className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200">🔄 Làm lại</button>
-                          )}
-                        </>
-                      )}
-                      {doc.status !== 'APPROVED' &&
-                        (doc.createdBy === user?.id || user?.role === 'ADMIN') && (
-                          <button
-                            onClick={() => startEditing(doc)}
-                            className="min-h-8 rounded-lg bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-700 hover:bg-orange-200"
-                          >
-                            {doc.status === 'REJECTED' ? '✏️ Sửa & gửi lại' : '✏️ Chỉnh sửa'}
-                          </button>
-                      )}
-                    </div>
+                    <RowActions label={String(doc.data?.SoVanBan || doc.type)} items={[
+                      { label: 'Xem trước', run: () => setPreviewDocId(doc.id) },
+                      { label: 'Tải DOCX', run: () => handleDownload(doc.id) },
+                      (doc.createdBy === user?.id || user?.role === 'ADMIN') && isPendingDocument(doc.status) && recall.canRecall(doc.id) && {
+                        label: 'Thu hồi để chỉnh sửa',
+                        disabled: !!recall.recallingId,
+                        run: () => recall.recall(doc.id, async () => {
+                          startEditing(await api.getDocument(doc.id));
+                          await fetchData();
+                        }),
+                      },
+                      (doc.createdBy === user?.id || user?.role === 'ADMIN') && doc.status !== 'APPROVED' && !isPendingDocument(doc.status) && { label: doc.status === 'REJECTED' ? 'Sửa và gửi lại' : 'Chỉnh sửa', run: () => startEditing(doc) },
+                      (doc.createdBy === user?.id || user?.role === 'ADMIN') && doc.status === 'APPROVED' && { label: 'Mở lại để sửa', run: async () => {
+                                try {
+                                  const reopened = await api.reopenDocument(doc.id);
+                                  toast.success('Đã mở lại văn bản để chỉnh sửa');
+                                  await fetchData();
+                                  startEditing(reopened);
+                                } catch (err: any) {
+                                  toast.error(err.message || 'Không thể mở lại văn bản');
+                                }
+                              } },
+                      canApproveThis && { label: 'Duyệt', run: () => handleApprove(doc.id) },
+                      canApproveThis && { label: 'Yêu cầu làm lại', run: () => setRejectingId(doc.id), destructive: true },
+                    ]} />
+                    {(canApproveThis) && rejectingId === doc.id && (
+                      <div className="mt-2 space-y-2">
+                        <input aria-label="Lý do yêu cầu làm lại" autoFocus value={rejectComment}
+                          onChange={event => setRejectComment(event.target.value)} placeholder="Nhập lý do"
+                          className="w-36 rounded border px-2 py-1 text-sm" />
+                        <div className="flex gap-2">
+                          <button type="button" className="btn-primary" onClick={() => handleReject(doc.id)}>Gửi</button>
+                          <button type="button" className="btn-secondary" onClick={() => setRejectingId(null)}>Hủy</button>
+                        </div>
+                      </div>
+                    )}
                   </td>
                 </tr>
               );
@@ -592,7 +606,7 @@ function LegacyKHLCNTDetailPageInner() {
           <div className="space-y-2">
             {children.flatMap(d => (d.reviews || []).map(r => ({ ...r, docType: d.type }))).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).map(r => (
               <div key={r.id} className="flex items-center gap-3 text-sm py-2 border-b border-gray-50">
-                <span className={`text-xs px-2 py-0.5 rounded ${
+                <span className={`text-sm px-2 py-0.5 rounded ${
                   r.action.includes('APPROVE') ? 'bg-green-50 text-green-700' :
                   r.action === 'REJECT' ? 'bg-red-50 text-red-700' :
                   r.action === 'DELEGATE' ? 'bg-yellow-50 text-yellow-700' :
@@ -602,9 +616,9 @@ function LegacyKHLCNTDetailPageInner() {
                 </span>
                 <span className="text-gray-600">{r.user.name}</span>
                 <span className="text-gray-400">•</span>
-                <span className="text-xs text-gray-400">{typeLabels[r.docType]}</span>
+                <span className="text-sm text-gray-400">{typeLabels[r.docType]}</span>
                 {r.comment && r.action !== 'DELEGATE' && <span className="text-gray-500 italic">"{r.comment}"</span>}
-                <span className="text-xs text-gray-400 ml-auto">{format(new Date(r.createdAt), 'dd/MM HH:mm', { locale: vi })}</span>
+                <span className="text-sm text-gray-400 ml-auto">{displayDate(r.createdAt, 'dd/MM HH:mm')}</span>
               </div>
             ))}
           </div>
@@ -621,10 +635,10 @@ function LegacyKHLCNTDetailPageInner() {
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => setEditingDoc(null)}>
           <div className="mx-3 max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl sm:mx-4 sm:p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">
+              <h3 className="text-base font-semibold">
                 ✏️ {editingDoc.status === 'REJECTED' ? 'Sửa và gửi lại' : 'Chỉnh sửa'} {typeLabels[editingDoc.type] || editingDoc.type}
               </h3>
-              <button onClick={() => setEditingDoc(null)} className="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+              <button onClick={() => setEditingDoc(null)} className="text-gray-400 hover:text-gray-600 text-base">&times;</button>
             </div>
             <div className="space-y-3">
               {Object.entries(editingDoc.data || {}).map(([key, val]) => {
@@ -647,7 +661,7 @@ function LegacyKHLCNTDetailPageInner() {
                 };
                 return (
                   <div key={key}>
-                    <label className="block text-xs font-medium text-gray-500 mb-1">{labels[key] || key}</label>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">{labels[key] || key}</label>
                     {typeof val === 'number' ? (
                       <input className="w-full border rounded-lg px-3 py-2 text-sm" type="number"
                         value={editingDoc.data[key] || ''} onChange={e => setEditingDoc({...editingDoc, data: {...editingDoc.data, [key]: Number(e.target.value)}})} />
@@ -662,7 +676,7 @@ function LegacyKHLCNTDetailPageInner() {
             <div className="sticky bottom-0 mt-6 flex flex-col-reverse gap-2 border-t border-slate-100 bg-white py-3 sm:flex-row sm:justify-end">
               <button onClick={() => setEditingDoc(null)} className="min-h-10 rounded-xl bg-gray-200 px-4 py-2 text-gray-700">Hủy</button>
               <button onClick={() => { const doc = children.find(d => d.id === editingDoc.id); if (doc) handleResubmit(doc); }}
-                className="min-h-10 rounded-xl bg-orange-600 px-4 py-2 font-semibold text-white hover:bg-orange-700">
+                className="min-h-10 rounded-xl bg-primary-600 px-4 py-2 font-semibold text-white hover:bg-primary-700">
                 {editingDoc.status === 'REJECTED' ? '💾 Lưu & gửi lại duyệt' : '💾 Lưu chỉnh sửa'}
               </button>
             </div>
@@ -1035,6 +1049,7 @@ function EquipmentKHLCNTDetail({
     initialParent.project?.tenDuAn ||
     workflowFirstValue(initialParent.data || {}, 'TenDuAn', 'tenDuAn');
   const [children, setChildren] = useState<Doc[]>([]);
+  const recall = useRecallApproval(children.filter(item => isPendingDocument(item.status)).map(item => item.id).join(','));
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState<FormType | null>(null);
   const [draftStep, setDraftStep] =
@@ -1055,6 +1070,15 @@ function EquipmentKHLCNTDetail({
   const [users, setUsers] = useState<User[]>([]);
   const [delegateUserId, setDelegateUserId] = useState('');
   const [selectedApproverId, setSelectedApproverId] = useState('');
+  const [coverAvailable, setCoverAvailable] = useState(false);
+  const [builtinTemplate, setBuiltinTemplate] = useState(false);
+
+  useEffect(() => {
+    getDocumentTemplateMetadata('TT_KHLCNT').then((metadata) => {
+      setCoverAvailable(metadata.coverAvailable === true);
+      setBuiltinTemplate(metadata.templateSource === 'BUILTIN');
+    }).catch(() => setCoverAvailable(false));
+  }, []);
 
   const fetchChildren = useCallback(async () => {
     setLoading(true);
@@ -1349,13 +1373,19 @@ function EquipmentKHLCNTDetail({
 
   return (
     <div className="mx-auto w-full max-w-[1720px] space-y-4 2xl:space-y-6">
+      {(builtinTemplate || !coverAvailable) && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {builtinTemplate && 'Chưa có bản gốc KHLCNT trong FileMau. Tờ trình và Quyết định hiện dùng biểu mẫu dựng sẵn của hệ thống. '}
+          {!coverAvailable && 'Chưa có file mẫu Phiếu trình ký; bộ hồ sơ tải về sẽ ghi rõ phần còn thiếu.'}
+        </p>
+      )}
       <div className="rounded-2xl border bg-white p-4 shadow-sm sm:p-5">
-        <p className="text-xs text-gray-400">
+        <p className="text-sm text-gray-400">
           Quyết định dự toán nguồn
         </p>
         <div className="mt-1 flex flex-col justify-between gap-3 md:flex-row md:items-start">
           <div>
-            <h1 className="text-xl font-bold text-gray-900">
+            <h1 className="text-base font-bold text-gray-900">
               {workflowFirstValue(
                 initialParent.data,
                 'SoVanBan',
@@ -1380,7 +1410,7 @@ function EquipmentKHLCNTDetail({
             <button
               type="button"
               onClick={() => setShowHistory(true)}
-              className="rounded-lg bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100"
+              className="rounded-lg bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
             >
               Lịch sử
             </button>
@@ -1434,7 +1464,7 @@ function EquipmentKHLCNTDetail({
           <button
             type="button"
             onClick={() => openCreate('TT_KHLCNT')}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
           >
             + Bắt đầu hồ sơ KHLCNT
           </button>
@@ -1443,7 +1473,7 @@ function EquipmentKHLCNTDetail({
           <button
             type="button"
             onClick={() => openCreate('QD_KHLCNT')}
-            className="rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700"
+            className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
           >
             + Quyết định KHLCNT
           </button>
@@ -1476,7 +1506,7 @@ function EquipmentKHLCNTDetail({
             <button
               type="button"
               onClick={handleDelegate}
-              className="rounded-lg bg-yellow-600 px-4 py-2 text-sm font-medium text-white hover:bg-yellow-700"
+              className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
             >
               Ủy quyền
             </button>
@@ -1488,7 +1518,7 @@ function EquipmentKHLCNTDetail({
         <div className="rounded-2xl border bg-white shadow-sm">
           <div
             className={`rounded-t-2xl border-b px-4 py-4 sm:px-6 ${
-              showForm === 'TT_KHLCNT' ? 'bg-blue-50' : 'bg-purple-50'
+              showForm === 'TT_KHLCNT' ? 'bg-slate-50' : 'bg-slate-50'
             }`}
           >
             <h2 className="font-semibold text-gray-900">
@@ -1508,8 +1538,8 @@ function EquipmentKHLCNTDetail({
           <div className="grid items-start gap-5 p-3 sm:p-5 xl:grid-cols-[minmax(0,1.08fr)_minmax(420px,0.92fr)] 2xl:gap-6 2xl:p-6 2xl:grid-cols-[minmax(0,1fr)_minmax(520px,0.95fr)]">
             <div className="space-y-6">
               {showForm === 'QD_KHLCNT' && !editingDoc && (
-                <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
-                  <label className="mb-2 block text-sm font-medium text-blue-900">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                  <label className="mb-2 block text-sm font-medium text-slate-900">
                     Tờ trình KHLCNT đã hoàn thành
                   </label>
                   <select
@@ -1532,7 +1562,7 @@ function EquipmentKHLCNTDetail({
                       </option>
                     ))}
                   </select>
-                  <p className="mt-1 text-xs text-blue-700">
+                  <p className="mt-1 text-sm text-slate-700">
                     Quyết định sẽ lưu liên kết chính xác tới Tờ trình này.
                   </p>
                 </div>
@@ -1595,8 +1625,8 @@ function EquipmentKHLCNTDetail({
                   disabled={submitting}
                   className={`min-h-10 rounded-xl px-5 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50 ${
                     showForm === 'TT_KHLCNT'
-                      ? 'bg-blue-600 hover:bg-blue-700'
-                      : 'bg-purple-600 hover:bg-purple-700'
+                      ? 'bg-primary-600 hover:bg-primary-700'
+                      : 'bg-primary-600 hover:bg-primary-700'
                   }`}
                 >
                   {showForm === 'TT_KHLCNT' &&
@@ -1617,7 +1647,7 @@ function EquipmentKHLCNTDetail({
                 showForm,
                 showForm === 'TT_KHLCNT' ? ttData : qdData,
                 draftStep,
-              )}
+              ).filter((document) => coverAvailable || document.id !== 'cover')}
             />
           </div>
         </div>
@@ -1635,19 +1665,19 @@ function EquipmentKHLCNTDetail({
           <table className="min-w-[900px] w-full">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Loại
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Số văn bản
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Các gói thầu
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Trạng thái
                 </th>
-                <th className="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                <th className="px-4 py-3 text-left text-sm font-medium uppercase text-gray-500">
                   Thao tác
                 </th>
               </tr>
@@ -1684,7 +1714,7 @@ function EquipmentKHLCNTDetail({
                   </td>
                   <td className="px-4 py-3">
                     <span
-                      className={`rounded-full px-2 py-1 text-xs ${
+                      className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 text-sm ${
                         statusColors[document.status] ||
                         'bg-gray-100 text-gray-700'
                       }`}
@@ -1693,90 +1723,44 @@ function EquipmentKHLCNTDetail({
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewDocId(document.id)}
-                        className="rounded bg-blue-50 px-2 py-1 text-xs text-blue-700"
-                      >
-                        Xem
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDownload(document.id)}
-                        className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-700"
-                      >
-                        DOCX
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadCover(document.id)}
-                        className="rounded bg-cyan-50 px-2 py-1 text-xs text-cyan-700"
-                      >
-                        Phiếu trình ký
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleDownloadBundle(document.id)
-                        }
-                        className="rounded bg-indigo-50 px-2 py-1 text-xs text-indigo-700"
-                      >
-                        Tải bộ hồ sơ
-                      </button>
-                      {canApprove &&
-                        document.status === 'PENDING_APPROVAL' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleApprove(document.id)}
-                              className="rounded bg-green-100 px-2 py-1 text-xs text-green-700"
-                            >
-                              Duyệt
-                            </button>
-                            {rejectingId === document.id ? (
-                              <span className="flex gap-1">
-                                <input
-                                  value={rejectComment}
-                                  onChange={(event) =>
-                                    setRejectComment(event.target.value)
-                                  }
-                                  placeholder="Lý do..."
-                                  className="w-32 rounded border px-2 py-1 text-xs"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleReject(document.id)}
-                                  className="rounded bg-red-100 px-2 py-1 text-xs text-red-700"
-                                >
-                                  Gửi
-                                </button>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setRejectingId(document.id)}
-                                className="rounded bg-red-100 px-2 py-1 text-xs text-red-700"
-                              >
-                                Làm lại
-                              </button>
-                            )}
-                          </>
-                        )}
-                      {document.status !== 'APPROVED' &&
-                        (document.createdBy === user?.id ||
-                          user?.role === 'ADMIN') && (
-                          <button
-                            type="button"
-                            onClick={() => startEditing(document)}
-                            className="min-h-8 rounded-lg bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-700 hover:bg-orange-200"
-                          >
-                            {document.status === 'REJECTED'
-                              ? 'Sửa & gửi lại'
-                              : 'Chỉnh sửa'}
-                          </button>
-                        )}
-                    </div>
+                    <RowActions label={String(document.data?.SoVanBan || document.type)} items={[
+                      { label: 'Xem trước', run: () => setPreviewDocId(document.id) },
+                      { label: 'Tải DOCX', run: () => handleDownload(document.id) },
+                      coverAvailable && { label: 'Tải phiếu trình ký', run: () => handleDownloadCover(document.id) },
+                      { label: 'Tải bộ hồ sơ', run: () => handleDownloadBundle(document.id) },
+                      (document.createdBy === user?.id || user?.role === 'ADMIN') && isPendingDocument(document.status) && recall.canRecall(document.id) && {
+                        label: 'Thu hồi để chỉnh sửa',
+                        disabled: !!recall.recallingId,
+                        run: () => recall.recall(document.id, async () => {
+                          startEditing(await api.getDocument(document.id));
+                          await fetchChildren();
+                        }),
+                      },
+                      (document.createdBy === user?.id || user?.role === 'ADMIN') && document.status !== 'APPROVED' && !isPendingDocument(document.status) && { label: document.status === 'REJECTED' ? 'Sửa và gửi lại' : 'Chỉnh sửa', run: () => startEditing(document) },
+                      (document.createdBy === user?.id || user?.role === 'ADMIN') && document.status === 'APPROVED' && { label: 'Mở lại để sửa', run: async () => {
+                                try {
+                                  const reopened = await api.reopenDocument(document.id);
+                                  toast.success('Đã mở lại văn bản để chỉnh sửa');
+                                  await fetchChildren();
+                                  startEditing(reopened);
+                                } catch (err: any) {
+                                  toast.error(err.message || 'Không thể mở lại văn bản');
+                                }
+                              } },
+                      (canApprove && document.status === 'PENDING_APPROVAL') && { label: 'Duyệt', run: () => handleApprove(document.id) },
+                      (canApprove && document.status === 'PENDING_APPROVAL') && { label: 'Yêu cầu làm lại', run: () => setRejectingId(document.id), destructive: true },
+                    ]} />
+                    {((canApprove && document.status === 'PENDING_APPROVAL')) && rejectingId === document.id && (
+                      <div className="mt-2 space-y-2">
+                        <input aria-label="Lý do yêu cầu làm lại" autoFocus value={rejectComment}
+                          onChange={event => setRejectComment(event.target.value)} placeholder="Nhập lý do"
+                          className="w-36 rounded border px-2 py-1 text-sm" />
+                        <div className="flex gap-2">
+                          <button type="button" className="btn-primary" onClick={() => handleReject(document.id)}>Gửi</button>
+                          <button type="button" className="btn-secondary" onClick={() => setRejectingId(null)}>Hủy</button>
+                        </div>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -1881,7 +1865,7 @@ function KhlcntCoverForm({
                 key={item.id}
                 className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-slate-500 ring-1 ring-slate-200">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-sm font-bold text-slate-500 ring-1 ring-slate-200">
                   {index + 1}
                 </span>
                 <span className="text-sm font-medium text-slate-800">
@@ -2080,7 +2064,7 @@ function EquipmentKhlcntForm({
                   <button
                     type="button"
                     onClick={() => removePackage(index)}
-                    className="text-xs font-medium text-red-600"
+                    className="text-sm font-medium text-red-600"
                   >
                     Xóa
                   </button>
@@ -2242,7 +2226,7 @@ function WorkflowField({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-gray-600">
+      <span className="mb-1 block text-sm font-medium text-gray-600">
         {label}
       </span>
       {children}

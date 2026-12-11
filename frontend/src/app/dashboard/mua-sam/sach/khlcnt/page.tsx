@@ -1,12 +1,12 @@
 'use client';
 
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState, useCallback, Suspense } from 'react';
 import { api } from '@/lib/api';
 import { Document as Doc } from '@/lib/types';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { useSearchParams } from 'next/navigation';
 
 const PROJ_TYPE = 'THAU_SACH';
@@ -51,7 +51,7 @@ function SachKHLcntPageInner() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Phê duyệt KH LCNT</h1>
+        <h1 className="text-heading font-bold text-gray-900">Phê duyệt KH LCNT</h1>
         <p className="text-gray-500 mt-1 text-sm">Thầu Sách — Từ dữ liệu dự toán đã duyệt sẽ auto-fill vào KHLCNT</p>
       </div>
 
@@ -88,7 +88,7 @@ function SachKHLcntPageInner() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
           </div>
-          <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 text-xs text-blue-700 mb-2">
+          <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 text-sm text-slate-700 mb-2">
             💡 <strong>Auto-fill:</strong> Khi tạo KHLCNT từ QĐ dự toán này, các trường trùng (tên dự án, chủ đầu tư, nguồn vốn...) sẽ được tự động điền từ dữ liệu dự toán.
           </div>
           <div className="grid gap-4">
@@ -100,16 +100,16 @@ function SachKHLcntPageInner() {
                   <div className="flex items-center justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-2">
-                        <span className="text-xs font-medium px-2 py-1 rounded bg-green-50 text-green-700">✅ Đã duyệt</span>
-                        <span className="text-xs text-gray-400">{qdData.soQuyetDinh || qdData.SoQuyetDinh}</span>
-                        <span className="text-xs px-2 py-0.5 rounded bg-gray-100 text-gray-600">
+                        <span className="text-sm font-medium px-2 py-1 rounded bg-green-50 text-green-700">✅ Đã duyệt</span>
+                        <span className="text-sm text-gray-400">{qdData.soQuyetDinh || qdData.SoQuyetDinh}</span>
+                        <span className="text-sm px-2 py-0.5 rounded bg-gray-100 text-gray-600">
                           {selectedProject ? 'Auto-fill' : '---'}
                         </span>
                       </div>
-                      <h3 className="text-lg font-semibold text-gray-900">
+                      <h3 className="text-base font-semibold text-gray-900">
                         {qdData.tenChuDauTu || qdData.tenDuAn || qdData.TenDuAn || 'Tài liệu dự toán'}
                       </h3>
-                      <div className="mt-2 flex flex-wrap gap-4 text-xs text-gray-500">
+                      <div className="mt-2 flex flex-wrap gap-4 text-sm text-gray-500">
                         {qdData.tenDuAn || qdData.TenDuAn ? (
                           <span>📋 Dự án: <strong>{qdData.tenDuAn || qdData.TenDuAn}</strong></span>
                         ) : null}
@@ -120,13 +120,13 @@ function SachKHLcntPageInner() {
                           <span>🏦 Nguồn vốn: {qdData.nguonVon || qdData.NguonVon}</span>
                         ) : null}
                       </div>
-                      <p className="text-xs text-gray-400 mt-2">
-                        Người tạo: {doc.creator?.name || '---'} • {format(new Date(doc.createdAt), 'dd/MM/yyyy', { locale: vi })}
+                      <p className="text-sm text-gray-400 mt-2">
+                        Người tạo: {doc.creator?.name || '---'} • {displayDate(doc.createdAt, 'dd/MM/yyyy')}
                       </p>
                     </div>
                     <Link
                       href={`/dashboard/mua-sam/khlcnt/${doc.id}?project=${selectedProject}`}
-                      className="ml-4 px-5 py-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium shrink-0"
+                      className="ml-4 px-5 py-2.5 bg-slate-700 text-white rounded-lg hover:bg-slate-700 text-sm font-medium shrink-0"
                     >
                       → Tạo KH LCNT
                     </Link>

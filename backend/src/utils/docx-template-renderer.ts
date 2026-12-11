@@ -1,6 +1,8 @@
+import { Readable } from 'node:stream';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as JSZip from 'jszip';
+import { NotFoundException } from '@nestjs/common';
 
 export type LegalBasisSelection = {
   legalDocumentId?: string | null;
@@ -16,6 +18,7 @@ export interface ParagraphRepeatRule {
 }
 
 export interface RenderDocxOptions {
+  prepareDocumentXml?: (xml: string, data: Record<string, any>) => string;
   repeatTableRows?: boolean;
   repeatParagraphs?: ParagraphRepeatRule[];
   /** Render only a paragraph whose complete text is `{{CanCu}}`. */
@@ -237,7 +240,9 @@ export function normalizeDocxRuns(xml: string): string {
   edits.forEach((edit) => {
     current = current.slice(0, edit.start) + edit.text + current.slice(edit.end);
   });
-  return current;
+  // Several supplied originals contain an extra opening brace (for example
+  // {{{MaSoHD}}). Treat it as the same field after runs have been consolidated.
+  return current.replace(/\{\{+\s*([^{}]+?)\s*\}\}+/g, '{{$1}}');
 }
 
 function replacePlaceholders(xml: string, data: Record<string, any>): string {
@@ -436,14 +441,18 @@ function isMoneyKey(key: string): boolean {
   );
 }
 
-export function getProcurementPackages(data: Record<string, any>): ProcurementPackageData[] {
-  const raw = [
+function getPackageArray(data: Record<string, any>): ProcurementPackageData[] | undefined {
+  return [
     data.packages,
     data.goiThau,
     data.GoiThau,
     data.cacGoiThau,
     data.CacGoiThau,
   ].find((candidate) => Array.isArray(candidate) && candidate.length > 0);
+}
+
+export function getProcurementPackages(data: Record<string, any>): ProcurementPackageData[] {
+  const raw = getPackageArray(data);
   const source = Array.isArray(raw)
     ? raw
     : (data.TenGoiThau || data.tenGoiThau ? [data] : []);
@@ -475,6 +484,21 @@ export function prepareWorkflowTemplateData(data: Record<string, any>): Record<s
       }
     }
   }
+
+  // Supplied templates use separate date components and legacy identity keys.
+  // Derive these from the common workflow fields so edits reach the real DOCX.
+  const dateValue = prepared.NgayBanHanh;
+  const isoDate = typeof dateValue === 'string' ? dateValue.match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
+  const localDate = typeof dateValue === 'string' ? dateValue.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/) : null;
+  if (isoDate || localDate) {
+    prepared.Ngay = String(Number(isoDate ? isoDate[3] : localDate![1]));
+    prepared.Thang = String(Number(isoDate ? isoDate[2] : localDate![2]));
+    prepared.Nam = isoDate ? isoDate[1] : localDate![3];
+  }
+  for (const alias of ['MaSoHD', 'MaSoHopDong']) {
+    if (prepared.SoHopDong) prepared[alias] = prepared.SoHopDong;
+  }
+  prepared.TenCacVanBanPhapLyLienQuan = getLegalBasisCitations(prepared).join('\n');
 
   const packages = getProcurementPackages(prepared).map((item) => {
     const normalized = { ...item };
@@ -515,8 +539,12 @@ export function prepareWorkflowTemplateData(data: Record<string, any>): Record<s
     (sum, item) => sum + parseMoney(item.GiaDuToanGoiThau ?? item.GiaGoiThau),
     0n,
   );
-  if (!prepared.TongGiaDuToanGoiThau) prepared.TongGiaDuToanGoiThau = formatMoney(total);
-  if (!prepared.TongGiaTriCacGoiThau) prepared.TongGiaTriCacGoiThau = formatMoney(total);
+  const hasPackagePrices = Boolean(getPackageArray(data || {})) && packages.some((item) => {
+    const price = item.GiaDuToanGoiThau ?? item.GiaGoiThau;
+    return price !== undefined && price !== null && price !== '';
+  });
+  if (hasPackagePrices || !prepared.TongGiaDuToanGoiThau) prepared.TongGiaDuToanGoiThau = formatMoney(total);
+  if (hasPackagePrices || !prepared.TongGiaTriCacGoiThau) prepared.TongGiaTriCacGoiThau = formatMoney(total);
 
   if (
     prepared.TongMucDauTu !== undefined &&
@@ -531,6 +559,8 @@ export function prepareWorkflowTemplateData(data: Record<string, any>): Record<s
     numberToVietnameseMoney(total);
   prepared.TongGiaTriCacGoiThauBangChu =
     numberToVietnameseMoney(total);
+  if (hasPackagePrices || !prepared.DuToanBangSo) prepared.DuToanBangSo = prepared.TongGiaDuToanGoiThau;
+  if (hasPackagePrices || !prepared.DuToanBangChu) prepared.DuToanBangChu = prepared.TongGiaDuToanGoiThauBangChu;
 
   for (const [key, value] of Object.entries(prepared)) {
     if (
@@ -617,18 +647,27 @@ function expandPackageParagraphs(
   });
 }
 
-export function resolveFileMauPath(folder: string, filename: string): string {
+export function findFileMauTemplate(folder: string, filename: string) {
   const candidates = [
-    process.env.FILEMAU_PATH,
-    path.resolve(__dirname, '../../../FileMau'),
-    path.resolve(__dirname, '../../../../FileMau'),
-  ].filter(Boolean) as string[];
+    { base: process.env.FILEMAU_PATH, source: 'FILEMAU' },
+    { base: path.resolve(__dirname, '../../../FileMau'), source: 'FILEMAU' },
+    { base: path.resolve(__dirname, '../../../../FileMau'), source: 'FILEMAU' },
+    { base: path.resolve(__dirname, '../../templates'), source: 'BUNDLED' },
+    { base: path.resolve(__dirname, '../../../templates'), source: 'BUNDLED' },
+  ] as const;
 
-  for (const base of candidates) {
+  for (const { base, source } of candidates) {
+    if (!base) continue;
     const candidate = path.join(base, folder, filename);
-    if (fs.existsSync(candidate)) return candidate;
+    if (fs.existsSync(candidate)) return { path: candidate, source };
   }
-  throw new Error(`Không tìm thấy file mẫu: ${path.join(candidates[0] || 'FileMau', folder, filename)}`);
+  return null;
+}
+
+export function resolveFileMauPath(folder: string, filename: string): string {
+  const template = findFileMauTemplate(folder, filename);
+  if (template) return template.path;
+  throw new NotFoundException(`Chưa có file mẫu: ${path.join(folder, filename)}`);
 }
 
 export async function listDocxPlaceholders(templatePath: string): Promise<string[]> {
@@ -663,6 +702,7 @@ export async function renderDocxTemplate(
     let xml = normalizeDocxRuns(await file.async('text'));
 
     if (name === 'word/document.xml') {
+      xml = options.prepareDocumentXml?.(xml, data) ?? xml;
       if (options.repeatTableRows) {
         xml = expandPackageRows(xml, packages, data);
       }
@@ -684,7 +724,7 @@ export async function renderDocxTemplate(
     }
 
     xml = replacePlaceholders(xml, data);
-    zip.file(name, xml);
+    zip.file(name, xml, { date: file.date, createFolders: false });
   }
 
   return Buffer.from(await zip.generateAsync({ type: 'nodebuffer' }));
@@ -754,10 +794,33 @@ function assertSupportedAttachmentBody(
   }
 }
 
+async function loadBoundedDocxAttachment(buffer: Buffer) {
+  const zip = await JSZip.loadAsync(buffer);
+  const files = Object.values(zip.files).filter((file) => !file.dir);
+  const maxEntryBytes = 64 * 1024 * 1024;
+  const maxExpandedBytes = 200 * 1024 * 1024;
+  const limitError = 'DOCX vượt quá giới hạn giải nén an toàn';
+  if (files.length > 8192) throw new Error(limitError);
+
+  let expandedBytes = 0;
+  for (const file of files) {
+    let entryBytes = 0;
+    const input = new Readable().wrap(file.nodeStream());
+    for await (const chunk of input) {
+      entryBytes += chunk.length;
+      expandedBytes += chunk.length;
+      if (entryBytes > maxEntryBytes || expandedBytes > maxExpandedBytes) {
+        throw new Error(limitError);
+      }
+    }
+  }
+  return zip;
+}
+
 export async function validateDocxAttachmentForMerge(
   attachmentBuffer: Buffer,
 ): Promise<void> {
-  const zip = await JSZip.loadAsync(attachmentBuffer);
+  const zip = await loadBoundedDocxAttachment(attachmentBuffer);
   const documentFile = zip.file('word/document.xml');
   if (!documentFile) throw new Error('File khái toán không phải là DOCX hợp lệ');
   const documentXml = await documentFile.async('text');
@@ -821,7 +884,7 @@ function mergeDocumentNamespaces(
  */
 export async function appendDocxAttachment(mainBuffer: Buffer, attachmentBuffer: Buffer): Promise<Buffer> {
   const mainZip = await JSZip.loadAsync(mainBuffer);
-  const attachmentZip = await JSZip.loadAsync(attachmentBuffer);
+  const attachmentZip = await loadBoundedDocxAttachment(attachmentBuffer);
   const mainDocumentFile = mainZip.file('word/document.xml');
   const attachmentDocumentFile = attachmentZip.file('word/document.xml');
   if (!mainDocumentFile || !attachmentDocumentFile) {

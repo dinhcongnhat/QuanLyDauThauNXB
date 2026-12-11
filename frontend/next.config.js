@@ -4,7 +4,7 @@ const nextConfig = {
   images: { unoptimized: true },
   // PDF.js contains an optional Node canvas fallback. The OCR renderer runs
   // only in the browser, so keep that native dependency out of the Next.js
-  // server/client bundle (important for the node:20-alpine Docker image).
+  // server/client bundle (important for the node:24-alpine Docker image).
   webpack(config) {
     config.resolve.alias = {
       ...(config.resolve.alias || {}),
@@ -13,10 +13,16 @@ const nextConfig = {
     return config;
   },
   async rewrites() {
+    const apiEnv = process.env.NEXT_PUBLIC_API_URL || '';
+    const internalBase =
+      process.env.BACKEND_INTERNAL_URL ||
+      (apiEnv.startsWith('http://') || apiEnv.startsWith('https://')
+        ? apiEnv.replace(/\/api\/?$/, '')
+        : 'http://localhost:4000');
     return [
       {
         source: '/api/:path*',
-        destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000'}/api/:path*`,
+        destination: `${internalBase.replace(/\/+$/, '')}/api/:path*`,
       },
     ];
   },

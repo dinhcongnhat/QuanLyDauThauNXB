@@ -15,13 +15,18 @@ import {
 import {
   generateDuToanCoverDocx,
   generateDuToanDocx,
+  getDuToanTemplateFields,
+  hasDuToanCoverTemplate,
 } from '../src/documents/dutoan-docx-generator';
 import {
   generateKhlcntCoverDocx,
   generateKhlcntDocx,
+  getKhlcntTemplateSource,
+  hasKhlcntCoverTemplate,
 } from '../src/documents/khlcnt-docx-generator';
 import { generateContractorSelectionDocx } from '../src/contractor-selection/lcnt-docx-generator';
-import { generatePaymentDocx } from '../src/payment/payment-docx-generator';
+import { generatePaymentDocx, getPaymentSteps, getPaymentTemplateFields, isPaymentAttachmentOnlyStep } from '../src/payment/payment-docx-generator';
+import { NotFoundException } from '@nestjs/common';
 import { LegalDocumentsService } from '../src/legal-documents/legal-documents.service';
 import {
   appendDocxAttachment,
@@ -273,8 +278,87 @@ async function createAttachment(): Promise<Buffer> {
   return Buffer.from(await Packer.toBuffer(attachment));
 }
 
+async function testSuppliedTemplates() {
+  for (const [label, available, generate] of [
+    ['Phiếu trình ký Dự toán', hasDuToanCoverTemplate(), () => generateDuToanCoverDocx(data)],
+    ['Phiếu trình ký KHLCNT', hasKhlcntCoverTemplate(), () => generateKhlcntCoverDocx(data)],
+  ] as const) {
+    assert.ok(available, `${label}: thiếu mẫu Word`);
+    const output = await generate();
+    const text = plainText(await documentXml(output));
+    for (const value of [data.TenDuAn, joinedPackageNames, data.NguoiSoanVanBan,
+      data.ThuTruongDonVi, 'Ngày 30 tháng 7 năm 2026']) {
+      assert.ok(text.includes(value), `${label}: thiếu ${value}`);
+    }
+    await writeDocx(`${label}.docx`, label, output);
+  }
+  for (const type of ['TT_DUTOAN', 'QD_DUTOAN'] as const) {
+    const output = await generateDuToanDocx(type, { ...data, SoVanBan: 'TEST_DEVICE_BUDGET_ID' });
+    await writeDocx(`${type}.docx`, type, output);
+    const text = plainText(await documentXml(output));
+    if (type === 'TT_DUTOAN') assert.ok(text.includes(data.TenDuAn), `${type}: project missing`);
+    assert.ok(text.includes('TEST_DEVICE_BUDGET_ID'), `${type}: document number missing`);
+    const merged = await appendDocxAttachment(output, await createAttachment());
+    const zip = await JSZip.loadAsync(merged);
+    const xml = await documentXml(merged);
+    assert.ok(plainText(xml).includes('PHỤ LỤC KHÁI TOÁN KIỂM THỬ'));
+    assert.ok(Object.keys(zip.files).some((name) => name.startsWith('word/media/khai-toan-')));
+    await writeDocx(`${type}_kem_phu_luc.docx`, `${type} + phụ lục`, merged);
+  }
+  for (const type of ['TT_KHLCNT', 'QD_KHLCNT'] as const) {
+    const output = await generateKhlcntDocx(type, data);
+    const text = plainText(await documentXml(output));
+    for (const item of packages) assert.ok(text.includes(item.TenGoiThau), `${type}: missing package`);
+    await writeDocx(`${type}.docx`, `${type} (${getKhlcntTemplateSource(type)})`, output);
+  }
+  const contract = { ...data, TenGoiThau: selectedPackage.TenGoiThau,
+    SoHopDong: 'TEST_DEVICE_HD_2026', NgayBanHanhHopDong: '17/11/2026',
+    TenNhaThau: 'TEST DEVICE SUPPLIER', GiaGoiThau: '120000000' };
+  for (const method of ['CHI_DINH_THAU', 'CHAO_HANG_CANH_TRANH', 'DAU_THAU_RONG_RAI'] as const) {
+    const steps = method === 'CHI_DINH_THAU'
+      ? ['thu_moi_hoan_thien', 'bien_ban_hoan_thien', 'to_trinh_kqlcnt', 'quyet_dinh_kqlcnt', 'hop_dong']
+      : ['to_trinh_hsmt', 'quyet_dinh_hsmt', 'to_trinh_kqlcnt', 'quyet_dinh_lcnt', 'hop_dong'];
+    for (const key of steps) {
+      await writeDocx(`${method}_${key}.docx`, `${method} ${key}`,
+        await generateContractorSelectionDocx(method, key, contract));
+    }
+  }
+  for (const type of ['GOI_THAU_TU_VAN', 'GOI_THAU_PHI_TU_VAN', 'GOI_THAU_TRIEN_KHAI'] as const) {
+    for (const step of getPaymentSteps(type)) {
+      if (isPaymentAttachmentOnlyStep(step.stepKey)) {
+        await assert.rejects(() => generatePaymentDocx(type, step.stepKey, contract),
+          (error: unknown) => error instanceof NotFoundException);
+        continue;
+      }
+      const output = await generatePaymentDocx(type, step.stepKey, contract);
+      const text = plainText(await documentXml(output));
+      const metadata = await getPaymentTemplateFields(type, step.stepKey);
+      if (metadata.fields.some((key) => ['SoHopDong', 'MaSoHD', 'MaSoHopDong'].includes(key))) {
+        assert.ok(text.includes(contract.SoHopDong), `${type}/${step.stepKey}: contract number missing`);
+      }
+      await writeDocx(`${type}_${step.stepKey}.docx`, `${type} ${step.stepKey}`, output);
+    }
+  }
+  const report = [
+    '# Kiểm thử mẫu Word trong luồng thiết bị', '',
+    `DOCX sinh thành công: ${generatedFiles.length}. Không có placeholder còn sót.`,
+    'Hai phiếu trình ký nhận thông tin người soạn, thủ trưởng đơn vị, ngày ký và danh sách gói thầu.',
+    'Dự toán: ghép phụ lục chứa bảng và ảnh thành công. LCNT: đủ 3 hình thức. Thanh toán: đủ 3 loại gói.',
+    'Bảng tiến độ cung cấp sử dụng tệp đính kèm.',
+    '', '## File được xuất', '', ...generatedFiles.map((file) => `- ${file.fileName}: ${file.size} bytes`), '',
+  ].join('\n');
+  await writeFile(path.join(OUTPUT_DIR, 'Kiem_tra_placeholder.md'), report, 'utf8');
+  console.log(`PASS: ${generatedFiles.length} DOCX including 2 signature sheets; 1 attachment-only payment step`);
+}
+
 async function main() {
   await mkdir(OUTPUT_DIR, { recursive: true });
+
+  const budgetFields = await getDuToanTemplateFields('TT_DUTOAN');
+  if (!budgetFields.includes('TenCacGoiThau') || getKhlcntTemplateSource('TT_KHLCNT') === 'BUILTIN') {
+    await testSuppliedTemplates();
+    return;
+  }
 
   const exampleCitation = LegalDocumentsService.formatCitation({
     id: 'legal-document-22-2023-qh15',
@@ -285,6 +369,10 @@ async function main() {
     linhVuc: 'Đấu thầu',
     trichYeuNoiDung: 'Đấu thầu',
     ngayBanHanh: new Date('2023-06-23T00:00:00.000Z'),
+    originalObjectPath: null,
+    originalName: null,
+    originalMimeType: null,
+    originalSize: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   });

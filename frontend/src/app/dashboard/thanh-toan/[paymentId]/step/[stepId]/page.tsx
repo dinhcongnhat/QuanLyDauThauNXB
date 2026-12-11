@@ -1,11 +1,13 @@
 'use client';
 
+import { AttachmentPreview } from '@/components/AttachmentPreview';
+
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { FieldDef } from '@/components/SmartFormField';
 import { GroupedFieldRenderer } from '@/components/GroupedFieldRenderer';
 import { WorkflowDocxPreview } from '@/components/WorkflowDocxPreview';
@@ -831,12 +833,9 @@ export default function PaymentStepPage() {
     } catch (err: any) { toast.error(err.message); }
   };
 
-  const handlePreviewFile = async (objectPath: string) => {
-    try {
-      const { url } = await api.getPaymentFileUrl(objectPath);
-      window.open(url, '_blank');
-    } catch (err: any) { toast.error(err.message); }
-  };
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+
+  const handlePreviewFile = (objectPath: string) => setPreviewPath(objectPath);
 
   if (loading) {
     return (
@@ -870,23 +869,23 @@ export default function PaymentStepPage() {
             className="text-sm text-primary-600 hover:text-primary-700 flex items-center gap-1">
             ← Quay lại
           </button>
-          <span className="text-xs text-gray-400">
+          <span className="text-sm text-gray-400">
             {PACKAGE_TYPE_LABELS[packageType] || packageType}
           </span>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">{step.title}</h1>
+            <h1 className="text-heading font-bold text-gray-900">{step.title}</h1>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
-              <span className={'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ' + STEP_STATUS_COLORS[step.status]}>
+              <span className={'inline-flex items-center px-2 py-0.5 rounded text-sm font-medium ' + STEP_STATUS_COLORS[step.status]}>
                 {STEP_STATUS_LABELS[step.status]}
               </span>
               {step.completedAt && (
-                <span className="text-xs text-gray-400">
-                  Hoàn thành: {format(new Date(step.completedAt), 'dd/MM/yyyy HH:mm', { locale: vi })}
+                <span className="text-sm text-gray-400">
+                  Hoàn thành: {displayDate(step.completedAt, 'dd/MM/yyyy HH:mm')}
                 </span>
               )}
-              <span className="text-xs text-gray-400">
+              <span className="text-sm text-gray-400">
                 Gói thầu: {tenGoiThau}
               </span>
             </div>
@@ -895,7 +894,7 @@ export default function PaymentStepPage() {
             {payment.projectId && (
               <button
                 onClick={() => setShowHistory(true)}
-                className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-colors border border-indigo-100"
+                className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-colors border border-slate-100"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -909,12 +908,12 @@ export default function PaymentStepPage() {
 
       {/* Auto-fill notice */}
       {Object.keys(autoFillData).length > 0 && step.status === 'NOT_STARTED' && (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
           <div className="flex items-center gap-2 mb-2">
-            <span className="text-blue-600">💡</span>
-            <p className="text-sm font-medium text-blue-800">Trường thông tin tự động điền</p>
+            <span className="text-slate-600">💡</span>
+            <p className="text-sm font-medium text-slate-800">Trường thông tin tự động điền</p>
           </div>
-          <p className="text-xs text-blue-600">
+          <p className="text-sm text-slate-600">
             Các trường bên dưới được tự động điền từ hợp đồng và các bước trước. Bạn có thể chỉnh sửa nếu cần.
           </p>
         </div>
@@ -952,7 +951,7 @@ export default function PaymentStepPage() {
       {/* Attachment section (for attachment-only steps or general attachments) */}
       {(isAttachment || true) && (
         <div className="bg-white rounded-xl shadow-sm border p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">
+          <h2 className="text-base font-semibold text-gray-900 mb-4">
             {isAttachment ? 'Đính kèm file' : 'File đính kèm'}
           </h2>
           {attachments.length > 0 ? (
@@ -963,15 +962,15 @@ export default function PaymentStepPage() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm text-gray-700 truncate">{att.fileName}</p>
                       {att.ghiChu && (
-                        <p className="text-xs text-gray-400 mt-0.5 italic">Ghi chú: {att.ghiChu}</p>
+                        <p className="text-sm text-gray-400 mt-0.5 italic">Ghi chú: {att.ghiChu}</p>
                       )}
                     </div>
                     <div className="flex items-center gap-2 ml-2 shrink-0">
                       <button onClick={() => handlePreviewFile(att.path)}
-                        className="text-xs text-blue-600 hover:text-blue-700 font-medium">Xem</button>
+                        className="text-sm text-slate-600 hover:text-slate-700 font-medium">Xem</button>
                       {canEdit && (
                         <button onClick={() => handleDeleteAttachment(att.path)}
-                          className="text-xs text-red-500 hover:text-red-600 font-medium">Xóa</button>
+                          className="text-sm text-red-500 hover:text-red-600 font-medium">Xóa</button>
                       )}
                     </div>
                   </div>
@@ -983,7 +982,7 @@ export default function PaymentStepPage() {
           )}
           {canEdit && (
             <button onClick={() => fileInputRef.current?.click()} disabled={uploading}
-              className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm hover:bg-orange-600 disabled:opacity-50">
+              className="px-4 py-2 bg-primary-500 text-white rounded-lg text-sm hover:bg-primary-600 disabled:opacity-50">
               {uploading ? '⏳ Đang tải...' : '📤 Tải file lên'}
             </button>
           )}
@@ -1003,7 +1002,7 @@ export default function PaymentStepPage() {
         {/* Download DOCX (auto-generated on save) */}
         {!isAttachment && (
           <button onClick={handleDownloadDocx}
-            className="min-h-10 w-full rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 sm:w-auto">
+            className="min-h-10 w-full rounded-xl bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 sm:w-auto">
             📥 Tải DOCX
           </button>
         )}
@@ -1011,7 +1010,7 @@ export default function PaymentStepPage() {
         {/* Complete */}
         {canComplete && (
           <button onClick={handleComplete} disabled={saving}
-            className="min-h-10 w-full rounded-xl bg-green-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-700 sm:w-auto">
+            className="min-h-10 w-full rounded-xl bg-slate-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 sm:w-auto">
             {saving ? '⏳ Đang lưu và hoàn thành...' : '✅ Hoàn thành bước'}
           </button>
         )}
@@ -1019,7 +1018,7 @@ export default function PaymentStepPage() {
         {/* Reopen */}
         {step.status === 'COMPLETED' && (
           <button onClick={handleReopen}
-            className="min-h-10 w-full rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-amber-600 sm:w-auto">
+            className="min-h-10 w-full rounded-xl bg-slate-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 sm:w-auto">
             🔄 Mở lại để chỉnh sửa
           </button>
         )}
@@ -1031,6 +1030,7 @@ export default function PaymentStepPage() {
         stepKey="payment"
         title="Lịch sử Thanh toán"
       />
+      {previewPath && <AttachmentPreview path={previewPath} source="payment" onClose={() => setPreviewPath(null)} />}
     </div>
   );
 }

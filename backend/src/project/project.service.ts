@@ -8,7 +8,7 @@ export class ProjectService {
   constructor(
     private prisma: PrismaService,
     private effectivePermissions: EffectivePermissionsService,
-  ) {}
+  ) { }
 
   async create(
     tenDuAn: string,
@@ -257,8 +257,12 @@ export class ProjectService {
       d.type === 'TT_DUTOAN' || d.type === 'QD_DUTOAN',
     );
     const duToanApproved = duToanDocs.some(d => d.status === 'APPROVED' && d.type === 'QD_DUTOAN');
+    const isDocDone = (d: { type: string; status: string }) =>
+      d.type.startsWith('QD_')
+        ? d.status === 'APPROVED'
+        : ['COMPLETED', 'APPROVED'].includes(d.status);
     const duToanProgress = duToanDocs.length > 0
-      ? Math.round((duToanDocs.filter(d => d.status === 'APPROVED').length / duToanDocs.length) * 100)
+      ? Math.round((duToanDocs.filter(isDocDone).length / duToanDocs.length) * 100)
       : 0;
 
     // Step 3: Phê duyệt KHLCNT
@@ -267,7 +271,7 @@ export class ProjectService {
     );
     const khlcntApproved = khlcntDocs.some(d => d.status === 'APPROVED' && d.type === 'QD_KHLCNT');
     const khlcntProgress = khlcntDocs.length > 0
-      ? Math.round((khlcntDocs.filter(d => d.status === 'APPROVED').length / khlcntDocs.length) * 100)
+      ? Math.round((khlcntDocs.filter(isDocDone).length / khlcntDocs.length) * 100)
       : 0;
 
     // Step 4: Lựa chọn Nhà thầu

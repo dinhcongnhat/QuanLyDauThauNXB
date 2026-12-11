@@ -1,4 +1,5 @@
-import { IsString, IsOptional, IsBoolean, IsNumber, IsArray } from 'class-validator';
+import { Role } from '@prisma/client';
+import { IsString, IsOptional, IsBoolean, IsNumber, IsArray, IsEnum, MaxLength } from 'class-validator';
 
 export class CreateRoleDto {
   @IsString() name: string;
@@ -33,4 +34,12 @@ export class SetPermissionsDto {
 
 export class SetUserRolesDto {
   @IsArray() @IsString({ each: true }) roleIds: string[];
+}
+
+export class UpdateUserAccessDto extends SetPermissionsDto {
+  @IsOptional() @IsEnum(Role) role?: Role;
+  @IsOptional() @IsBoolean() canApprove?: boolean;
+  @IsOptional() @IsBoolean() isInvestor?: boolean;
+  @IsOptional() @IsBoolean() isContractor?: boolean;
+  @IsOptional() @IsString() @MaxLength(200) position?: string | null;
 }

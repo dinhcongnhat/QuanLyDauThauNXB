@@ -1,0 +1,142 @@
+{
+  "testedAt": "2026-11-17T18:39:36.698783+00:00",
+  "baseUrl": "http://127.0.0.1",
+  "checks": [
+    {
+      "name": "Assign audit user feature permissions",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "feature": "feature:book-procurement"
+      }
+    },
+    {
+      "name": "Non-admin RBAC denied feature:book-procurement",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Non-admin role permissions denied feature:book-procurement",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Assign audit user feature permissions",
+      "passed": true,
+      "detail": {
+        "http": 200,
+        "feature": "feature:equipment-procurement"
+      }
+    },
+    {
+      "name": "Non-admin RBAC denied feature:equipment-procurement",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Non-admin role permissions denied feature:equipment-procurement",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Equipment user book API denied",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Chat outsider denied messages",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Chat outsider denied members",
+      "passed": true,
+      "detail": {
+        "http": 403
+      }
+    },
+    {
+      "name": "Chat WebSocket authenticated room join",
+      "passed": true,
+      "detail": "Receiver joined assigned project"
+    },
+    {
+      "name": "Notification WebSocket authenticated",
+      "passed": true,
+      "detail": "Receiver initial unread-count received"
+    },
+    {
+      "name": "Chat send mention",
+      "passed": true,
+      "detail": {
+        "http": 201
+      }
+    },
+    {
+      "name": "Chat cross-user realtime delivery",
+      "passed": true,
+      "detail": "Recipient received exact message ID"
+    },
+    {
+      "name": "Mention notification realtime delivery",
+      "passed": true,
+      "detail": "Recipient received notification event"
+    },
+    {
+      "name": "Chat recipient persisted history",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Mention notification persisted",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "UI feature route denied /dashboard/admin/users",
+      "passed": true,
+      "detail": {
+        "redirectedTo": "/dashboard/du-an"
+      }
+    },
+    {
+      "name": "UI feature route denied /dashboard/mua-sam/thiet-bi/du-toan",
+      "passed": true,
+      "detail": {
+        "redirectedTo": "/dashboard/du-an"
+      }
+    },
+    {
+      "name": "UI feature route denied /dashboard/mua-sam/sach/du-toan",
+      "passed": true,
+      "detail": {
+        "redirectedTo": "/dashboard/du-an"
+      }
+    },
+    {
+      "name": "Collaboration fixture retained",
+      "passed": true,
+      "detail": {
+        "projectId": "9139c7a9-3d51-4470-ade5-c1af196821d4",
+        "accounts": 2
+      }
+    }
+  ],
+  "templates": []
+}

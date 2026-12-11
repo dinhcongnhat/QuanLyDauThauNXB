@@ -1,0 +1,95 @@
+{
+  "dossierId": "04c915b4-060f-431a-8909-0feb63675714",
+  "checks": [
+    {
+      "name": "Unassigned same-feature user cannot read dossier",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Incomplete dossier cannot submit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Cannot submit dossier to self",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "First reviewer becomes current handler",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Sender cannot edit after transfer",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Intermediate reviewer cannot final approve",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Current reviewer edits and adds revision",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Stale forward version rejected",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Forward cycle to creator rejected",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Final reviewer receives forwarded chain",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Rejection requires reason",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Rejection returns to previous sender",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Reviewer returns to original creator",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Resubmitted chain final approval",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Approved dossier locks edits",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Duplicate final approval rejected",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Final approval propagates to business decision",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "Chain audit preserves forward reject resubmit revisions",
+      "passed": true,
+      "detail": ""
+    }
+  ]
+}

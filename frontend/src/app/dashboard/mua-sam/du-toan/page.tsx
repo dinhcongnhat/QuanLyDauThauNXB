@@ -1,12 +1,15 @@
 'use client';
 
+import { RowActions } from '@/components/RowActions';
+
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { isPendingDocument, useRecallApproval } from '@/lib/use-recall-approval';
 import { useAuthStore } from '@/lib/store';
 import { Document as Doc, DocType, DocStatus, User } from '@/lib/types';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { AnimatePresence, motion } from 'framer-motion';
 import { OnlyOfficePreview } from '@/components/OnlyOfficePreview';
 import { SmartFormField, FieldDef } from '@/components/SmartFormField';
@@ -111,7 +114,7 @@ const statusLabels: Record<DocStatus, string> = {
 const statusColors: Record<DocStatus, string> = {
   DRAFT: 'bg-gray-100 text-gray-700',
   PENDING_APPROVAL: 'bg-yellow-100 text-yellow-700',
-  COMPLETED: 'bg-blue-100 text-blue-700',
+  COMPLETED: 'bg-slate-100 text-slate-700',
   APPROVED: 'bg-green-100 text-green-700',
   REJECTED: 'bg-red-100 text-red-700',
 };
@@ -126,6 +129,7 @@ type FormType = 'TT_DUTOAN' | 'QD_DUTOAN';
 export default function DuToanPage() {
   const { user } = useAuthStore();
   const [docs, setDocs] = useState<Doc[]>([]);
+  const recall = useRecallApproval(docs.filter(item => isPendingDocument(item.status)).map(item => item.id).join(','));
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState<FormType | null>(null);
   const [rejectComment, setRejectComment] = useState('');
@@ -346,18 +350,18 @@ export default function DuToanPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Phê duyệt dự toán</h1>
+          <h1 className="text-heading font-bold text-gray-900">Phê duyệt dự toán</h1>
           <p className="text-gray-500 mt-1">Tạo và quản lý Tờ trình & Quyết định phê duyệt dự toán</p>
         </div>
         {canCreate && !showForm && (
           <div className="flex gap-2">
             <button onClick={() => setShowForm('TT_DUTOAN')}
-              className="px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">
+              className="px-4 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm font-medium">
               + Tờ trình dự toán
             </button>
             {hasApprovedTT ? (
               <button onClick={() => setShowForm('QD_DUTOAN')}
-                className="px-4 py-2.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm font-medium">
+                className="px-4 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm font-medium">
                 + Quyết định dự toán
               </button>
             ) : (
@@ -394,8 +398,8 @@ export default function DuToanPage() {
       {/* ===== TT_DUTOAN FORM ===== */}
       {showForm === 'TT_DUTOAN' && (
         <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-          <div className="px-6 py-4 bg-blue-50 border-b">
-            <h3 className="text-lg font-semibold text-blue-900">Tạo Tờ trình phê duyệt dự toán</h3>
+          <div className="px-6 py-4 bg-slate-50 border-b">
+            <h3 className="text-base font-semibold text-slate-900">Tạo Tờ trình phê duyệt dự toán</h3>
           </div>
           <div className="p-6">
             <h4 className="text-sm font-semibold text-gray-700 mb-3">Thông tin chung</h4>
@@ -452,7 +456,7 @@ export default function DuToanPage() {
             <div className="flex gap-2 mt-6 justify-end">
               <button onClick={resetForm} className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300">Hủy</button>
               <button onClick={handleCreateTT} disabled={submitting}
-                className="px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium">
+                className="px-6 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 font-medium">
                 {submitting ? 'Đang lưu...' : 'Tạo & Hoàn thành'}
               </button>
             </div>
@@ -463,13 +467,13 @@ export default function DuToanPage() {
       {/* ===== QD_DUTOAN FORM ===== */}
       {showForm === 'QD_DUTOAN' && (
         <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-          <div className="px-6 py-4 bg-purple-50 border-b">
-            <h3 className="text-lg font-semibold text-purple-900">Tạo Quyết định phê duyệt dự toán</h3>
+          <div className="px-6 py-4 bg-slate-50 border-b">
+            <h3 className="text-base font-semibold text-slate-900">Tạo Quyết định phê duyệt dự toán</h3>
           </div>
           <div className="p-6">
             {/* Link from approved TT */}
-            <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-              <label className="block text-sm font-medium text-blue-800 mb-2">Liên kết từ Tờ trình dự toán đã duyệt</label>
+            <div className="mb-6 p-4 bg-slate-50 rounded-lg border border-slate-200">
+              <label className="block text-sm font-medium text-slate-800 mb-2">Liên kết từ Tờ trình dự toán đã duyệt</label>
               <select className="inp w-full" value={selectedTTId} onChange={e => handleSelectTT(e.target.value)}>
                 <option value="">-- Chọn Tờ trình đã duyệt --</option>
                 {approvedTTs.map(tt => (
@@ -478,7 +482,7 @@ export default function DuToanPage() {
                   </option>
                 ))}
               </select>
-              <p className="text-xs text-blue-600 mt-1">Các trường trùng lặp sẽ được tự động điền từ Tờ trình</p>
+              <p className="text-sm text-slate-600 mt-1">Các trường trùng lặp sẽ được tự động điền từ Tờ trình</p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -539,7 +543,7 @@ export default function DuToanPage() {
             <div className="flex gap-2 mt-6 justify-end">
               <button onClick={resetForm} className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300">Hủy</button>
               <button onClick={handleCreateQD} disabled={submitting}
-                className="px-6 py-2.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 font-medium">
+                className="px-6 py-2.5 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50 font-medium">
                 {submitting ? 'Đang gửi...' : 'Tạo & Gửi duyệt'}
               </button>
             </div>
@@ -562,13 +566,13 @@ export default function DuToanPage() {
         <table className="w-full">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Loại</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Thông tin</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Người tạo</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Gửi tới</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Trạng thái</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ngày tạo</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Thao tác</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Loại</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Thông tin</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Người tạo</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Gửi tới</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Trạng thái</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Ngày tạo</th>
+              <th className="px-4 py-3 text-left text-sm font-medium text-gray-500 uppercase">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -598,7 +602,7 @@ export default function DuToanPage() {
             }).map(doc => (
               <tr key={doc.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => setDetailDoc(doc)}>
                 <td className="px-4 py-3">
-                  <span className={`text-xs font-medium px-2 py-1 rounded ${doc.type === 'TT_DUTOAN' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}`}>
+                  <span className={`text-sm font-medium px-2 py-1 rounded ${doc.type === 'TT_DUTOAN' ? 'bg-slate-50 text-slate-700' : 'bg-slate-50 text-slate-700'}`}>
                     {typeLabels[doc.type]}
                   </span>
                 </td>
@@ -608,49 +612,65 @@ export default function DuToanPage() {
                 <td className="px-4 py-3 text-sm text-gray-600">{doc.creator.name}</td>
                 <td className="px-4 py-3 text-sm text-gray-600">{(doc as any).assignee?.name || '-'}</td>
                 <td className="px-4 py-3">
-                  <span className={`text-xs px-2 py-1 rounded-full ${statusColors[doc.status]}`}>
+                  <span className={`inline-flex whitespace-nowrap text-sm px-2 py-1 rounded-full ${statusColors[doc.status]}`}>
                     {statusLabels[doc.status]}
                   </span>
                   {doc.reviews?.[0]?.action === 'REJECT' && doc.reviews[0].comment && (
-                    <p className="text-xs text-red-500 mt-1">💬 {doc.reviews[0].comment}</p>
+                    <p className="text-sm text-red-500 mt-1">💬 {doc.reviews[0].comment}</p>
                   )}
                 </td>
                 <td className="px-4 py-3 text-sm text-gray-500">
-                  {format(new Date(doc.createdAt), 'dd/MM/yyyy HH:mm', { locale: vi })}
+                  {displayDate(doc.createdAt, 'dd/MM/yyyy HH:mm')}
                 </td>
                 <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
-                  <div className="flex gap-1 flex-wrap">
-                    <button onClick={() => handleDownload(doc.id)} className="text-xs px-2 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200">📥 DOCX</button>
-                    <button onClick={() => setPreviewDocId(doc.id)} className="text-xs px-2 py-1 bg-blue-50 text-blue-700 rounded hover:bg-blue-100">👁 Xem</button>
-                    {canApprove && doc.status === 'PENDING_APPROVAL' && (doc as any).assignedTo === user?.id && (
-                      <>
-                        <button onClick={() => handleApprove(doc.id)} className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded hover:bg-green-200">✅ Duyệt</button>
-                        {rejectingId === doc.id ? (
-                          <div className="flex gap-1 items-center">
-                            <input className="text-xs border rounded px-2 py-1 w-40" placeholder="Lý do..." value={rejectComment} onChange={e => setRejectComment(e.target.value)} />
-                            <button onClick={() => handleReject(doc.id)} className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded">Gửi</button>
-                            <button onClick={() => setRejectingId(null)} className="text-xs px-2 py-1 bg-gray-100 rounded">Hủy</button>
-                          </div>
-                        ) : (
-                          <button onClick={() => setRejectingId(doc.id)} className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded hover:bg-red-200">🔄 Làm lại</button>
-                        )}
-                      </>
-                    )}
-                    {doc.status === 'REJECTED' && doc.createdBy === user?.id && (
-                      <>
-                        <button
-                          onClick={() => {
-                            setSelectedApproverId('');
-                            setEditingDoc({...doc, data: {...doc.data}});
-                          }}
-                          className="text-xs px-2 py-1 bg-yellow-100 text-yellow-700 rounded hover:bg-yellow-200"
-                        >
-                          ✏️ Sửa
-                        </button>
-                        <button onClick={() => handleResubmit(doc)} className="text-xs px-2 py-1 bg-orange-100 text-orange-700 rounded hover:bg-orange-200">📤 Gửi lại</button>
-                      </>
-                    )}
-                  </div>
+                  <RowActions label={String(doc.data?.SoToTrinh || doc.data?.SoQuyetDinh || doc.type)} items={[
+                    { label: 'Xem trước', run: () => setPreviewDocId(doc.id) },
+                    { label: 'Tải DOCX', run: () => handleDownload(doc.id) },
+                    canApprove && doc.status === 'PENDING_APPROVAL' && doc.assignedTo === user?.id &&
+                      { label: 'Duyệt', run: () => handleApprove(doc.id) },
+                    canApprove && doc.status === 'PENDING_APPROVAL' && doc.assignedTo === user?.id &&
+                      { label: 'Yêu cầu làm lại', destructive: true, run: () => setRejectingId(doc.id) },
+                    isPendingDocument(doc.status) && recall.canRecall(doc.id) && {
+                      label: 'Thu hồi để chỉnh sửa',
+                      disabled: !!recall.recallingId,
+                      run: () => recall.recall(doc.id, async () => {
+                        setSelectedApproverId('');
+                        const updated = await api.getDocument(doc.id);
+                        setEditingDoc({ ...updated, data: { ...updated.data } });
+                        await fetchDocs();
+                      }),
+                    },
+                    doc.status === 'COMPLETED' && (doc.createdBy === user?.id || user?.role === 'ADMIN') && {
+                      label: 'Mở lại để chỉnh sửa',
+                      run: async () => {
+                        try {
+                          const reopened = await api.reopenDocument(doc.id);
+                          setEditingDoc({ ...reopened, data: { ...reopened.data } });
+                          await fetchDocs();
+                        } catch (error: any) {
+                          toast.error(error.message || 'Không thể mở lại văn bản');
+                        }
+                      },
+                    },
+                    doc.status === 'REJECTED' && doc.createdBy === user?.id && {
+                      label: 'Chỉnh sửa', run: () => {
+                        setSelectedApproverId('');
+                        setEditingDoc({ ...doc, data: { ...doc.data } });
+                      },
+                    },
+                    doc.status === 'REJECTED' && doc.createdBy === user?.id &&
+                      { label: 'Gửi lại', run: () => handleResubmit(doc) },
+                  ]} />
+                  {rejectingId === doc.id && (
+                    <div className="mt-2 space-y-2">
+                      <input aria-label="Lý do yêu cầu làm lại" autoFocus className="w-36 rounded border px-2 py-1"
+                        placeholder="Nhập lý do" value={rejectComment} onChange={event => setRejectComment(event.target.value)} />
+                      <div className="flex gap-2">
+                        <button type="button" className="btn-primary" onClick={() => handleReject(doc.id)}>Gửi</button>
+                        <button type="button" className="btn-secondary" onClick={() => setRejectingId(null)}>Hủy</button>
+                      </div>
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
@@ -667,17 +687,17 @@ export default function DuToanPage() {
               className="bg-white rounded-2xl shadow-xl w-full max-w-2xl mx-4 p-6 max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                  <span className={`text-xs font-medium px-2 py-1 rounded ${detailDoc.type === 'TT_DUTOAN' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}`}>
+                  <span className={`text-sm font-medium px-2 py-1 rounded ${detailDoc.type === 'TT_DUTOAN' ? 'bg-slate-50 text-slate-700' : 'bg-slate-50 text-slate-700'}`}>
                     {typeLabels[detailDoc.type]}
                   </span>
-                  <span className={`text-xs px-2 py-1 rounded-full ${statusColors[detailDoc.status]}`}>
+                  <span className={`inline-flex whitespace-nowrap text-sm px-2 py-1 rounded-full ${statusColors[detailDoc.status]}`}>
                     {statusLabels[detailDoc.status]}
                   </span>
                 </div>
-                <button onClick={() => setDetailDoc(null)} className="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+                <button onClick={() => setDetailDoc(null)} className="text-gray-400 hover:text-gray-600 text-base">&times;</button>
               </div>
 
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">
+              <h3 className="text-base font-semibold text-gray-900 mb-4">
                 {detailDoc.data?.TenGoiThau || detailDoc.data?.SoToTrinh || detailDoc.data?.SoQuyetDinh || 'Chi tiết tài liệu'}
               </h3>
 
@@ -704,17 +724,17 @@ export default function DuToanPage() {
                 )}
                 {(detailDoc as any).assignee && <div className="flex justify-between py-1.5 border-b"><span className="text-gray-500">Gửi tới</span><span className="font-medium">{(detailDoc as any).assignee.name}</span></div>}
                 <div className="flex justify-between py-1.5 border-b"><span className="text-gray-500">Người tạo</span><span className="font-medium">{detailDoc.creator.name}</span></div>
-                <div className="flex justify-between py-1.5"><span className="text-gray-500">Ngày tạo</span><span className="font-medium">{format(new Date(detailDoc.createdAt), 'dd/MM/yyyy HH:mm', { locale: vi })}</span></div>
+                <div className="flex justify-between py-1.5"><span className="text-gray-500">Ngày tạo</span><span className="font-medium">{displayDate(detailDoc.createdAt, 'dd/MM/yyyy HH:mm')}</span></div>
                 {detailDoc.reviews && detailDoc.reviews.length > 0 && (
                   <div className="mt-3 pt-3 border-t">
                     <p className="text-gray-500 font-medium mb-2">Lịch sử xét duyệt:</p>
                     {detailDoc.reviews.map((r, i) => (
-                      <div key={i} className="flex items-center gap-2 py-1 text-xs">
+                      <div key={i} className="flex items-center gap-2 py-1 text-sm">
                         <span className={`px-2 py-0.5 rounded ${r.action === 'APPROVE' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                           {r.action === 'APPROVE' ? 'Duyệt' : 'Từ chối'}
                         </span>
                         <span className="text-gray-600">{r.user.name}</span>
-                        <span className="text-gray-400">{format(new Date(r.createdAt), 'dd/MM/yyyy HH:mm', { locale: vi })}</span>
+                        <span className="text-gray-400">{displayDate(r.createdAt, 'dd/MM/yyyy HH:mm')}</span>
                         {r.comment && <span className="text-gray-500">- {r.comment}</span>}
                       </div>
                     ))}
@@ -723,7 +743,7 @@ export default function DuToanPage() {
               </div>
 
               <div className="flex gap-2 mt-5 justify-end">
-                <button onClick={() => { setPreviewDocId(detailDoc.id); setDetailDoc(null); }} className="px-4 py-2 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 text-sm">👁 Xem trước</button>
+                <button onClick={() => { setPreviewDocId(detailDoc.id); setDetailDoc(null); }} className="px-4 py-2 bg-slate-50 text-slate-700 rounded-lg hover:bg-slate-100 text-sm">👁 Xem trước</button>
                 <button onClick={() => { handleDownload(detailDoc.id); }} className="px-4 py-2 bg-primary-50 text-primary-700 rounded-lg hover:bg-primary-100 text-sm">📥 Tải DOCX</button>
                 <button onClick={() => setDetailDoc(null)} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm">Đóng</button>
               </div>
@@ -741,8 +761,8 @@ export default function DuToanPage() {
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => setEditingDoc(null)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-3xl mx-4 p-6 max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">✏️ Sửa {typeLabels[editingDoc.type] || editingDoc.type}</h3>
-              <button onClick={() => setEditingDoc(null)} className="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+              <h3 className="text-base font-semibold">✏️ Sửa {typeLabels[editingDoc.type] || editingDoc.type}</h3>
+              <button onClick={() => setEditingDoc(null)} className="text-gray-400 hover:text-gray-600 text-base">&times;</button>
             </div>
             <div className="space-y-3">
               {Object.entries(editingDoc.data || {}).map(([key, val]) => {
@@ -769,7 +789,7 @@ export default function DuToanPage() {
                 };
                 return (
                   <div key={key}>
-                    <label className="block text-xs font-medium text-gray-500 mb-1">{labels[key] || key}</label>
+                    <label className="block text-sm font-medium text-gray-500 mb-1">{labels[key] || key}</label>
                     {typeof val === 'number' ? (
                       <input className="w-full border rounded-lg px-3 py-2 text-sm" type="number"
                         value={editingDoc.data[key] || ''} onChange={e => setEditingDoc({...editingDoc, data: {...editingDoc.data, [key]: Number(e.target.value)}})} />
@@ -792,7 +812,7 @@ export default function DuToanPage() {
             <div className="flex gap-2 mt-6 justify-end">
               <button onClick={() => setEditingDoc(null)} className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg">Hủy</button>
               <button onClick={() => handleResubmit(editingDoc)}
-                className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700">
+                className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700">
                 {editingDoc.type === 'QD_DUTOAN' ? '💾 Lưu & Gửi lại duyệt' : '💾 Lưu thay đổi'}
               </button>
             </div>

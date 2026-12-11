@@ -232,6 +232,7 @@ export interface ApprovalDossier {
   revisions: any[];
   requests: any[];
   activeRequestId?: string | null;
+  recallRequestId?: string | null;
   actions: {
     canEdit: boolean;
     canSubmit: boolean;

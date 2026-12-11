@@ -1,102 +1,78 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { api } from '@/lib/api';
 import { motion } from 'framer-motion';
-import { loadOnlyOfficeApi } from '@/lib/onlyoffice-loader';
+import toast from 'react-hot-toast';
+import { useOnlyOfficeEditor } from '@/lib/use-onlyoffice-editor';
 
 interface Props {
   objectPath?: string;
   attachmentId?: string;
+  isPayment?: boolean;
+  isBid?: boolean;
   onClose: () => void;
 }
 
-const OnlyOfficeContainer = React.memo(({ containerId }: { containerId: string }) => {
-  return <div id={containerId} className="w-full h-full" />;
-}, () => true);
-OnlyOfficeContainer.displayName = 'OnlyOfficeContainer';
+export function OnlyOfficeFilePreview({ objectPath, attachmentId, isPayment, isBid, onClose }: Props) {
+  const loadConfig = useCallback(() => {
+    if (attachmentId) return api.getChatOnlyofficeConfig(attachmentId);
+    if (isBid) return api.getBidOnlyofficeConfig(objectPath || '');
+    if (isPayment) return api.getPaymentOnlyofficeConfig(objectPath || '');
+    return api.getLCNTOnlyofficeConfig(objectPath || '');
+  }, [attachmentId, isPayment, isBid, objectPath]);
+  const { container, loading, slow, error, retry } = useOnlyOfficeEditor(loadConfig);
+  const [downloading, setDownloading] = useState(false);
 
-export function OnlyOfficeFilePreview({ objectPath, attachmentId, onClose }: Props) {
-  const editorRef = useRef<any>(null);
-  const containerRef = useRef<string>('oo-editor-' + Date.now());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [slow, setSlow] = useState(false);
-
-  useEffect(() => {
-    let destroyed = false;
-    const init = async () => {
-      try {
-        const { onlyofficeUrl, editorConfig } = attachmentId
-          ? await api.getChatOnlyofficeConfig(attachmentId)
-          : await api.getLCNTOnlyofficeConfig(objectPath || '');
-        if (destroyed) return;
-        await loadOnlyOfficeApi(onlyofficeUrl);
-        if (destroyed) return;
-        editorRef.current = new window.DocsAPI.DocEditor(containerRef.current, {
-          ...editorConfig,
-          height: '100%',
-          width: '100%',
-          events: {
-            onAppReady: () => {
-              if (!destroyed) {
-                setLoading(false);
-                setSlow(false);
-              }
-            },
-            onError: (e: any) => {
-              if (!destroyed) {
-                setError(e?.data?.message || 'Lỗi OnlyOffice');
-                setLoading(false);
-              }
-            },
-          },
-        });
-      } catch (err: any) {
-        if (!destroyed) { setError(err.message || 'Lỗi tải cấu hình'); setLoading(false); }
-      }
-    };
-    const slowTimer = window.setTimeout(() => {
-      if (!destroyed) setSlow(true);
-    }, 8_000);
-    init();
-    return () => {
-      destroyed = true;
-      window.clearTimeout(slowTimer);
-      if (editorRef.current?.destroyEditor) {
-        try { editorRef.current.destroyEditor(); } catch {}
-      }
-    };
-  }, [attachmentId, objectPath]);
+  const download = async () => {
+    setDownloading(true);
+    try {
+      const getFileUrl = isBid ? api.getBidFileUrl : isPayment ? api.getPaymentFileUrl : api.getLCNTFileUrl;
+      const { url, fileName } = attachmentId
+        ? await api.getChatAttachmentUrl(attachmentId)
+        : await getFileUrl(objectPath || '');
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName || objectPath?.split('/').at(-1) || '';
+      link.click();
+    } catch {
+      toast.error('Không thể tải tệp xuống');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+    <motion.div role="dialog" aria-label="Xem trước tài liệu" aria-modal="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="fixed inset-0 bg-black/60 flex items-center justify-center z-[60]">
       <div className="bg-white rounded-2xl shadow-xl w-[95vw] h-[90vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b shrink-0">
-          <h3 className="text-lg font-semibold">Xem trước tài liệu</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+          <h3 className="text-base font-semibold">Xem trước tài liệu</h3>
+          <button type="button" autoFocus aria-label="Đóng" onClick={onClose} className="text-gray-400 hover:text-gray-600 text-heading leading-none">&times;</button>
         </div>
         <div className="flex-1 relative">
           {loading && !error && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-gray-50">
               <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary-200 border-t-primary-600" />
-              <p className="mt-4 text-sm font-medium text-slate-700">Đang mở tài liệu Word…</p>
+              <p className="mt-4 text-sm font-medium text-slate-700" role="status">Đang mở tài liệu…</p>
               {slow && (
-                <p className="mt-2 max-w-md text-center text-xs leading-5 text-amber-700">
-                  OnlyOffice đang phản hồi chậm. Bạn có thể đóng cửa sổ này và tải file về để làm việc ngay.
-                </p>
+                <div className="mt-3 text-center">
+                  <p className="mb-3 text-sm text-amber-700">OnlyOffice đang phản hồi chậm.</p>
+                  <button type="button" className="btn-secondary" disabled={downloading} onClick={download}>Tải xuống</button>
+                </div>
               )}
             </div>
           )}
           {error && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-50 z-10">
-              <p className="text-red-500">{error}</p>
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-gray-50 p-4 text-center">
+              <p className="text-red-600" role="alert">{error}</p>
+              <div className="mt-4 flex gap-2">
+                <button type="button" className="btn-primary" onClick={retry}>Thử lại</button>
+                <button type="button" className="btn-secondary" disabled={downloading} onClick={download}>Tải xuống</button>
+              </div>
             </div>
           )}
-          <div style={{ display: error ? 'none' : 'block' }} className="w-full h-full">
-            <OnlyOfficeContainer containerId={containerRef.current} />
-          </div>
+          <div ref={container} className="w-full h-full" />
         </div>
       </div>
     </motion.div>

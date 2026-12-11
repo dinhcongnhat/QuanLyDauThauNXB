@@ -26,7 +26,6 @@ type ApprovalCountHandler = (count: number) => void;
 export function useSocket(
   onNotification?: NotificationHandler,
   onUnreadCount?: UnreadCountHandler,
-  onDocumentUpdate?: (data: any) => void,
   onApprovalCount?: ApprovalCountHandler,
 ) {
   const socketRef = useRef<Socket | null>(null);
@@ -40,16 +39,17 @@ export function useSocket(
     const socket = io(WS_URL, {
       auth: { token },
       transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       reconnectionAttempts: 5,
       reconnectionDelay: 1000,
     });
 
     socket.on('connect', () => {
-      console.log('WebSocket connected');
+      console.log('Notifications connected');
     });
 
     socket.on('connect_error', (err) => {
-      console.error('WebSocket connection error:', err.message);
+      console.error('Notifications connection error:', err.message);
     });
 
     if (onNotification) {
@@ -60,15 +60,12 @@ export function useSocket(
       socket.on('unread-count', onUnreadCount);
     }
 
-    if (onDocumentUpdate) {
-      socket.on('document:updated', onDocumentUpdate);
-    }
     if (onApprovalCount) {
       socket.on('approval:count', onApprovalCount);
     }
 
     socketRef.current = socket;
-  }, [onNotification, onUnreadCount, onDocumentUpdate, onApprovalCount]);
+  }, [onNotification, onUnreadCount, onApprovalCount]);
 
   useEffect(() => {
     connect();

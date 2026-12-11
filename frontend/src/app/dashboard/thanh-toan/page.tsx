@@ -1,12 +1,12 @@
 'use client';
 
+import { displayDate } from '@/lib/display-date';
+
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import toast from 'react-hot-toast';
-import { format } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSearchParams } from 'next/navigation';
 import { getCompletedPaymentContracts } from '@/lib/workflow-template-api';
@@ -19,9 +19,9 @@ const PACKAGE_TYPE_LABELS: Record<string, string> = {
 };
 
 const PACKAGE_TYPE_COLORS: Record<string, string> = {
-  GOI_THAU_TU_VAN: 'bg-blue-100 text-blue-700',
-  GOI_THAU_PHI_TU_VAN: 'bg-purple-100 text-purple-700',
-  GOI_THAU_TRIEN_KHAI: 'bg-orange-100 text-orange-700',
+  GOI_THAU_TU_VAN: 'bg-slate-100 text-slate-700',
+  GOI_THAU_PHI_TU_VAN: 'bg-slate-100 text-slate-700',
+  GOI_THAU_TRIEN_KHAI: 'bg-slate-100 text-slate-700',
 };
 
 const STEP_STATUS_COLORS: Record<string, string> = {
@@ -155,7 +155,7 @@ function ThanhToanPageInner() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Thanh toán</h1>
+          <h1 className="text-heading font-bold text-gray-900">Thanh toán</h1>
           <p className="text-sm text-gray-500 mt-1">Quản lý quy trình thanh toán hợp đồng</p>
         </div>
         <button onClick={openCreateDialog}
@@ -165,10 +165,10 @@ function ThanhToanPageInner() {
       </div>
 
       {/* Project Selector */}
-      <div className="bg-indigo-50 rounded-xl p-4 border border-indigo-100">
-        <label className="block text-sm font-medium text-indigo-900 mb-2">Chọn dự án</label>
+      <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
+        <label className="block text-sm font-medium text-slate-900 mb-2">Chọn dự án</label>
         <select
-          className="w-full max-w-xl bg-white border border-indigo-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 outline-none"
+          className="w-full max-w-xl bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-700 outline-none"
           value={selectedProject}
           onChange={e => setSelectedProject(e.target.value)}
         >
@@ -198,7 +198,7 @@ function ThanhToanPageInner() {
       {/* Payment list */}
       {payments.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-xl border">
-          <p className="text-gray-400 text-lg mb-2">Chưa có hồ sơ thanh toán nào</p>
+          <p className="text-gray-400 text-base mb-2">Chưa có hồ sơ thanh toán nào</p>
           <p className="text-sm text-gray-400">Hoàn thành hợp đồng trong LCNT để tạo hồ sơ thanh toán.</p>
         </div>
       ) : (
@@ -218,8 +218,8 @@ function ThanhToanPageInner() {
                   <div className="flex items-start justify-between">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <h3 className="text-lg font-semibold text-gray-900 truncate">{tenGoiThau}</h3>
-                        <span className={'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ' + (PACKAGE_TYPE_COLORS[payment.contractPackageType] || '')}>
+                        <h3 className="text-base font-semibold text-gray-900 truncate">{tenGoiThau}</h3>
+                        <span className={'inline-flex items-center px-2 py-0.5 rounded text-sm font-medium ' + (PACKAGE_TYPE_COLORS[payment.contractPackageType] || '')}>
                           {PACKAGE_TYPE_LABELS[payment.contractPackageType] || payment.contractPackageType}
                         </span>
                       </div>
@@ -228,21 +228,21 @@ function ThanhToanPageInner() {
                           Số HĐ: {payment.soHopDong || payment.maSoHD}
                         </p>
                       )}
-                      <div className="flex items-center gap-4 mt-2 text-xs text-gray-400">
-                        <span>Tạo: {format(new Date(payment.createdAt), 'dd/MM/yyyy', { locale: vi })}</span>
+                      <div className="flex items-center gap-4 mt-2 text-sm text-gray-400">
+                        <span>Tạo: {displayDate(payment.createdAt, 'dd/MM/yyyy')}</span>
                         {payment.creator && <span>Bởi: {payment.creator.name}</span>}
                         <span>{completedSteps}/{totalSteps} bước</span>
                       </div>
                     </div>
                     <div className="text-right shrink-0 ml-4">
-                      <span className="text-2xl font-bold text-primary-600">{Math.round(progress)}%</span>
-                      <p className="text-xs text-gray-400">Tiến độ</p>
+                      <span className="text-heading font-bold text-primary-600">{Math.round(progress)}%</span>
+                      <p className="text-sm text-gray-400">Tiến độ</p>
                     </div>
                   </div>
 
                   {/* Progress bar */}
                   <div className="mt-3 w-full bg-gray-200 rounded-full h-2">
-                    <div className="bg-green-500 h-2 rounded-full transition-all" style={{ width: progress + '%' }} />
+                    <div className="bg-slate-700 h-2 rounded-full transition-all" style={{ width: progress + '%' }} />
                   </div>
 
                   <div className="mt-3">
@@ -273,7 +273,7 @@ function ThanhToanPageInner() {
               exit={{ opacity: 0, scale: 0.95 }}
               className="bg-white rounded-2xl shadow-xl w-full max-w-lg mx-4 p-6"
             >
-              <h3 className="text-lg font-semibold mb-2">Tạo hồ sơ thanh toán</h3>
+              <h3 className="text-base font-semibold mb-2">Tạo hồ sơ thanh toán</h3>
               <p className="text-sm text-gray-500 mb-4">
                 Tìm theo số hợp đồng và chọn hợp đồng đã hoàn thành.
               </p>
@@ -303,7 +303,7 @@ function ThanhToanPageInner() {
                       ? 'Không tìm thấy hợp đồng phù hợp.'
                       : 'Chưa có hợp đồng nào đã hoàn thành.'}
                   </p>
-                  <p className="text-xs text-gray-400 mt-1">
+                  <p className="text-sm text-gray-400 mt-1">
                     Hãy hoàn thành bước hợp đồng và chọn loại gói thầu trong LCNT.
                   </p>
                 </div>
@@ -315,7 +315,7 @@ function ThanhToanPageInner() {
 
                     return (
                       <div key={contract.id}
-                        className={'border rounded-lg p-3 ' + (hasPayment ? 'bg-gray-50 border-gray-200' : 'hover:bg-blue-50 border-gray-200 cursor-pointer hover:border-blue-300')}
+                        className={'border rounded-lg p-3 ' + (hasPayment ? 'bg-gray-50 border-gray-200' : 'hover:bg-slate-50 border-gray-200 cursor-pointer hover:border-slate-300')}
                         onClick={() => !hasPayment && !creating && handleCreate(contract.id)}
                       >
                         <div className="flex items-center justify-between">
@@ -326,22 +326,22 @@ function ThanhToanPageInner() {
                             <p className="mt-0.5 truncate text-sm text-gray-700">
                               {summary.tenGoiThau || 'Chưa có tên gói thầu'}
                             </p>
-                            <p className="mt-0.5 truncate text-xs text-gray-500">
+                            <p className="mt-0.5 truncate text-sm text-gray-500">
                               Nhà thầu: {summary.tenNhaThau || 'Chưa cập nhật'}
                             </p>
-                            <p className="mt-0.5 truncate text-xs text-gray-500">
+                            <p className="mt-0.5 truncate text-sm text-gray-500">
                               Dự án: {summary.tenDuAn || 'Chưa cập nhật'}
                             </p>
                             <div className="flex items-center gap-2 mt-1 flex-wrap">
-                              <span className={'inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium ' + (PACKAGE_TYPE_COLORS[contract.contractPackageType] || '')}>
+                              <span className={'inline-flex items-center px-1.5 py-0.5 rounded text-sm font-medium ' + (PACKAGE_TYPE_COLORS[contract.contractPackageType] || '')}>
                                 {PACKAGE_TYPE_LABELS[contract.contractPackageType] || ''}
                               </span>
                             </div>
                           </div>
                           {hasPayment ? (
-                            <span className="text-xs text-gray-400 shrink-0 ml-2">Đã tạo TT</span>
+                            <span className="text-sm text-gray-400 shrink-0 ml-2">Đã tạo TT</span>
                           ) : (
-                            <span className="text-xs text-primary-600 font-medium shrink-0 ml-2">
+                            <span className="text-sm text-primary-600 font-medium shrink-0 ml-2">
                               {creating ? '⏳...' : '➕ Chọn'}
                             </span>
                           )}

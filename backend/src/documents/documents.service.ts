@@ -1,18 +1,21 @@
+import { requiredEnv } from '../utils/required-env';
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtService } from '@nestjs/jwt';
 import { DocType, DocStatus, Role, ProcurementType } from '@prisma/client';
-import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { generateBaoCaoKHLCNT } from './docx-generator';
 import {
   generateDuToanCoverDocx,
   generateDuToanDocx,
   getDuToanTemplateFields,
+  hasDuToanCoverTemplate,
 } from './dutoan-docx-generator';
 import {
   generateKhlcntCoverDocx,
   generateKhlcntDocx,
   getKhlcntTemplateFields,
+  getKhlcntTemplateSource,
+  hasKhlcntCoverTemplate,
 } from './khlcnt-docx-generator';
 import { MinioService } from '../minio/minio.service';
 import {
@@ -43,10 +46,9 @@ function mergeDocumentSourceData(
 export class DocumentsService {
   constructor(
     private prisma: PrismaService,
-    private notifications: NotificationsGateway,
     private jwtService: JwtService,
     private minio: MinioService,
-  ) {}
+  ) { }
 
   private getInitialStatus(type: DocType): DocStatus {
     const supportingTypes: DocType[] = [
@@ -140,8 +142,8 @@ export class DocumentsService {
       const source = sourceDocument!;
       const expectedSourceType =
         type === DocType.QD_DUTOAN ? DocType.TT_DUTOAN
-        : type === DocType.QD_KHLCNT ? DocType.TT_KHLCNT
-        : null;
+          : type === DocType.QD_KHLCNT ? DocType.TT_KHLCNT
+            : null;
       if (expectedSourceType && source.type !== expectedSourceType) {
         throw new BadRequestException(`Văn bản nguồn phải có loại ${expectedSourceType}`);
       }
@@ -205,6 +207,12 @@ export class DocumentsService {
       )
       || {};
     const mergedData = mergeDocumentSourceData(inheritedData, data || {});
+    if (type === DocType.TT_DUTOAN && mergedData.SoVanBan) {
+      mergedData.SoToTrinh = mergedData.SoVanBan;
+    }
+    if (type === DocType.QD_DUTOAN && mergedData.SoVanBan) {
+      mergedData.SoQuyetDinh = mergedData.SoVanBan;
+    }
     if (projectName) {
       mergedData.TenDuAn = projectName;
       mergedData.tenDuAn = projectName;
@@ -238,7 +246,6 @@ export class DocumentsService {
       },
     });
 
-    this.notifications.notifyDocumentUpdate(doc);
     return doc;
   }
 
@@ -296,8 +303,6 @@ export class DocumentsService {
       return [tt, qd];
     });
 
-    this.notifications.notifyDocumentUpdate(ttDoc);
-    this.notifications.notifyDocumentUpdate(qdDoc);
     return { ttDoc, qdDoc };
   }
 
@@ -326,9 +331,9 @@ export class DocumentsService {
     if (role === 'USER') {
       const currentUser = userId
         ? await this.prisma.user.findUnique({
-            where: { id: userId },
-            select: { canApprove: true },
-          })
+          where: { id: userId },
+          select: { canApprove: true },
+        })
         : null;
       if (!currentUser?.canApprove) {
         where.createdBy = userId;
@@ -432,10 +437,11 @@ export class DocumentsService {
     const editableStatuses: DocStatus[] = [
       DocStatus.DRAFT,
       DocStatus.REJECTED,
+      DocStatus.COMPLETED,
     ];
     if (!editableStatuses.includes(doc.status)) {
       throw new BadRequestException(
-        'Văn bản đã phê duyệt không thể chỉnh sửa; hãy tạo văn bản thay thế',
+        'Văn bản đã phê duyệt hoặc đang chờ duyệt không thể chỉnh sửa trực tiếp; hãy mở lại văn bản trước khi sửa',
       );
     }
     const actor = await this.prisma.user.findUnique({
@@ -456,6 +462,12 @@ export class DocumentsService {
         (doc.data as Record<string, any>) || {},
         data,
       );
+      if (doc.type === DocType.TT_DUTOAN && mergedData.SoVanBan) {
+        mergedData.SoToTrinh = mergedData.SoVanBan;
+      }
+      if (doc.type === DocType.QD_DUTOAN && mergedData.SoVanBan) {
+        mergedData.SoQuyetDinh = mergedData.SoVanBan;
+      }
       if (doc.projectId) {
         const project = await this.prisma.project.findUnique({
           where: { id: doc.projectId },
@@ -489,7 +501,43 @@ export class DocumentsService {
       },
     });
 
-    this.notifications.notifyDocumentUpdate(updated);
+    return updated;
+  }
+
+  async reopen(id: string, userId: string) {
+    const doc = await this.prisma.document.findUnique({ where: { id } });
+    if (!doc) throw new NotFoundException('Không tìm thấy tài liệu');
+    const actor = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+    if (doc.createdBy !== userId && actor?.role !== Role.ADMIN) {
+      throw new ForbiddenException(
+        'Chỉ người tạo hoặc Admin mới được mở lại văn bản',
+      );
+    }
+    if (
+      doc.status === DocStatus.PENDING_APPROVAL ||
+      doc.status === DocStatus.PENDING_HEAD ||
+      doc.status === DocStatus.PENDING_DIRECTOR
+    ) {
+      throw new BadRequestException(
+        'Văn bản đang chờ phê duyệt, không thể mở lại trực tiếp',
+      );
+    }
+    const targetStatus = this.getInitialStatus(doc.type);
+    const updated = await this.prisma.document.update({
+      where: { id },
+      data: { status: targetStatus },
+      include: { creator: { select: { id: true, name: true, email: true, role: true } } },
+    });
+    await this.prisma.review.create({
+      data: {
+        documentId: id,
+        userId,
+        action: 'REOPEN',
+      },
+    });
     return updated;
   }
 
@@ -503,7 +551,11 @@ export class DocumentsService {
       throw new ForbiddenException('Chỉ Admin mới có thể ủy quyền');
     }
     const approved = await this.prisma.document.findMany({
-      where: { parentId, type: DocType.TT_KHLCNT, status: DocStatus.APPROVED },
+      where: {
+        parentId,
+        type: DocType.TT_KHLCNT,
+        status: { in: [DocStatus.COMPLETED, DocStatus.APPROVED] },
+      },
     });
     if (approved.length === 0) {
       throw new BadRequestException('Tờ trình KHLCNT phải được duyệt trước khi ủy quyền');
@@ -561,10 +613,14 @@ export class DocumentsService {
     switch (type) {
       case DocType.TT_DUTOAN:
       case DocType.QD_DUTOAN:
-        return { fields: await getDuToanTemplateFields(type) };
+        return { fields: await getDuToanTemplateFields(type), templateSource: 'FILEMAU', coverAvailable: hasDuToanCoverTemplate() };
       case DocType.TT_KHLCNT:
       case DocType.QD_KHLCNT:
-        return { fields: await getKhlcntTemplateFields(type) };
+        return {
+          fields: await getKhlcntTemplateFields(type),
+          templateSource: getKhlcntTemplateSource(type),
+          coverAvailable: hasKhlcntCoverTemplate(),
+        };
       default:
         throw new BadRequestException('Loại tài liệu không có mẫu DOCX động');
     }
@@ -591,18 +647,18 @@ export class DocumentsService {
       );
     const attachment =
       doc.type === DocType.QD_DUTOAN
-      && !hasOwnAttachmentOverride
+        && !hasOwnAttachmentOverride
         ? sourceAttachment ?? ownAttachment
         : ownAttachment ?? sourceAttachment;
     const d = attachment?.objectPath
       ? {
-          ...ownData,
-          khaiToanAttachment: attachment,
-          FileKhaiToanDinhKem:
-            attachment.originalName
-            ?? attachment.fileName
-            ?? ownData.FileKhaiToanDinhKem,
-        }
+        ...ownData,
+        khaiToanAttachment: attachment,
+        FileKhaiToanDinhKem:
+          attachment.originalName
+          ?? attachment.fileName
+          ?? ownData.FileKhaiToanDinhKem,
+      }
       : ownData;
     let generated: Buffer;
     switch (doc.type) {
@@ -610,7 +666,10 @@ export class DocumentsService {
         generated = await generateDuToanDocx('TT_DUTOAN', d);
         break;
       case DocType.QD_DUTOAN:
-        generated = await generateDuToanDocx('QD_DUTOAN', d);
+        generated = await generateDuToanDocx('QD_DUTOAN', {
+          ...d,
+          SoToTrinh: d.SoToTrinh || sourceData.SoToTrinh || sourceData.SoVanBan,
+        });
         break;
       case DocType.TT_KHLCNT:
         generated = await generateKhlcntDocx('TT_KHLCNT', d);
@@ -618,7 +677,7 @@ export class DocumentsService {
       case DocType.BC_KHLCNT:
         generated = await generateBaoCaoKHLCNT({
           ...d,
-          ngayLap: new Date(d.ngayLap),
+          ngayLap: d.ngayLap ? new Date(d.ngayLap) : new Date(),
         } as any);
         break;
       case DocType.QD_KHLCNT:
@@ -690,10 +749,14 @@ export class DocumentsService {
           : document.sourceDocument?.id
             ? await this.generateDocx(document.sourceDocument.id)
             : await generateDuToanDocx('TT_DUTOAN', sourceData);
-      files.push({
-        filename: '0. Phiếu trình ký phê duyệt dự toán.docx',
-        buffer: await generateDuToanCoverDocx(sourceData),
-      });
+      if (hasDuToanCoverTemplate()) {
+        files.push({
+          filename: '0. Phiếu trình ký phê duyệt dự toán.docx',
+          buffer: await generateDuToanCoverDocx(sourceData),
+        });
+      } else {
+        files.push({ filename: 'Luu-y.txt', buffer: Buffer.from('Chưa có file mẫu Phiếu trình ký Dự toán trong FileMau. Bộ hồ sơ này gồm các văn bản hiện có.', 'utf8') });
+      }
       files.push({
         filename: '1. Tờ trình phê duyệt dự toán.docx',
         buffer: proposalBuffer,
@@ -711,10 +774,14 @@ export class DocumentsService {
     }
 
     if ([DocType.TT_KHLCNT, DocType.QD_KHLCNT].includes(document.type as any)) {
-      files.push({
-        filename: '1. Phiếu trình ký phê duyệt KHLCNT.docx',
-        buffer: await generateKhlcntCoverDocx(sourceData),
-      });
+      if (hasKhlcntCoverTemplate()) {
+        files.push({
+          filename: '1. Phiếu trình ký phê duyệt KHLCNT.docx',
+          buffer: await generateKhlcntCoverDocx(sourceData),
+        });
+      } else {
+        files.push({ filename: 'Luu-y.txt', buffer: Buffer.from('Chưa có mẫu Phiếu trình ký KHLCNT trong FileMau. Tờ trình và Quyết định dùng biểu mẫu dựng sẵn của hệ thống khi chưa có bản gốc KHLCNT.', 'utf8') });
+      }
       files.push({
         filename: '2. Tờ trình phê duyệt KHLCNT.docx',
         buffer: await generateKhlcntDocx('TT_KHLCNT', sourceData),
@@ -877,7 +944,7 @@ export class DocumentsService {
     return { attachment, document: updated };
   }
 
-  async getKhaiToanAttachmentUrl(id: string, userId: string) {
+  private async resolveKhaiToanAttachment(id: string, userId: string) {
     const document = await this.prisma.document.findUnique({
       where: { id },
       include: {
@@ -899,7 +966,7 @@ export class DocumentsService {
       );
     const attachment =
       document.type === DocType.QD_DUTOAN
-      && !hasOwnAttachmentOverride
+        && !hasOwnAttachmentOverride
         ? sourceAttachment ?? ownAttachment
         : ownAttachment ?? sourceAttachment;
     if (!attachment?.objectPath) throw new NotFoundException('Chưa có file khái toán');
@@ -915,6 +982,16 @@ export class DocumentsService {
         throw new ForbiddenException('Bạn không có quyền xem file này');
       }
     }
+    return attachment;
+  }
+
+  async downloadKhaiToanAttachment(id: string, userId: string) {
+    const attachment = await this.resolveKhaiToanAttachment(id, userId);
+    return this.minio.download(attachment.objectPath);
+  }
+
+  async getKhaiToanAttachmentUrl(id: string, userId: string) {
+    const attachment = await this.resolveKhaiToanAttachment(id, userId);
     return {
       attachment,
       url: await this.minio.getPresignedUrl(attachment.objectPath),
@@ -944,7 +1021,7 @@ export class DocumentsService {
 
     const appUrl = getOnlyOfficeAppUrl();
     const onlyofficeUrl = process.env.ONLYOFFICE_URL || 'https://jtsconlyoffice.duckdns.org';
-    const onlyofficeSecret = process.env.ONLYOFFICE_JWT_SECRET || '10122002';
+    const onlyofficeSecret = requiredEnv('ONLYOFFICE_JWT_SECRET');
 
     const filename = this.getDocFilename(doc.type, data);
     const docKey = `${id}_${Date.now()}`;

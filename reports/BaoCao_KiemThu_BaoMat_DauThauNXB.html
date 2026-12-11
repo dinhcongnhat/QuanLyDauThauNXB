@@ -1,0 +1,184 @@
+<!doctype html><html lang="vi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Báo cáo kiểm thử bảo mật · DauThauNXB</title><style>
+:root{color-scheme:light;--navy:#0f172a;--navy2:#1b365d;--blue:#2f5597;--text:#14243e;--muted:#465b73;--bg:#f1f5f9;--border:#dbe4ee;--green:#17663c;color:var(--text);font-family:"Segoe UI",Arial,sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);line-height:1.6}
+.layout{display:grid;grid-template-columns:228px minmax(0,1fr);min-height:100vh}
+aside{position:sticky;height:100vh;top:0;background:linear-gradient(170deg,var(--navy),var(--navy2));color:white;padding:1.6rem 1.15rem;align-self:start}
+aside strong{display:block;font-size:1.18rem;letter-spacing:.02em}
+aside p{margin:.2rem 0 1.25rem;color:#c5d7ed}
+nav{display:grid;gap:.25rem;padding-top:.85rem;border-top:1px solid #ffffff38}
+nav a{color:#e1ebfb;text-decoration:none;padding:.38rem .3rem;border-radius:.3rem;font-weight:600}
+nav a:hover{background:#ffffff1e}
+main{width:100%;max-width:1360px;margin:0 auto;padding:2rem 2rem 3rem}
+section{scroll-margin-top:1rem;margin:0 0 2.5rem}
+header{background:linear-gradient(120deg,#15243e,#264975);color:white;border-radius:.7rem;padding:clamp(1.3rem,4vw,2.75rem);margin-bottom:1.25rem}
+header strong{color:#d9eaff}
+header p{max-width:620px;margin:.45rem 0 0;color:#e0eaff}
+h1{font-size:clamp(1.85rem,3.5vw,3.15rem);margin:.4rem 0;line-height:1.13}
+h2{margin:0 0 .55rem;font-size:1.55rem;line-height:1.25;color:var(--navy2)}
+a{color:#204c85;text-underline-offset:.16em}
+a:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #23747c;outline-offset:2px}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin:1rem 0}
+.metric,.panel,details{background:#fff;border:1px solid var(--border);border-radius:.65rem}
+.metric{padding:.65rem .85rem;border-top:3px solid #4982b5}
+.metric strong{display:block;font-size:1.65rem;color:var(--navy2);line-height:1.24}
+.panel{padding:1rem 1.1rem}
+.bars{max-width:710px}
+.bar-line{display:grid;grid-template-columns:8rem 1fr 1.7rem;gap:.65rem;align-items:center;margin:.47rem 0}
+.bar{height:.58rem;overflow:hidden;border-radius:2rem;background:#e8eff6}
+.bar i{display:block;height:100%;border-radius:2rem;background:#4b7aa7}
+.bar i.critical{background:#af304a}.bar i.high{background:#b75825}.bar i.medium{background:#a97214}
+.filters{display:flex;flex-wrap:wrap;gap:.65rem;margin:.85rem 0}
+.filters label{display:grid;gap:.2rem;font-weight:600}
+.filters .query{flex:1;min-width:13rem}
+input,select{border:1px solid #8da3bb;background:white;color:var(--text);padding:.45rem .58rem;border-radius:.37rem;font:inherit;max-width:100%}
+.card{padding:.67rem .87rem;margin:.5rem 0}
+summary{cursor:pointer;font-weight:650}
+.id{font-family:Consolas,monospace;color:var(--muted);font-size:.86rem;margin-right:.45rem}
+.pill{display:inline-block;padding:.04rem .42rem;border-radius:.3rem;margin:.15rem .16rem;font-size:.8rem;font-weight:650}
+.pill.fixed{background:#dcf5e5;color:#125539}.pill.critical{background:#fbe2e5;color:#812440}
+.pill.high{background:#ffe7d7;color:#7e381b}.pill.medium{background:#fdf0c9;color:#6a480d}.pill.low{background:#dceafd;color:#235384}
+.details-body{border-top:1px solid var(--border);padding:.35rem .35rem 0;margin-top:.45rem}
+.details-body p{margin:.5rem 0}
+.location,.note{color:var(--muted);overflow-wrap:anywhere}
+.scroll{overflow:auto;border:1px solid var(--border);background:white;border-radius:.57rem;margin:.6rem 0}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:.92rem}
+th,td{padding:.55rem .68rem;border-bottom:1px solid #e4ebf3;vertical-align:top;overflow-wrap:anywhere}
+th{background:#e6edf7;color:var(--navy2)}
+tbody tr:nth-child(even){background:#f7faff}
+footer{border-top:1px solid var(--border);color:var(--muted);padding:1rem 0}
+[hidden]{display:none!important}
+@media(max-width:920px){.layout{grid-template-columns:180px minmax(0,1fr)}main{padding:1.25rem}}
+@media(max-width:640px){.layout{display:block}aside{position:static;height:auto;padding:.7rem .95rem}aside p{margin:0}nav{display:flex;gap:.12rem .8rem;flex-wrap:wrap;margin-top:.4rem;padding-top:.25rem}main{padding:.85rem}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.scroll table{min-width:470px}}
+@media print{aside,.filters{display:none}.layout{display:block}main{padding:0}header{background:white;color:#111}.card{break-inside:avoid}header p,header strong{color:#22334a}}
+</style></head>
+<body><div class="layout"><aside><strong>DauThauNXB</strong><p>Đánh giá an toàn thông tin</p>
+<nav aria-label="Mục báo cáo"><a href="#tong-quan">Tổng quan</a><a href="#da-khac-phuc">Đã khắc phục</a>
+<a href="#quet-lai">Quét lại</a><a href="#kiem-thu">Kiểm thử</a><a href="#pham-vi">Phạm vi</a>
+<a href="BaoCao_KiemThu_BaoMat_DauThauNXB.xlsx">Tải Excel</a></nav></aside><main>
+<section id="tong-quan"><header><strong>11/12/2026 · 08:10 UTC</strong><h1>Báo cáo kiểm thử bảo mật</h1>
+<p>DauThauNXB · Các mục đã áp dụng và có bằng chứng xác minh sau cập nhật.</p></header>
+<div class="metrics"><div class="metric"><strong>15</strong>Mục đã khắc phục</div>
+<div class="metric"><strong>16</strong>Nhóm kiểm tra đạt</div><div class="metric"><strong>15 → 0</strong>Mục npm runtime</div>
+<div class="metric"><strong>0</strong>HIGH/CRITICAL trên image sau quét</div></div>
+<div class="panel"><h2>Mức độ trước khi khắc phục</h2><div class="bars"><div class="bar-line"><span>Nghiêm trọng</span><span class="bar" aria-hidden="true"><i class="critical" style="width:9%"></i></span><strong>1</strong></div><div class="bar-line"><span>Cao</span><span class="bar" aria-hidden="true"><i class="high" style="width:100%"></i></span><strong>11</strong></div><div class="bar-line"><span>Trung bình</span><span class="bar" aria-hidden="true"><i class="medium" style="width:18%"></i></span><strong>2</strong></div><div class="bar-line"><span>Thấp</span><span class="bar" aria-hidden="true"><i class="low" style="width:9%"></i></span><strong>1</strong></div></div></div></section>
+<section id="da-khac-phuc"><h2>Danh mục đã khắc phục</h2><div class="filters">
+<label class="query">Tìm mục<input id="q" type="search" placeholder="Mã, dịch vụ, nội dung hoặc vị trí"></label>
+<label>Mức độ trước sửa<select id="severity"><option value="">Tất cả</option><option value="Nghiêm trọng">Nghiêm trọng</option><option value="Cao">Cao</option><option value="Trung bình">Trung bình</option><option value="Thấp">Thấp</option></select></label>
+<label>Phân hệ<select id="group"><option value="">Tất cả</option><option value="Cấu hình và khóa">Cấu hình và khóa</option><option value="Lưu trữ và tài liệu">Lưu trữ và tài liệu</option><option value="Nền tảng">Nền tảng</option><option value="Phụ thuộc">Phụ thuộc</option><option value="Quyền và phiên">Quyền và phiên</option><option value="Triển khai">Triển khai</option></select></label></div>
+<p class="note" id="count" role="status">15 mục</p><details class="card" data-severity="Nghiêm trọng" data-group="Nền tảng">
+<summary><span class="id">SEC-01</span>OnlyOffice 8.0 có lỗ hổng đã công bố
+<span class="pill critical">Nghiêm trọng</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Docker đang chạy 8.0. Nhà cung cấp công bố CVE-2026-110385 ảnh hưởng phiên bản trước 10.0.0 khi có JWT phù hợp.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Cập nhật OnlyOffice Document Server lên 10.0.0.1 và gói hệ điều hành. Tắt WOPI, dịch vụ minh họa và trang chào mặc định.</p>
+<p><strong>Xác minh sau sửa</strong> · Image OnlyOffice mới đang chạy, gói 10.0.0-169 theo dpkg. Healthcheck qua HTTPS trả true. Kiểm thử trình duyệt cô lập đạt 7/7.</p>
+<p class="location">docker-compose.yml · deploy/Dockerfile.onlyoffice <a href="https://github.com/advisories/GHSA-4j4f-mq3p-mc2r">Tham chiếu</a></p></div></details><details class="card" data-severity="Cao" data-group="Triển khai">
+<summary><span class="id">SEC-02</span>API và đăng nhập có thể đi qua HTTP công khai
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Stack hiện tại công bố cổng 80 và APP_URL dùng HTTP. Chế độ TLS cũ cũng có virtual host nội bộ trên cổng công khai.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Bật TLS với chứng chỉ Let’s Encrypt và HSTS. Tôn trọng HTTPS đã kết thúc tại proxy biên tin cậy, giữ chuyển hướng với HTTP trực tiếp và tách cổng nội bộ OnlyOffice.</p>
+<p><strong>Xác minh sau sửa</strong> · Hai điểm kiểm tra trên Internet nhận HTTPS 200. HTTP trực tiếp trả 308 và chuyển hướng tại proxy công khai đã được xác minh. Máy chủ xác minh chứng chỉ đến 11/03/2027 và HSTS có mặt. Diễn tập gia hạn chứng chỉ đạt và cron gia hạn hằng ngày đã được cài.</p>
+<p class="location">nginx.conf · nginx-tls.conf · nginx-locations.conf · docker-compose.yml</p></div></details><details class="card" data-severity="Cao" data-group="Quyền và phiên">
+<summary><span class="id">SEC-03</span>Thông báo WebSocket phát toàn bộ bản ghi văn bản
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Service gửi bản ghi gồm nội dung, thông tin người tạo và trạng thái tới cả namespace. Giao diện hiện hành chỉ cần thông báo cá nhân.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Gỡ sự kiện document:updated và listener không dùng. Giữ các sự kiện thông báo theo người nhận.</p>
+<p><strong>Xác minh sau sửa</strong> · Rà bản build loại bỏ sự kiện phát toàn bộ bản ghi văn bản. Người dùng QA vẫn kết nối namespace thông báo và luồng chat nhận tin đúng quyền.</p>
+<p class="location">backend/src/documents/documents.service.ts · backend/src/notifications/notifications.gateway.ts</p></div></details><details class="card" data-severity="Cao" data-group="Lưu trữ và tài liệu">
+<summary><span class="id">SEC-04</span>Callback OnlyOffice tải URL quá rộng
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Callback nhận URL tải bản lưu. Kiểm tra hostname cũ có nhánh chấp nhận rộng, còn HTTP client theo chuyển hướng và đọc toàn bộ phản hồi.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Giới hạn origin và đường dẫn cache OnlyOffice. Cấm chuyển hướng, đặt timeout 15 giây và giới hạn stream 50 MiB.</p>
+<p><strong>Xác minh sau sửa</strong> · Kiểm tra hồi quy origin, đường dẫn và giới hạn tải đạt. Lưu DOCX từ editor tạo revision, và DOCX tải lại giữ nội dung đã sửa.</p>
+<p class="location">backend/src/utils/onlyoffice-url.ts · backend/src/approvals/approval-dossiers.service.ts <a href="https://api.onlyoffice.com/docs/docs-api/usage-api/callback-handler">Tham chiếu</a></p></div></details><details class="card" data-severity="Cao" data-group="Lưu trữ và tài liệu">
+<summary><span class="id">SEC-05</span>Tệp chat dùng Content-Type do bên gửi khai báo
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Kiểm tra cũ chấp nhận một số nhóm MIME quá rộng và dùng giá trị đã lưu khi phục vụ tệp cùng origin ứng dụng.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Chọn MIME chuẩn theo phần mở rộng. Thêm nosniff và CSP sandbox cho đường tải có chữ ký, bao gồm đối tượng cũ qua proxy MinIO.</p>
+<p><strong>Xác minh sau sửa</strong> · QA tải URL ký đến đối tượng Unicode đúng MIME và nội dung. Header nosniff và CSP sandbox có mặt. Dịch vụ đang chạy cũng trả 403 khi thiếu chữ ký.</p>
+<p class="location">backend/src/chat/chat-attachment-mime.ts · backend/src/chat/chat.service.ts · nginx-locations.conf</p></div></details><details class="card" data-severity="Cao" data-group="Cấu hình và khóa">
+<summary><span class="id">SEC-06</span>Endpoint Web Push chấp nhận địa chỉ do người dùng chọn
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Đăng ký Web Push lưu URL từ request và server gửi thông báo đến địa chỉ đã lưu.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Chỉ cho phép HTTPS tới dịch vụ đẩy của trình duyệt được nhận diện. Kiểm tra khi lưu và khi gửi cho dữ liệu cũ. Giới hạn thời gian gửi.</p>
+<p><strong>Xác minh sau sửa</strong> · Các điều kiện kiểm tra endpoint Web Push đạt trong bộ kiểm thử. Bộ lọc được áp dụng khi đăng ký và khi gửi cho bản ghi cũ.</p>
+<p class="location">backend/src/notifications/browser-push-endpoint.ts · notification.controller.ts · notification.service.ts</p></div></details><details class="card" data-severity="Cao" data-group="Quyền và phiên">
+<summary><span class="id">SEC-07</span>Phiên cũ còn hiệu lực sau khi đổi mật khẩu
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Xác thực trước bản sửa kiểm tra chữ ký, hạn JWT và tài khoản. Đổi hoặc đặt lại mật khẩu không làm thay đổi hiệu lực của token.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Thêm phiên bản phiên trên User. JWT HTTP và WebSocket kiểm tra phiên bản hiện tại, password update tăng phiên bản trong cùng thao tác.</p>
+<p><strong>Xác minh sau sửa</strong> · Migration session_version đã ghi nhận thành công trên PostgreSQL vận hành. QA xác nhận JWT cũ bị từ chối ở API và WebSocket khi đổi mật khẩu.</p>
+<p class="location">backend/prisma/migrations/20261211070000_add_user_session_version · backend/src/auth/jwt.strategy.ts · backend/src/auth/socket-session.ts</p></div></details><details class="card" data-severity="Cao" data-group="Quyền và phiên">
+<summary><span class="id">SEC-08</span>Kết nối chat đã vào phòng có thể tiếp tục nhận dữ liệu
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Quyền thành viên được kiểm tra lúc join nhưng cập nhật thành viên không tự xóa kết nối đang ở trong phòng.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Kiểm tra lại thành viên và phiên của người nhận đối với tin nhắn, reaction và typing. Xác thực trước khi mở kết nối và đóng khi JWT hết hạn.</p>
+<p><strong>Xác minh sau sửa</strong> · QA xác nhận thành viên đang có quyền nhận tin, thành viên vừa bị gỡ không nhận tin mới trên kết nối đang mở.</p>
+<p class="location">backend/src/chat/chat.gateway.ts · backend/src/chat/chat.service.ts · backend/src/auth/socket-session.ts</p></div></details><details class="card" data-severity="Cao" data-group="Cấu hình và khóa">
+<summary><span class="id">SEC-09</span>Giá trị bí mật mặc định trong mã và script di trú
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Mã từng có giá trị dự phòng cho JWT/OnlyOffice, tài khoản MinIO và bí mật trong script di trú. Giá trị MinIO cũ kiểm tra được không trùng .env hiện tại.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Đòi hỏi biến cấu hình rõ ràng. Script di trú dùng thông tin nguồn/đích được cấp lúc chạy. Tắt khởi động nếu không thể xoá policy ẩn danh cũ.</p>
+<p><strong>Xác minh sau sửa</strong> · Kiểm tra cấu hình bắt buộc đạt. Backend dùng biến môi trường truy cập bucket riêng. Script di trú dùng thông tin cấu hình lúc chạy và đã kiểm tra bằng dữ liệu giả.</p>
+<p class="location">backend/src/utils/required-env.ts · backend/src/minio/minio.service.ts · backend/scripts/migrate-minio.js</p></div></details><details class="card" data-severity="Cao" data-group="Cấu hình và khóa">
+<summary><span class="id">SEC-10</span>Khóa riêng VAPID cũ xuất hiện trong lịch sử Git
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Gitleaks phát hiện bản ghi lịch sử. So sánh trong bộ nhớ xác nhận giá trị lịch sử trùng với biến VAPID_PRIVATE_KEY hiện tại.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Tạo và áp dụng cặp khóa VAPID mới. Frontend đăng ký lại Web Push khi khóa công khai của máy chủ thay đổi.</p>
+<p><strong>Xác minh sau sửa</strong> · Cặp khóa mới khác cặp cũ, khớp nhau và đã được nạp trong backend đang chạy. Chỉ đối chiếu cấu hình và cặp khóa, không phát thông báo tới người dùng thật.</p>
+<p class="location">docker-compose.yml (lịch sử) · frontend/src/components/NotificationBell.tsx</p></div></details><details class="card" data-severity="Cao" data-group="Phụ thuộc">
+<summary><span class="id">SEC-11</span>Nhiều cảnh báo npm trong phụ thuộc chạy ứng dụng
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Bản đầu gồm Socket.IO/Engine.IO/ws, qs, file-type và @nestjs/core. Số mục npm là số package bị gắn cờ, có thể trùng theo chuỗi phụ thuộc.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Nâng NestJS 11, Socket.IO và các phụ thuộc bắc cầu liên quan. Quét lại hai lockfile.</p>
+<p><strong>Xác minh sau sửa</strong> · Quét cả hai lockfile, gồm phạm vi runtime và phạm vi có devDependencies, đều trả 0 mục. Backend build và kiểm thử nghiệp vụ đạt.</p>
+<p class="location">backend/package-lock.json · frontend/package-lock.json <a href="https://github.com/nestjs/nest/security/advisories/GHSA-36xv-jgw5-4q75">Tham chiếu</a></p></div></details><details class="card" data-severity="Cao" data-group="Nền tảng">
+<summary><span class="id">SEC-12</span>Gói hệ điều hành có cảnh báo trong các image cũ
+<span class="pill high">Cao</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Trivy quét riêng hệ điều hành của sáu image dịch vụ. Trong kết quả OnlyOffice 8.0, nhiều dòng thuộc gói header linux-libc-dev, không đại diện cho kernel host.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Cập nhật cả sáu image dịch vụ. Backend và frontend dùng Node.js 24 LTS và chạy với tài khoản không đặc quyền.</p>
+<p><strong>Xác minh sau sửa</strong> · ID sáu image đang chạy khớp kết quả Trivy. Lần quét OS HIGH/CRITICAL trả 0 mục. Trivy thiếu thông tin vòng đời của Alpine 3.25 trong danh sách EOL của công cụ.</p>
+<p class="location">backend/Dockerfile · frontend/Dockerfile · deploy/Dockerfile.alpine · deploy/Dockerfile.onlyoffice <a href="https://nodejs.org/en/about/eol">Tham chiếu</a></p></div></details><details class="card" data-severity="Trung bình" data-group="Lưu trữ và tài liệu">
+<summary><span class="id">SEC-13</span>DOCX đính kèm được giải nén thiếu ngân sách
+<span class="pill medium">Trung bình</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Luồng xác minh và ghép DOCX đọc các entry của ZIP. Giới hạn upload trước sửa chỉ áp dụng cho các byte nén.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Đọc stream trong bước kiểm tra. Giới hạn 8.192 entry, 64 MiB mỗi tệp và 200 MiB tổng giải nén cho luồng xác minh/ghép.</p>
+<p><strong>Xác minh sau sửa</strong> · Bộ kiểm tra chấp nhận DOCX hợp lệ sau khi thêm hạn mức giải nén. Hồi quy kết xuất 43 mẫu và vòng sửa/lưu OnlyOffice đã đạt.</p>
+<p class="location">backend/src/utils/docx-template-renderer.ts</p></div></details><details class="card" data-severity="Trung bình" data-group="Phụ thuộc">
+<summary><span class="id">SEC-14</span>Cảnh báo stream-json trong SDK MinIO cũ
+<span class="pill medium">Trung bình</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · npm báo 2 mục mức trung bình gồm minio và stream-json. Các điểm gọi đã xem dùng thao tác object/bucket, không đăng ký listener sự kiện bucket.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Thay SDK minio bằng AWS SDK for JavaScript v3 tương thích S3. Chuyển các luồng đọc, ghi, URL ký, liệt kê, di trú và dọn bucket sang SDK mới.</p>
+<p><strong>Xác minh sau sửa</strong> · Lockfile không còn minio hoặc stream-json. QA xác nhận CRUD, URL ký, di trú multipart 6 MiB và chế độ kiểm tra dọn bucket. Tệp kiểm tra lưu/tải tại stack đang chạy đạt và đã xóa điểm kiểm tra.</p>
+<p class="location">backend/package-lock.json · backend/src/minio/minio.service.ts <a href="https://github.com/advisories/GHSA-mjw6-4jj6-33hc">Tham chiếu</a></p></div></details><details class="card" data-severity="Thấp" data-group="Phụ thuộc">
+<summary><span class="id">SEC-15</span>Cảnh báo npm trong công cụ build
+<span class="pill low">Thấp</span><span class="pill fixed">Đã khắc phục</span></summary>
+<div class="details-body"><p><strong>Bằng chứng trước sửa</strong> · Quét cả devDependencies ban đầu có cảnh báo trong chuỗi Nest CLI và các gói công cụ build.</p>
+<p><strong>Khắc phục đã áp dụng</strong> · Cập nhật CLI và minimatch cùng dòng tương thích. Kết quả cuối chỉ còn hai mục trong chuỗi SDK MinIO.</p>
+<p><strong>Xác minh sau sửa</strong> · Quét npm gồm devDependencies không còn mục cảnh báo. CLI build dùng lockfile sau cập nhật.</p>
+<p class="location">backend/package-lock.json <a href="https://github.com/advisories/GHSA-3924-r96c-gp9w">Tham chiếu</a></p></div></details></section>
+<section id="quet-lai"><h2>Quét lại phụ thuộc và image</h2>
+<p class="note">Số npm lấy theo package bị cảnh báo. Kết quả Trivy chỉ áp dụng cho gói hệ điều hành và cơ sở dữ liệu tại thời điểm quét.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Ứng dụng</th><th scope="col">Phạm vi</th><th scope="col">Trước rà soát</th><th scope="col">Sau cập nhật</th></tr></thead><tbody><tr><td>backend</td><td>Runtime</td><td>12</td><td>0</td></tr><tr><td>backend</td><td>Runtime + dev</td><td>27</td><td>0</td></tr><tr><td>frontend</td><td>Runtime</td><td>3</td><td>0</td></tr><tr><td>frontend</td><td>Runtime + dev</td><td>3</td><td>0</td></tr></tbody></table></div><div class="scroll"><table><thead><tr><th scope="col">Image</th><th scope="col">HIGH trước</th><th scope="col">CRITICAL trước</th><th scope="col">HIGH sau</th><th scope="col">CRITICAL sau</th></tr></thead><tbody><tr><td>Backend</td><td>20</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Frontend</td><td>14</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Nginx</td><td>17</td><td>0</td><td>0</td><td>0</td></tr><tr><td>PostgreSQL</td><td>14</td><td>0</td><td>0</td><td>0</td></tr><tr><td>MinIO</td><td>2</td><td>0</td><td>0</td><td>0</td></tr><tr><td>OnlyOffice</td><td>2357</td><td>129</td><td>0</td><td>0</td></tr></tbody></table></div></section>
+<section id="kiem-thu"><h2>Bằng chứng kiểm thử</h2><div class="scroll"><table><thead><tr><th scope="col">Kiểm tra</th><th scope="col">Kết quả</th><th scope="col">Bằng chứng</th></tr></thead><tbody><tr><td>Triển khai và sao lưu</td><td>Đạt</td><td>Sao lưu nhất quán PostgreSQL và MinIO trước chuyển đổi. Kiểm tra được mục lục của cả hai bản sao lưu. Sáu dịch vụ khởi động.</td></tr><tr><td>HTTPS và mã phản hồi</td><td>Đạt</td><td>Xác minh tại máy chủ với hostname thật. HTTPS /login và /api/health trả 200, API hồ sơ ẩn danh trả 401, HTTP chuyển 308 và có HSTS qua HTTPS.</td></tr><tr><td>Ranh giới tin cậy Nginx</td><td>Đạt</td><td>Chỉ tin lược đồ HTTPS từ proxy biên đã xác định. Kiểm thử yêu cầu trực tiếp có header chuyển tiếp vẫn trả 308. Nhật ký truy cập bỏ chuỗi truy vấn.</td></tr><tr><td>Khóa VAPID</td><td>Đạt</td><td>Đã xoay cặp khóa. Khóa công khai khớp khóa riêng và backend đang chạy sử dụng cặp mới.</td></tr><tr><td>Migration và phiên cũ</td><td>Đạt</td><td>Phiên bản phiên đã có trong migration đang chạy. Kiểm thử đổi mật khẩu từ chối phiên HTTP và WebSocket cũ.</td></tr><tr><td>Thành viên chat</td><td>Đạt</td><td>Hai người dùng đang được cấp quyền nhận tin. Sau khi gỡ một thành viên, người đó không nhận tin nhắn mới.</td></tr><tr><td>OnlyOffice trình duyệt</td><td>Đạt · 7/7</td><td>Mở tài liệu, sửa văn bản và lưu thành revision mới. Tải lại DOCX giữ thay đổi. Tài nguyên và JavaScript đạt.</td></tr><tr><td>Lưu trữ S3/MinIO QA</td><td>Đạt</td><td>Tạo, đọc và xóa đối tượng Unicode. URL ký tải đúng byte. Di trú một tệp 6 MiB theo multipart và giữ MIME.</td></tr><tr><td>Lưu trữ đang vận hành</td><td>Đạt · 5/5</td><td>Tệp kiểm tra có chữ ký tải qua Nginx và phía OnlyOffice. Bản không chữ ký trả 403. Tệp kiểm tra được dọn sau xác minh.</td></tr><tr><td>Script dọn bucket</td><td>Đạt</td><td>Xem trước và chạy dọn trên DB/bucket QA giả lập. Kiểm tra sau chạy thấy 0 đối tượng MinIO và 0 dòng dữ liệu nghiệp vụ.</td></tr><tr><td>Backend và nghiệp vụ</td><td>Đạt</td><td>Build backend, 7/7 kiểm tra bảo mật, phê duyệt/chat, hồ sơ, tái tạo tài liệu và giới hạn đăng nhập đều đạt.</td></tr><tr><td>Phụ thuộc npm</td><td>Đạt</td><td>Hai lockfile đều trả 0 mục trong cả phạm vi runtime và phạm vi có devDependencies.</td></tr><tr><td>Sáu image đang triển khai</td><td>Đạt</td><td>Trivy 0 HIGH/CRITICAL trong phạm vi gói OS. ID image đã đối chiếu với container đang chạy.</td></tr><tr><td>Gia hạn HTTPS</td><td>Đạt</td><td>Certbot renew --dry-run thành công, cấu hình Nginx hợp lệ và công việc gia hạn chạy hằng ngày qua cron.</td></tr><tr><td>TCP 443 từ Internet</td><td>Đạt</td><td>2 điểm kiểm tra bên ngoài kết nối tới cổng TCP 443 của địa chỉ do DNS công khai trả về. HTTP 200 qua HTTPS được kiểm tra tại máy chủ.</td></tr><tr><td>HTTPS từ Internet</td><td>Đạt</td><td>Hai điểm kiểm tra mạng bên ngoài trả HTTP 200 khi gọi /api/health qua HTTPS sau khi sửa vòng lặp chuyển hướng.</td></tr></tbody></table></div></section>
+<section id="pham-vi"><h2>Phạm vi và cách đọc</h2><div class="scroll"><table><thead><tr><th scope="col">Mục</th><th scope="col">Mô tả</th></tr></thead><tbody><tr><td>Hệ thống</td><td>DauThauNXB · NestJS/Prisma, Next.js, PostgreSQL, MinIO, OnlyOffice và Nginx.</td></tr><tr><td>Mẫu trình bày</td><td>BaoCao_Security_Audit_FTSERP.html và .xlsx được tham chiếu về bố cục. Dữ liệu trong báo cáo này thuộc DauThauNXB.</td></tr><tr><td>Nội dung</td><td>Báo cáo này ghi các mục đã áp dụng và có bằng chứng xác minh. Mã SEC liên kết với báo cáo DauThauNXB ngày 11/12/2026.</td></tr><tr><td>Bằng chứng</td><td>Kết hợp kiểm thử chức năng cô lập, xác minh cấu hình và trạng thái dịch vụ đang chạy, npm audit và Trivy.</td></tr><tr><td>Đơn vị đếm</td><td>Mục npm tính theo package bị cảnh báo. Trivy đếm cảnh báo gói hệ điều hành HIGH/CRITICAL trong image và ở thời điểm quét.</td></tr><tr><td>Mốc chốt</td><td>11/12/2026 · 08:10 UTC</td></tr></tbody></table></div></section>
+<footer>DauThauNXB · 11/12/2026 · 08:10 UTC · <a href="BaoCao_KiemThu_BaoMat_DauThauNXB.xlsx">Tải báo cáo Excel</a></footer>
+</main></div><script>
+const controls=['q','severity','group'].map(id=>document.getElementById(id));
+const cards=[...document.querySelectorAll('.card')];
+function update(){
+ const [query,severity,group]=controls.map(control=>control.value);
+ const needle=query.trim().toLocaleLowerCase('vi');
+ let count=0;
+ for(const card of cards){
+  card.hidden=Boolean((severity && card.dataset.severity!==severity)||(group && card.dataset.group!==group)
+    ||!card.textContent.toLocaleLowerCase('vi').includes(needle));
+  if(!card.hidden)count++;
+ }
+ document.getElementById('count').textContent=count+' mục';
+}
+for(const control of controls)control.addEventListener('input',update);
+</script></body></html>

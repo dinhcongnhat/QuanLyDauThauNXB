@@ -1,54 +1,63 @@
 'use client';
 
-let docsApiPromise: Promise<void> | null = null;
-let loadedFrom = '';
+type DocsApi = {
+  DocEditor: new (containerId: string, config: Record<string, unknown>) => {
+    destroyEditor: () => void;
+  };
+};
 
-function apiScriptUrl(baseUrl: string): string {
-  return `${baseUrl.replace(/\/+$/, '')}/web-apps/apps/api/documents/api.js`;
+declare global {
+  interface Window {
+    DocsAPI?: DocsApi;
+  }
 }
 
-/**
- * Nạp OnlyOffice API đúng một lần cho toàn bộ ứng dụng. Trước đây mỗi modal
- * tự chèn một script mới, làm chậm lần mở sau và có thể tạo nhiều callback.
- */
+const pendingLoads = new Map<string, Promise<DocsApi>>();
+
 export async function loadOnlyOfficeApi(
   baseUrl: string,
   timeoutMs = 20_000,
-): Promise<void> {
-  if (window.DocsAPI) return;
+): Promise<DocsApi> {
+  if (typeof window.DocsAPI?.DocEditor === 'function') return window.DocsAPI;
 
-  const source = apiScriptUrl(baseUrl);
-  if (!docsApiPromise || loadedFrom !== source) {
-    loadedFrom = source;
-    docsApiPromise = new Promise<void>((resolve, reject) => {
-      const existing = document.querySelector<HTMLScriptElement>(
-        `script[data-onlyoffice-api="${CSS.escape(source)}"]`,
-      );
-      const script = existing || document.createElement('script');
-      const onLoad = () => resolve();
-      const onError = () => {
-        docsApiPromise = null;
-        reject(new Error('Không thể kết nối máy chủ OnlyOffice'));
-      };
-      script.addEventListener('load', onLoad, { once: true });
-      script.addEventListener('error', onError, { once: true });
-      if (!existing) {
-        script.src = source;
-        script.async = true;
-        script.dataset.onlyofficeApi = source;
-        document.head.appendChild(script);
+  const source = new URL(
+    `${baseUrl.replace(/\/+$/, '')}/web-apps/apps/api/documents/api.js`,
+    document.baseURI,
+  ).href;
+  const pending = pendingLoads.get(source);
+  if (pending) return pending;
+
+  const script = document.createElement('script');
+  script.src = source;
+  script.async = true;
+
+  const load = new Promise<DocsApi>((resolve, reject) => {
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      script.removeEventListener('load', onLoad);
+      script.removeEventListener('error', onError);
+    };
+    const fail = (message: string) => {
+      cleanup();
+      script.remove();
+      reject(new Error(message));
+    };
+    const onLoad = () => {
+      if (typeof window.DocsAPI?.DocEditor !== 'function') {
+        fail('OnlyOffice không thể khởi động');
+        return;
       }
-    });
-  }
+      cleanup();
+      resolve(window.DocsAPI);
+    };
+    const onError = () => fail('Không thể kết nối máy chủ OnlyOffice');
+    const timer = window.setTimeout(() => fail('OnlyOffice phản hồi quá chậm'), timeoutMs);
 
-  let timeoutId = 0;
-  await Promise.race([
-    docsApiPromise,
-    new Promise<void>((_, reject) => {
-      timeoutId = window.setTimeout(
-        () => reject(new Error('OnlyOffice phản hồi quá chậm')),
-        timeoutMs,
-      );
-    }),
-  ]).finally(() => window.clearTimeout(timeoutId));
+    script.addEventListener('load', onLoad);
+    script.addEventListener('error', onError);
+    document.head.appendChild(script);
+  }).finally(() => pendingLoads.delete(source));
+
+  pendingLoads.set(source, load);
+  return load;
 }

@@ -52,10 +52,10 @@ export class UsersController {
   constructor(private usersService: UsersService) {}
 
   @Get()
-  findAll(@Query('page') page: string, @Query('limit') limit: string) {
+  findAll(@Query('page') page: string, @Query('limit') limit: string, @Query('q') q?: string) {
     const pageNum = page ? parseInt(page, 10) : 1;
     const limitNum = limit ? parseInt(limit, 10) : 50;
-    return this.usersService.findAll(pageNum, limitNum);
+    return this.usersService.findAll(Math.max(1, pageNum || 1), Math.min(100, Math.max(1, limitNum || 50)), q);
   }
 
   @Get('by-role/:role')

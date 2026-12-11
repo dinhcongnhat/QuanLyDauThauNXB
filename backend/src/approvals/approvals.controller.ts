@@ -49,6 +49,13 @@ class DecideApprovalDto {
   comment?: string;
 }
 
+class RecallApprovalDto extends DecideApprovalDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedVersion?: number;
+}
+
 class RejectApprovalDto {
   @IsString()
   @MinLength(1)
@@ -106,6 +113,11 @@ export class ApprovalsController {
     return { count: await this.approvalsService.pendingCount(req.user.sub) };
   }
 
+  @Get('outgoing')
+  outgoing(@Request() req: any) {
+    return this.approvalsService.listOutgoing(req.user.sub);
+  }
+
   @Get()
   @UseGuards(ApprovalGuard)
   list(@Request() req: any, @Query() query: ApprovalQueryDto) {
@@ -126,6 +138,15 @@ export class ApprovalsController {
     @Body() dto: DecideApprovalDto,
   ) {
     return this.approvalsService.approve(id, req.user.sub, dto.comment);
+  }
+
+  @Post(':id/recall')
+  recall(
+    @Request() req: any,
+    @Param('id') id: string,
+    @Body() dto: RecallApprovalDto,
+  ) {
+    return this.approvalsService.recall(id, req.user.sub, dto);
   }
 
   @Post(':id/reject')

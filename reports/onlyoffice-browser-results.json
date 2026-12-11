@@ -1,0 +1,61 @@
+{
+  "testedAt": "2026-11-17T19:12:00.574833+00:00",
+  "checks": [
+    {
+      "name": "OnlyOffice callback contract HTTP 200",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Actual editor document ready",
+      "passed": true,
+      "detail": {
+        "documentReady": true,
+        "editorErrors": [],
+        "saveWarning": false
+      }
+    },
+    {
+      "name": "Actual editor accepts keyboard edit",
+      "passed": true,
+      "detail": "Document-state change observed"
+    },
+    {
+      "name": "OnlyOffice save callback creates revision",
+      "passed": true,
+      "detail": {
+        "initialVersion": 2,
+        "finalVersion": 3
+      }
+    },
+    {
+      "name": "Saved DOCX preserves browser edit",
+      "passed": true,
+      "detail": {
+        "http": 200
+      }
+    },
+    {
+      "name": "Browser has no JavaScript page errors",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "Editor has no failed resources",
+      "passed": true,
+      "detail": []
+    }
+  ],
+  "evidence": {
+    "dossierId": "7cceeb92-c44f-4263-80e3-36e964130590",
+    "itemId": "a7556607-ead5-41d8-95ba-8fa74331d226",
+    "marker": "TEST_AUDIT_BROWSER_SAVED_1794942706",
+    "errors": [],
+    "consoleErrors": [
+      "Permissions policy violation: unload is not allowed in this document."
+    ],
+    "failedResources": []
+  }
+}

@@ -7,21 +7,21 @@ import { formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale/vi';
 import { useRouter } from 'next/navigation';
 
-const typeIcons: Record<string, { icon: JSX.Element }> = {
+const typeIcons: Record<string, { icon: React.ReactElement }> = {
   DOC_APPROVED: { icon: <span className="w-5 h-5 text-green-500">✓</span> },
   DOC_REJECTED: { icon: <span className="w-5 h-5 text-red-500">✕</span> },
-  DOC_SUBMITTED: { icon: <span className="w-5 h-5 text-blue-500">↑</span> },
+  DOC_SUBMITTED: { icon: <span className="w-5 h-5 text-slate-500">↑</span> },
   GDN_APPROVED: { icon: <span className="w-5 h-5 text-green-500">✓</span> },
   PCDI_APPROVED: { icon: <span className="w-5 h-5 text-green-500">✓</span> },
   QD_APPROVED: { icon: <span className="w-5 h-5 text-green-500">✓</span> },
   STEP_APPROVED: { icon: <span className="w-5 h-5 text-green-500">✓</span> },
   STEP_REJECTED: { icon: <span className="w-5 h-5 text-red-500">✕</span> },
-  STEP_PENDING_APPROVAL: { icon: <span className="w-5 h-5 text-orange-500">⏳</span> },
-  STEP_COMPLETED: { icon: <span className="w-5 h-5 text-purple-500">✓</span> },
-  PAYMENT_CREATED: { icon: <span className="w-5 h-5 text-blue-500">$</span> },
+  STEP_PENDING_APPROVAL: { icon: <span className="w-5 h-5 text-slate-500">⏳</span> },
+  STEP_COMPLETED: { icon: <span className="w-5 h-5 text-slate-500">✓</span> },
+  PAYMENT_CREATED: { icon: <span className="w-5 h-5 text-slate-500">$</span> },
   PAYMENT_COMPLETED: { icon: <span className="w-5 h-5 text-green-500">$</span> },
   BID_RESULT: { icon: <span className="w-5 h-5 text-yellow-500">★</span> },
-  ASSIGNMENT: { icon: <span className="w-5 h-5 text-orange-500">👤</span> },
+  ASSIGNMENT: { icon: <span className="w-5 h-5 text-slate-500">👤</span> },
   PROJECT_COMPLETED: { icon: <span className="w-5 h-5 text-green-500">🏠</span> },
   SYSTEM: { icon: <span className="w-5 h-5 text-gray-500">ℹ</span> },
 };
@@ -128,12 +128,12 @@ export default function NotificationPanel({ isOpen, onClose }: NotificationPanel
       <div className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl z-[9999] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-4 border-b border-gray-200 shrink-0">
-          <h2 className="text-lg font-semibold text-gray-900">Thông báo</h2>
+          <h2 className="text-base font-semibold text-gray-900">Thông báo</h2>
           <div className="flex items-center gap-2">
             {unreadCount > 0 && (
               <button
                 onClick={handleMarkAllRead}
-                className="text-xs text-orange-600 hover:text-orange-700 font-medium px-2 py-1 rounded hover:bg-orange-50 transition-colors"
+                className="text-sm text-slate-600 hover:text-slate-700 font-medium px-2 py-1 rounded hover:bg-slate-50 transition-colors"
               >
                 Đánh dấu đã đọc tất cả
               </button>
@@ -162,13 +162,13 @@ export default function NotificationPanel({ isOpen, onClose }: NotificationPanel
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
               </svg>
               <p className="text-sm">Không có thông báo nào</p>
-              <p className="text-xs mt-1 text-gray-300">Bạn sẽ nhận thông báo khi có cập nhật</p>
+              <p className="text-sm mt-1 text-gray-300">Bạn sẽ nhận thông báo khi có cập nhật</p>
             </div>
           ) : (
             <>
               {groups.map((group) => (
                 <div key={group.label}>
-                  <div className="px-4 py-2 bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                  <div className="px-4 py-2 bg-gray-50 text-sm font-semibold text-gray-500 uppercase tracking-wide">
                     {group.label}
                   </div>
                   {group.items.map((notification) => (
@@ -176,7 +176,7 @@ export default function NotificationPanel({ isOpen, onClose }: NotificationPanel
                       key={notification.id}
                       onClick={() => handleNotificationClick(notification)}
                       className={`w-full text-left px-4 py-3 border-b border-gray-100 hover:bg-gray-50 transition-colors ${
-                        !notification.isRead ? 'bg-orange-50/40' : ''
+                        !notification.isRead ? 'bg-slate-50/40' : ''
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -189,11 +189,11 @@ export default function NotificationPanel({ isOpen, onClose }: NotificationPanel
                               {notification.title}
                             </p>
                             {!notification.isRead && (
-                              <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0" />
+                              <span className="w-2 h-2 rounded-full bg-primary-500 shrink-0" />
                             )}
                           </div>
-                          <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{notification.message}</p>
-                          <p className="text-xs text-gray-400 mt-1">
+                          <p className="text-sm text-gray-500 mt-0.5 line-clamp-2">{notification.message}</p>
+                          <p className="text-sm text-gray-400 mt-1">
                             {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true, locale: vi })}
                           </p>
                         </div>
