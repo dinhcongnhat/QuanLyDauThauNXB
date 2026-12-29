@@ -1,4 +1,4 @@
-import { DynamicRole, Permission, RoleWithPermissions, User } from './types';
+import { DynamicRole, Permission, RoleWithPermissions, SecurityAuditLog, User } from './types';
 
 const API_BASE = '/api';
 const pendingReads = new Map<string, Promise<unknown>>();
@@ -59,7 +59,17 @@ async function fetchJson<T>(url: string, options: RequestInit, token: string | n
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ message: 'Request failed' }));
-    throw new Error(error.message || `HTTP ${res.status}`);
+    const err = new Error(Array.isArray(error.message) ? error.message.join(', ') : (error.message || `HTTP ${res.status}`)) as Error & {
+      code?: string;
+      mfaRequired?: boolean;
+      retryAfter?: number;
+      status?: number;
+    };
+    err.code = error.code;
+    err.mfaRequired = Boolean(error.mfaRequired);
+    err.retryAfter = error.retryAfter;
+    err.status = res.status;
+    throw err;
   }
 
   return res.json();
@@ -231,7 +241,10 @@ export const api = {
   },
   getApprovalRequest: (id: string) =>
     request<any>(`/approvals/${encodeURIComponent(id)}`),
-  getOutgoingApprovals: () => request<any[]>('/approvals/outgoing'),
+  getOutgoingApprovals: (includeCompleted?: boolean) =>
+    request<any[]>(
+      includeCompleted ? '/approvals/outgoing?includeCompleted=true' : '/approvals/outgoing',
+    ),
   recallApprovalRequest: (id: string, expectedVersion?: number) =>
     request<any>(`/approvals/${encodeURIComponent(id)}/recall`, {
       method: 'POST',
@@ -384,12 +397,57 @@ export const api = {
     }),
 
   // Auth
-  login: (email: string, password: string) =>
+  login: (email: string, password: string, extra?: { totpCode?: string; recoveryCode?: string }) =>
     request<{ access_token: string; user: any }>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email,
+        password,
+        ...(extra?.totpCode ? { totpCode: extra.totpCode } : {}),
+        ...(extra?.recoveryCode ? { recoveryCode: extra.recoveryCode } : {}),
+      }),
     }),
+  logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
   getProfile: () => request<any>('/auth/profile'),
+  getMfaStatus: () =>
+    request<{ mfaEnabled: boolean; recoveryCodesRemaining: number; idleTimeoutSeconds: number }>('/auth/mfa/status'),
+  setupMfa: () =>
+    request<{ secret: string; otpauthUri: string; issuer: string; account: string }>('/auth/mfa/setup', {
+      method: 'POST',
+    }),
+  enableMfa: (totpCode: string) =>
+    request<{ mfaEnabled: boolean; recoveryCodes: string[]; message: string }>('/auth/mfa/enable', {
+      method: 'POST',
+      body: JSON.stringify({ totpCode }),
+    }),
+  disableMfa: (currentPassword: string, extra?: { totpCode?: string; recoveryCode?: string }) =>
+    request<{ mfaEnabled: boolean; message: string }>('/auth/mfa/disable', {
+      method: 'POST',
+      body: JSON.stringify({
+        currentPassword,
+        ...(extra?.totpCode ? { totpCode: extra.totpCode } : {}),
+        ...(extra?.recoveryCode ? { recoveryCode: extra.recoveryCode } : {}),
+      }),
+    }),
+  getSecurityAuditLogs: (params: {
+    page?: number;
+    limit?: number;
+    action?: string;
+    targetAccount?: string;
+    eventType?: string;
+  } = {}) => {
+    const search = new URLSearchParams();
+    if (params.page) search.set('page', String(params.page));
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.action) search.set('action', params.action);
+    if (params.targetAccount) search.set('targetAccount', params.targetAccount);
+    if (params.eventType) search.set('eventType', params.eventType);
+    const qs = search.toString();
+    return request<{
+      logs: SecurityAuditLog[];
+      pagination: { total: number; page: number; limit: number; totalPages: number };
+    }>(`/auth/audit-logs${qs ? `?${qs}` : ''}`);
+  },
 
   // Users
   getUsers: (page = 1, limit = 50, q = '') =>
@@ -402,9 +460,9 @@ export const api = {
   }) => request<Permission[]>(`/rbac/users/${encodeURIComponent(id)}/access`, {
     method: 'PATCH', body: JSON.stringify(data),
   }),
-  createUser: (data: { name: string; email: string; password: string; role: string; department?: string; position?: string; isInvestor?: boolean; isContractor?: boolean; canApprove?: boolean }) =>
+  createUser: (data: { name: string; email: string; password: string; role: string; department?: string; position?: string; ownerManager?: string; isInvestor?: boolean; isContractor?: boolean; canApprove?: boolean }) =>
     request<any>('/users', { method: 'POST', body: JSON.stringify(data) }),
-  updateUser: (id: string, data: { name?: string; email?: string; department?: string; position?: string; isInvestor?: boolean; isContractor?: boolean; canApprove?: boolean }) =>
+  updateUser: (id: string, data: { name?: string; email?: string; department?: string; position?: string; ownerManager?: string; isInvestor?: boolean; isContractor?: boolean; canApprove?: boolean }) =>
     request<any>(`/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) }),
   updateUserCanApprove: (id: string, canApprove: boolean) =>
     request<any>(`/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ canApprove }) }),
@@ -416,6 +474,12 @@ export const api = {
     request<any>('/users/change-password', { method: 'POST', body: JSON.stringify({ oldPassword, newPassword }) }),
   adminResetPassword: (id: string, newPassword: string) =>
     request<any>(`/users/${encodeURIComponent(id)}/reset-password`, { method: 'POST', body: JSON.stringify({ newPassword }) }),
+  setUserStatus: (id: string, disabled: boolean) =>
+    request<any>(`/users/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ disabled }) }),
+  unlockUser: (id: string, reactivate = false) =>
+    request<any>(`/users/${encodeURIComponent(id)}/unlock`, { method: 'POST', body: JSON.stringify({ reactivate }) }),
+  resetUserMfa: (id: string) =>
+    request<any>(`/users/${encodeURIComponent(id)}/mfa/reset`, { method: 'POST' }),
   getPermissions: (role: string) => request<any[]>(`/users/permissions/${encodeURIComponent(role)}`),
   setPermissions: (role: string, permissionKeys: string[]) =>
     request<any>('/users/permissions', { method: 'POST', body: JSON.stringify({ role, permissionKeys }) }),
@@ -1246,7 +1310,10 @@ export const api = {
   // ========== Dynamic RBAC ==========
 
   // Roles
-  getRoles: () => request<DynamicRole[]>('/rbac/roles'),
+  getRoles: (includeInactive?: boolean) =>
+    request<DynamicRole[]>(
+      includeInactive ? '/rbac/roles?includeInactive=true' : '/rbac/roles',
+    ),
   getRole: (id: string) => request<RoleWithPermissions>(`/rbac/roles/${id}`),
   createRole: (data: { name: string; displayName: string; description?: string; priority?: number }) =>
     request<DynamicRole>('/rbac/roles', { method: 'POST', body: JSON.stringify(data) }),

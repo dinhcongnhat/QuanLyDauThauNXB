@@ -1,0 +1,61 @@
+{
+  "synthetic": true,
+  "project": {
+    "name": "Dự án minh họa phòng số hóa",
+    "routingAmountVnd": 900000000
+  },
+  "estimate": {
+    "legalRefs": [
+      "Căn cứ thử nghiệm A",
+      "Căn cứ thử nghiệm B"
+    ],
+    "explanation": "Dữ liệu thử có dấu & ký tự < >.",
+    "scope": "Ba gói minh họa",
+    "year": 2026,
+    "funding": "Nguồn thử nghiệm",
+    "annexVersionId": "DEMO-ANNEX-V1"
+  },
+  "documents": {
+    "DT01": {},
+    "DT02": {
+      "issuedOn": "2026-12-01",
+      "number": "DEMO-TT-01"
+    },
+    "DT03": {
+      "issuedOn": "2026-12-02",
+      "number": "DEMO-QD-01"
+    }
+  },
+  "packages": [
+    {
+      "id": "P1",
+      "name": "Tư vấn",
+      "estimatedVnd": 120000000,
+      "note": "Gói 1"
+    },
+    {
+      "id": "P2",
+      "name": "Dịch vụ phụ trợ",
+      "estimatedVnd": 230000000,
+      "note": ""
+    },
+    {
+      "id": "P3",
+      "name": "Thiết bị số hóa",
+      "estimatedVnd": 550000000,
+      "note": "Gói 3"
+    }
+  ],
+  "laterApprovedPlan": {
+    "P1": "DIRECT",
+    "P2": "CHCT",
+    "P3": "DTRR"
+  },
+  "expected": {
+    "branch": "FULL",
+    "packageCount": 3,
+    "totalVnd": 900000000,
+    "packageNames": "Tư vấn, Dịch vụ phụ trợ, Thiết bị số hóa",
+    "selectionScopesAfterPlanApproval": 3
+  }
+}

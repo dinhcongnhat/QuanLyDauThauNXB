@@ -7,6 +7,9 @@ import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
 import { EffectivePermissionsService } from './effective-permissions.service';
 import { PermissionsGuard } from './permissions.guard';
+import { MfaService } from './mfa.service';
+import { SecurityAuditService } from './security-audit.service';
+import { LoginRateLimit } from './login-rate-limit';
 
 @Module({
   imports: [
@@ -14,7 +17,7 @@ import { PermissionsGuard } from './permissions.guard';
     JwtModule.registerAsync({
       useFactory: () => ({
         secret: requiredEnv('JWT_SECRET'),
-        signOptions: { expiresIn: '24h', algorithm: 'HS256' },
+        signOptions: { expiresIn: '8h', algorithm: 'HS256' },
         verifyOptions: { algorithms: ['HS256'] },
       }),
     }),
@@ -24,6 +27,9 @@ import { PermissionsGuard } from './permissions.guard';
     JwtStrategy,
     EffectivePermissionsService,
     PermissionsGuard,
+    MfaService,
+    SecurityAuditService,
+    LoginRateLimit,
   ],
   controllers: [AuthController],
   exports: [
@@ -31,6 +37,9 @@ import { PermissionsGuard } from './permissions.guard';
     JwtModule,
     EffectivePermissionsService,
     PermissionsGuard,
+    MfaService,
+    SecurityAuditService,
+    LoginRateLimit,
   ],
 })
 export class AuthModule {}

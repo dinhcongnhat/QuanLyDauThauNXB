@@ -424,13 +424,144 @@ export class ProjectService {
     if (stepKey) {
       where.stepKey = stepKey;
     }
-    return this.prisma.projectLog.findMany({
+    const projectLogs = await this.prisma.projectLog.findMany({
       where,
       include: {
         user: { select: { id: true, name: true, email: true, role: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    // Determine which document types & dossier workflow types correspond to this stepKey
+    const docTypesFilter: string[] | null =
+      !stepKey
+        ? null
+        : ['phe_duyet_du_toan', 'dutoan', 'du_toan'].includes(stepKey)
+          ? ['TT_DUTOAN', 'QD_DUTOAN']
+          : ['khlcnt', 'phe_duyet_khlcnt'].includes(stepKey)
+            ? ['TT_KHLCNT', 'QD_KHLCNT']
+            : [];
+
+    const workflowTypesFilter: string[] | null =
+      !stepKey
+        ? null
+        : ['phe_duyet_du_toan', 'dutoan', 'du_toan'].includes(stepKey)
+          ? ['DU_TOAN']
+          : ['khlcnt', 'phe_duyet_khlcnt'].includes(stepKey)
+            ? ['KHLCNT']
+            : ['dat_sach', 'dat-sach'].includes(stepKey)
+              ? ['DAT_SACH']
+              : stepKey === 'lcnt'
+                ? ['LCNT_HSMT', 'LCNT_KQLCNT']
+                : [];
+
+    const syntheticLogs: any[] = [];
+
+    if (docTypesFilter === null || docTypesFilter.length > 0) {
+      const reviews = await this.prisma.review.findMany({
+        where: {
+          document: {
+            projectId,
+            ...(docTypesFilter ? { type: { in: docTypesFilter as any } } : {}),
+          },
+        },
+        include: {
+          user: { select: { id: true, name: true, email: true, role: true } },
+          document: { select: { id: true, type: true, data: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      const docTypeLabel: Record<string, string> = {
+        TT_DUTOAN: 'Tờ trình dự toán',
+        QD_DUTOAN: 'Quyết định dự toán',
+        TT_KHLCNT: 'Tờ trình KHLCNT',
+        QD_KHLCNT: 'Quyết định KHLCNT',
+      };
+      const actionMsg: Record<string, string> = {
+        CREATE: 'Tạo văn bản',
+        CREATE_DRAFT: 'Tạo bản nháp',
+        COMPLETE: 'Hoàn thành văn bản',
+        UPDATE_DRAFT: 'Cập nhật văn bản',
+        UPDATE_AFTER_REJECTION: 'Sửa và gửi lại sau khi bị trả lại',
+        SUBMIT_DOSSIER: 'Trình phê duyệt',
+        APPROVE: 'Phê duyệt',
+        FINAL_APPROVE_DOSSIER: 'Phê duyệt cuối',
+        REJECT: 'Yêu cầu làm lại',
+        REJECT_DOSSIER: 'Trả lại hồ sơ',
+        REOPEN: 'Mở lại văn bản để chỉnh sửa',
+        RECALL: 'Thu hồi để chỉnh sửa',
+      };
+
+      for (const rev of reviews) {
+        const docData = (rev.document?.data as Record<string, any>) || {};
+        const docNo = docData.SoVanBan || docData.soVanBan || docData.SoQuyetDinh || docData.soQuyetDinh || docData.SoToTrinh || docData.soToTrinh || '';
+        const docLabel = `${docTypeLabel[rev.document?.type || ''] || rev.document?.type || 'Văn bản'}${docNo ? ` (${docNo})` : ''}`;
+        const baseMsg = actionMsg[rev.action] || rev.action;
+        const message = rev.comment
+          ? `${baseMsg} ${docLabel} — Lý do/Ghi chú: ${rev.comment}`
+          : `${baseMsg} ${docLabel}`;
+        syntheticLogs.push({
+          id: `review-${rev.id}`,
+          projectId,
+          stepKey: stepKey || 'document',
+          action: rev.action,
+          message,
+          userId: rev.userId,
+          user: rev.user,
+          createdAt: rev.createdAt,
+        });
+      }
+    }
+
+    if (workflowTypesFilter === null || workflowTypesFilter.length > 0) {
+      const revisions = await this.prisma.approvalDossierRevision.findMany({
+        where: {
+          dossier: {
+            projectId,
+            ...(workflowTypesFilter ? { workflowType: { in: workflowTypesFilter as any } } : {}),
+          },
+          action: { in: ['SUBMIT', 'FORWARD', 'FINAL_APPROVE', 'REJECT', 'RETURN', 'RECALL', 'RESUBMIT'] },
+        },
+        include: {
+          actor: { select: { id: true, name: true, email: true, role: true } },
+          dossier: { select: { id: true, title: true, workflowType: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      const revActionMsg: Record<string, string> = {
+        SUBMIT: 'Gửi trình duyệt',
+        RESUBMIT: 'Gửi lại trình duyệt',
+        FORWARD: 'Thẩm định và chuyển tiếp',
+        FINAL_APPROVE: 'Phê duyệt cuối',
+        REJECT: 'Trả lại bộ hồ sơ',
+        RETURN: 'Trả tiếp về người gửi trước',
+        RECALL: 'Thu hồi bộ hồ sơ',
+      };
+
+      for (const rev of revisions) {
+        const baseMsg = revActionMsg[rev.action] || rev.action;
+        const title = rev.dossier?.title || 'Bộ hồ sơ';
+        const message = rev.comment
+          ? `${baseMsg}: ${title} — Ghi chú: ${rev.comment}`
+          : `${baseMsg}: ${title}`;
+        syntheticLogs.push({
+          id: `dossier-rev-${rev.id}`,
+          projectId,
+          stepKey: stepKey || 'dossier',
+          action: rev.action,
+          message,
+          userId: rev.actorId,
+          user: rev.actor,
+          createdAt: rev.createdAt,
+        });
+      }
+    }
+
+    return [...projectLogs, ...syntheticLogs].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
   }
 
   async createLog(projectId: string, stepKey: string, action: string, message: string, userId: string, data?: any) {

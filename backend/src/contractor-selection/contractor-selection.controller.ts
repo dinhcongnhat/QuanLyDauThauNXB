@@ -59,18 +59,18 @@ export class ContractorSelectionController {
 
   /** List all LCNT processes */
   @Get()
-  async getAllSelections(@Query('projectId') projectId?: string) {
-    return this.svc.getAllSelections(projectId);
+  async getAllSelections(@Request() req: any, @Query('projectId') projectId?: string) {
+    return this.svc.getAllSelections(req.user.sub, projectId);
   }
 
   @Get('approved-qd')
-  async getApprovedQD(@Query('projectId') projectId?: string) {
-    return this.svc.getApprovedQDKHLCNT(projectId);
+  async getApprovedQD(@Request() req: any, @Query('projectId') projectId?: string) {
+    return this.svc.getApprovedQDKHLCNT(req.user.sub, projectId);
   }
 
   @Get('contracts')
-  async getCompletedContracts(@Query('projectId') projectId?: string) {
-    return this.svc.getCompletedContracts(projectId);
+  async getCompletedContracts(@Request() req: any, @Query('projectId') projectId?: string) {
+    return this.svc.getCompletedContracts(req.user.sub, projectId);
   }
 
   /** Steps pending approval - requires canApprove=true or ADMIN */
@@ -99,32 +99,32 @@ export class ContractorSelectionController {
   }
 
   @Get(':id')
-  async getSelection(@Param('id') id: string) {
-    return this.svc.getSelection(id);
+  async getSelection(@Param('id') id: string, @Request() req: any) {
+    return this.svc.getSelection(id, req.user.sub);
   }
 
   @Get('step/:stepId')
-  async getStep(@Param('stepId') stepId: string) {
-    return this.svc.getStep(stepId);
+  async getStep(@Param('stepId') stepId: string, @Request() req: any) {
+    return this.svc.getStep(stepId, req.user.sub);
   }
 
   @Get('by-qd/:qdKhlcntId')
-  async getByQD(@Param('qdKhlcntId') qdKhlcntId: string, @Query('projectId') projectId?: string) {
-    return this.svc.getSelectionsByQD(qdKhlcntId, projectId);
+  async getByQD(@Param('qdKhlcntId') qdKhlcntId: string, @Request() req: any, @Query('projectId') projectId?: string) {
+    return this.svc.getSelectionsByQD(req.user.sub, qdKhlcntId, projectId);
   }
 
   // ====================== STEP DATA ======================
 
   /** Get auto-fill data for a step from previous completed steps */
   @Get('step/:stepId/auto-fill')
-  async getAutoFill(@Param('stepId') stepId: string) {
-    return this.svc.getAutoFillDataForStep(stepId);
+  async getAutoFill(@Param('stepId') stepId: string, @Request() req: any) {
+    return this.svc.getAutoFillDataForStep(stepId, req.user.sub);
   }
 
   /** Read the placeholders directly from the DOCX used by this step. */
   @Get('step/:stepId/template-fields')
-  async getTemplateFields(@Param('stepId') stepId: string) {
-    return this.svc.getTemplateFieldsForStep(stepId);
+  async getTemplateFields(@Param('stepId') stepId: string, @Request() req: any) {
+    return this.svc.getTemplateFieldsForStep(stepId, req.user.sub);
   }
 
   @Post('step/:stepId/update')
@@ -210,10 +210,10 @@ export class ContractorSelectionController {
   // ====================== DOCX ======================
 
   @Get('step/:stepId/download')
-  async downloadStepDocx(@Param('stepId') stepId: string, @Res() res: Response) {
-    const step = await this.svc.getStep(stepId);
+  async downloadStepDocx(@Param('stepId') stepId: string, @Request() req: any, @Res() res: Response) {
+    const step = await this.svc.getStep(stepId, req.user.sub);
     const filename = this.svc.getStepDocFilename(step.stepKey, step.contractorSelection?.tenGoiThau || 'document') + '.docx';
-    const buffer = await this.svc.generateStepDocx(stepId);
+    const buffer = await this.svc.generateStepDocx(stepId, undefined, req.user.sub);
     const encoded = encodeURIComponent(filename);
     res.set({
       'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -237,10 +237,10 @@ export class ContractorSelectionController {
   }
 
   @Get('step/:stepId/download-pdf')
-  async downloadStepPdf(@Param('stepId') stepId: string, @Res() res: Response) {
-    const step = await this.svc.getStep(stepId);
+  async downloadStepPdf(@Param('stepId') stepId: string, @Request() req: any, @Res() res: Response) {
+    const step = await this.svc.getStep(stepId, req.user.sub);
     const filename = this.svc.getStepDocFilename(step.stepKey, step.contractorSelection?.tenGoiThau || 'document') + '.pdf';
-    const docxBuffer = await this.svc.generateStepDocx(stepId);
+    const docxBuffer = await this.svc.generateStepDocx(stepId, undefined, req.user.sub);
     const pdfBuffer = await convertDocxToPdf(docxBuffer);
     const encoded = encodeURIComponent(filename);
     res.set({
@@ -255,9 +255,10 @@ export class ContractorSelectionController {
   async previewStepPdf(
     @Param('stepId') stepId: string,
     @Body() dto: UpdateStepDto,
+    @Request() req: any,
     @Res() res: Response,
   ) {
-    const docxBuffer = await this.svc.generateStepDocx(stepId, dto.data);
+    const docxBuffer = await this.svc.generateStepDocx(stepId, dto.data, req.user.sub);
     const pdfBuffer = await convertDocxToPdf(docxBuffer);
     res.set({
       'Content-Type': 'application/pdf',
@@ -272,19 +273,19 @@ export class ContractorSelectionController {
 
   /** List all downloadable files for a selection (preview before ZIP download) */
   @Get(':id/zip-preview')
-  async zipPreview(@Param('id') id: string) {
-    return this.svc.getZipFileList(id);
+  async zipPreview(@Param('id') id: string, @Request() req: any) {
+    return this.svc.getZipFileList(id, req.user.sub);
   }
 
   /** Download all DOCX files for a selection as ZIP */
   @Get(':id/download-zip')
-  async downloadZip(@Param('id') id: string, @Res() res: Response) {
-    const { files, zipName } = await this.svc.getZipFileList(id);
+  async downloadZip(@Param('id') id: string, @Request() req: any, @Res() res: Response) {
+    const { files, zipName } = await this.svc.getZipFileList(id, req.user.sub);
     const zip = new JSZip();
     for (const f of files) {
       try {
         if (f.source === 'generate') {
-          const buffer = await this.svc.generateStepDocx(f.stepId);
+          const buffer = await this.svc.generateStepDocx(f.stepId, undefined, req.user.sub);
           zip.file(f.filename, buffer);
         } else if (f.source === 'minio' && f.objectPath) {
           const buffer = await this.svc.downloadFile(f.objectPath);

@@ -1,6 +1,7 @@
 import { JwtService } from '@nestjs/jwt';
 import { Namespace } from 'socket.io';
 import { PrismaService } from '../prisma/prisma.service';
+import { isSessionIdleExpired } from './password-policy';
 
 export function requireSocketSession(server: Namespace, jwt: JwtService, prisma: PrismaService) {
   server.use(async (client, next) => {
@@ -14,9 +15,10 @@ export function requireSocketSession(server: Namespace, jwt: JwtService, prisma:
         || !Number.isInteger(payload.exp) || payload.exp * 1000 <= Date.now()) throw new Error();
       const user = await prisma.user.findUnique({
         where: { id: payload.sub },
-        select: { id: true, name: true, sessionVersion: true },
+        select: { id: true, name: true, role: true, disabled: true, lastActiveAt: true, sessionVersion: true },
       });
-      if (!user || user.sessionVersion !== payload.sessionVersion) throw new Error();
+      if (!user || user.disabled || user.sessionVersion !== payload.sessionVersion) throw new Error();
+      if (user.lastActiveAt && isSessionIdleExpired(user.role, user.lastActiveAt)) throw new Error();
 
       client.data.userId = user.id;
       client.data.userName = user.name;
@@ -30,10 +32,11 @@ export function requireSocketSession(server: Namespace, jwt: JwtService, prisma:
         try {
           const current = await prisma.user.findUnique({
             where: { id: user.id },
-            select: { sessionVersion: true },
+            select: { role: true, disabled: true, lastActiveAt: true, sessionVersion: true },
           });
-          if (current?.sessionVersion === user.sessionVersion
-            && client.data.sessionExpiresAt > Date.now()) {
+          if (current && !current.disabled && current.sessionVersion === user.sessionVersion
+            && client.data.sessionExpiresAt > Date.now()
+            && !(current.lastActiveAt && isSessionIdleExpired(current.role, current.lastActiveAt))) {
             accept();
             return;
           }

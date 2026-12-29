@@ -547,6 +547,13 @@ function ThietBiDuToanPageInner() {
     }));
   };
 
+  const getLatestRejection = (document: Doc | null | undefined) => {
+    if (!document?.reviews?.length) return null;
+    return [...document.reviews]
+      .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .find((r: any) => String(r.action || '').includes('REJECT')) || null;
+  };
+
   const startEditing = (document: Doc) => {
     const type = document.type as FormType;
     const normalized = normalizeDuToanData(document.data || {});
@@ -555,6 +562,7 @@ function ThietBiDuToanPageInner() {
     setShowForm(type);
     setDraftStep(type === 'TT_DUTOAN' ? 'COVER' : 'DOCUMENT');
     setSelectedTTId(document.sourceDocumentId || '');
+    setSelectedApproverId(document.assignedTo || '');
     if (type === 'TT_DUTOAN') setTtData(normalized);
     if (type === 'QD_DUTOAN') setQdData(normalized);
   };
@@ -979,6 +987,20 @@ function ThietBiDuToanPageInner() {
             </h2>
           </div>
           <div className="space-y-5 p-3 sm:p-5 2xl:p-6">
+            {editingDoc?.status === 'REJECTED' && (() => {
+              const rejection = getLatestRejection(editingDoc);
+              return (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+                  <p className="text-sm font-semibold text-red-800">
+                    ⚠️ Hồ sơ bị yêu cầu làm lại
+                    {rejection?.user?.name ? ` bởi ${rejection.user.name}` : ''}
+                  </p>
+                  <p className="mt-1 text-sm text-red-700">
+                    Lý do: {rejection?.comment || 'Không có ghi chú cụ thể'}
+                  </p>
+                </div>
+              );
+            })()}
             {!coverAvailable && (
               <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                 Chưa có file mẫu Phiếu trình ký. Bạn vẫn có thể nhập thông tin và tải Tờ trình, Quyết định; bộ hồ sơ tải về sẽ ghi rõ phần còn thiếu.
@@ -1214,6 +1236,14 @@ function ThietBiDuToanPageInner() {
                     >
                       {statusLabels[document.status] || document.status}
                     </span>
+                    {document.status === 'REJECTED' && (() => {
+                      const rej = getLatestRejection(document);
+                      return rej?.comment ? (
+                        <p className="mt-1 max-w-[260px] text-xs text-red-600">
+                          Lý do: {rej.comment}
+                        </p>
+                      ) : null;
+                    })()}
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-500">
                     {displayDate(document.createdAt, 'dd/MM/yyyy')}

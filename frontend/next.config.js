@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  poweredByHeader: false,
   images: { unoptimized: true },
   // PDF.js contains an optional Node canvas fallback. The OCR renderer runs
   // only in the browser, so keep that native dependency out of the Next.js

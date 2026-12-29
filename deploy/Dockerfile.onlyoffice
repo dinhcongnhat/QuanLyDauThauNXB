@@ -1,4 +1,7 @@
 FROM onlyoffice/documentserver:10.0.0.1@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3
 RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && DEBIAN_FRONTEND=noninteractive apt-get -y -o APT::Get::Always-Include-Phased-Updates=true dist-upgrade \
+    && DEBIAN_FRONTEND=noninteractive apt-get purge -y dirmngr gnupg gnupg-utils gpg gpg-agent gpgconf gpgsm keyboxd \
+    && DEBIAN_FRONTEND=noninteractive apt-get autoremove -y --purge \
+    && dpkg-query --show onlyoffice-documentserver gpgv \
     && rm -rf /var/lib/apt/lists/*

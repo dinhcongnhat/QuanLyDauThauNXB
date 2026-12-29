@@ -56,42 +56,56 @@ export class DatSachService {
     }
 
     let resolvedProjectId = projectId;
-    if (parentId !== 'project-based') {
-      const parentDocument = await this.prisma.document.findUnique({
+    const isDirectProjectParent =
+      !parentId ||
+      parentId === 'project-based' ||
+      (Boolean(resolvedProjectId) && parentId === resolvedProjectId);
+
+    if (!isDirectProjectParent) {
+      // If parentId refers directly to a Project entity, link directly to that project
+      const directProject = await this.prisma.project.findUnique({
         where: { id: parentId },
-        include: {
-          project: { select: { id: true, procurementType: true } },
-        },
+        select: { id: true },
       });
-      if (!parentDocument) {
-        throw new NotFoundException('Không tìm thấy Quyết định dự toán');
+      if (directProject) {
+        resolvedProjectId = resolvedProjectId || directProject.id;
+      } else {
+        const parentDocument = await this.prisma.document.findUnique({
+          where: { id: parentId },
+          include: {
+            project: { select: { id: true, procurementType: true } },
+          },
+        });
+        if (!parentDocument) {
+          throw new NotFoundException('Không tìm thấy Quyết định dự toán hoặc dự án nguồn');
+        }
+        if (
+          parentDocument.type !== 'QD_DUTOAN' ||
+          parentDocument.status !== 'APPROVED'
+        ) {
+          throw new BadRequestException(
+            'Đặt sách phải bắt đầu từ dự án Thầu Sách hoặc Quyết định dự toán đã phê duyệt',
+          );
+        }
+        const parentProcurementType =
+          parentDocument.project?.procurementType ||
+          parentDocument.procurementType;
+        if (parentProcurementType !== ProcurementType.THAU_SACH) {
+          throw new BadRequestException(
+            'Quyết định dự toán này thuộc Thầu Thiết Bị, không thể đưa vào Thầu Sách',
+          );
+        }
+        if (
+          resolvedProjectId &&
+          parentDocument.projectId &&
+          resolvedProjectId !== parentDocument.projectId
+        ) {
+          throw new BadRequestException(
+            'Quyết định dự toán không thuộc dự án đã chọn',
+          );
+        }
+        resolvedProjectId = resolvedProjectId || parentDocument.projectId || undefined;
       }
-      if (
-        parentDocument.type !== 'QD_DUTOAN' ||
-        parentDocument.status !== 'APPROVED'
-      ) {
-        throw new BadRequestException(
-          'Đặt sách phải bắt đầu từ Quyết định dự toán đã phê duyệt',
-        );
-      }
-      const parentProcurementType =
-        parentDocument.project?.procurementType ||
-        parentDocument.procurementType;
-      if (parentProcurementType !== ProcurementType.THAU_SACH) {
-        throw new BadRequestException(
-          'Quyết định dự toán này thuộc Thầu Thiết Bị, không thể đưa vào Thầu Sách',
-        );
-      }
-      if (
-        resolvedProjectId &&
-        parentDocument.projectId &&
-        resolvedProjectId !== parentDocument.projectId
-      ) {
-        throw new BadRequestException(
-          'Quyết định dự toán không thuộc dự án đã chọn',
-        );
-      }
-      resolvedProjectId = resolvedProjectId || parentDocument.projectId || undefined;
     }
 
     if (resolvedProjectId) {
@@ -115,9 +129,11 @@ export class DatSachService {
       }
     }
 
+    const effectiveParentId = resolvedProjectId || parentId || 'project-based';
+
     return this.prisma.datSachProject.create({
       data: {
-        parentId,
+        parentId: effectiveParentId,
         tenDuAn,
         procurementType: ProcurementType.THAU_SACH,
         creator: { connect: { id: createdBy } },
@@ -163,13 +179,15 @@ export class DatSachService {
     const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     return this.prisma.datSachProject.findMany({
       where: {
-        parentId,
-        ...(actor?.role === 'ADMIN' ? {} : {
-          OR: [
-            { createdBy: userId }, { reviewerId: userId },
-            { project: { members: { some: { userId } } } },
-          ],
-        }),
+        AND: [
+          ...(parentId ? [{ OR: [{ parentId }, { projectId: parentId }] }] : []),
+          ...(actor?.role === 'ADMIN' ? [] : [{
+            OR: [
+              { createdBy: userId }, { reviewerId: userId },
+              { project: { members: { some: { userId } } } },
+            ],
+          }]),
+        ],
       },
       include: {
         creator: { select: { id: true, name: true, email: true, role: true } },

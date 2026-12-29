@@ -28,6 +28,7 @@ interface LegalDocumentOcrPanelProps {
   onExtract: (result: LegalDocumentOcrResult) => void;
   onFileSelected?: (file: File) => void;
   disabled?: boolean;
+  autoOcr?: boolean;
 }
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
@@ -154,11 +155,13 @@ export function LegalDocumentOcrPanel({
   onExtract,
   onFileSelected,
   disabled = false,
+  autoOcr = true,
 }: LegalDocumentOcrPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef('');
   const [previewUrl, setPreviewUrl] = useState('');
   const [fileName, setFileName] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [recognizing, setRecognizing] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -175,8 +178,8 @@ export function LegalDocumentOcrPanel({
     setFileName(file.name || 'anh-tu-clipboard.png');
   }, []);
 
-  const recognizeImage = useCallback(
-    async (file: File) => {
+  const handlePickedFile = useCallback(
+    async (file: File, forceOcr = false) => {
       if (disabled || recognizing) return;
       const pdfFile = isPdf(file);
       if (!pdfFile && !file.type.startsWith('image/')) {
@@ -193,11 +196,19 @@ export function LegalDocumentOcrPanel({
       }
 
       setPreview(file);
+      setSelectedFile(file);
       onFileSelected?.(file);
+      setError('');
+
+      if (!autoOcr && !forceOcr) {
+        setResult(null);
+        setConfidence(null);
+        return;
+      }
+
       setRecognizing(true);
       setProgress(0);
       setStatus('Đang chuẩn bị ảnh');
-      setError('');
       setResult(null);
       setConfidence(null);
 
@@ -253,7 +264,7 @@ export function LegalDocumentOcrPanel({
         setRecognizing(false);
       }
     },
-    [disabled, onExtract, onFileSelected, recognizing, setPreview],
+    [autoOcr, disabled, onExtract, onFileSelected, recognizing, setPreview],
   );
 
   useEffect(() => {
@@ -261,11 +272,11 @@ export function LegalDocumentOcrPanel({
       const image = findClipboardImage(event);
       if (!image || disabled || recognizing) return;
       event.preventDefault();
-      void recognizeImage(image);
+      void handlePickedFile(image);
     };
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
-  }, [disabled, recognizeImage, recognizing]);
+  }, [disabled, handlePickedFile, recognizing]);
 
   useEffect(
     () => () => {
@@ -280,7 +291,7 @@ export function LegalDocumentOcrPanel({
     const file = Array.from(event.dataTransfer.files).find((candidate) =>
       candidate.type.startsWith('image/') || isPdf(candidate),
     );
-    if (file) void recognizeImage(file);
+    if (file) void handlePickedFile(file);
     else setError('Không tìm thấy PDF hoặc ảnh trong dữ liệu vừa thả.');
   };
 
@@ -350,6 +361,17 @@ export function LegalDocumentOcrPanel({
                 <Upload className="h-3.5 w-3.5" />
                 Chọn ảnh / PDF
               </button>
+              {!autoOcr && selectedFile && (
+                <button
+                  type="button"
+                  disabled={disabled || recognizing}
+                  onClick={() => void handlePickedFile(selectedFile, true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-primary-200 bg-primary-50 px-3 py-1.5 text-sm font-medium text-primary-700 hover:bg-primary-100 disabled:opacity-50"
+                >
+                  <ScanText className="h-3.5 w-3.5" />
+                  Chạy OCR điền ô trống
+                </button>
+              )}
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-1.5 text-sm text-gray-600">
                 <ClipboardPaste className="h-3.5 w-3.5" />
                 Ctrl+V để dán ảnh
@@ -364,7 +386,7 @@ export function LegalDocumentOcrPanel({
           className="hidden"
           onChange={(event) => {
             const file = event.target.files?.[0];
-            if (file) void recognizeImage(file);
+            if (file) void handlePickedFile(file);
             event.currentTarget.value = '';
           }}
         />

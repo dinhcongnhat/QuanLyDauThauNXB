@@ -524,6 +524,19 @@ model User {
   isContractor Boolean  @default(false) @map("is_contractor")
   department   String?
   position     String?  @map("position") // Chức vụ (VD: "Kế toán trưởng", "Trưởng phòng kinh doanh")
+  disabled           Boolean   @default(false)
+  disabledAt         DateTime? @map("disabled_at")
+  ownerManager       String?   @map("owner_manager")
+  lastLoginAt        DateTime? @map("last_login_at")
+  lastActiveAt       DateTime? @map("last_active_at")
+  trackingStartedAt  DateTime? @map("tracking_started_at")
+  passwordChangedAt  DateTime? @map("password_changed_at")
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  passwordHistory    Json      @default("[]") @map("password_history")
+  mfaEnabled         Boolean   @default(false) @map("mfa_enabled")
+  mfaSecretEncrypted String?   @map("mfa_secret_encrypted")
+  mfaRecoveryHashes  Json      @default("[]") @map("mfa_recovery_hashes")
+  mfaLastStep        Int?      @map("mfa_last_step")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -936,4 +949,24 @@ model LegalDocument {
   @@index([linhVuc])
   @@index([ngayBanHanh])
   @@map("legal_documents")
+}
+
+model SecurityAuditLog {
+  id            String   @id @default(uuid())
+  eventType     String   @default("ACCESS") @map("event_type")
+  action        String
+  severity      String   @default("info")
+  sourceIp      String   @map("source_ip")
+  targetHost    String   @map("target_host")
+  targetAccount String   @map("target_account")
+  actorId       String?  @map("actor_id")
+  device        String   @default("DauThauNXB")
+  alertType     String?  @map("alert_type")
+  details       Json?
+  occurredAt    DateTime @default(now()) @map("occurred_at")
+
+  @@index([occurredAt(sort: Desc)])
+  @@index([action])
+  @@index([targetAccount])
+  @@map("security_audit_logs")
 }

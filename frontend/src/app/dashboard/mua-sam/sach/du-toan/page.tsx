@@ -156,9 +156,17 @@ function SachDuToanPageInner() {
     setSelectedApproverId('');
   };
 
+  const getLatestRejection = (doc: Doc | null | undefined) => {
+    if (!doc?.reviews?.length) return null;
+    return [...doc.reviews]
+      .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .find((r: any) => String(r.action || '').includes('REJECT')) || null;
+  };
+
   const startEditing = (doc: Doc) => {
     setEditingDoc(doc);
     if (doc.projectId) setSelectedProject(doc.projectId);
+    setSelectedApproverId(doc.assignedTo || '');
     if (doc.type === 'QD_DUTOAN') {
       setQdData(current => ({ ...current, ...(doc.data || {}) }));
     } else {
@@ -373,6 +381,20 @@ function SachDuToanPageInner() {
             </div>
           </div>
           <div className="space-y-4 p-4 lg:p-6">
+            {editingDoc?.status === 'REJECTED' && (() => {
+              const rejection = getLatestRejection(editingDoc);
+              return (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+                  <p className="text-sm font-semibold text-red-800">
+                    ⚠️ Hồ sơ bị yêu cầu làm lại
+                    {rejection?.user?.name ? ` bởi ${rejection.user.name}` : ''}
+                  </p>
+                  <p className="mt-1 text-sm text-red-700">
+                    Lý do: {rejection?.comment || 'Không có ghi chú cụ thể'}
+                  </p>
+                </div>
+              );
+            })()}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {isDecisionForm ? (
                 <input className="inp" placeholder="Số quyết định" value={qdData.SoQuyetDinh} onChange={e => setQdData({ ...qdData, SoQuyetDinh: e.target.value })} />
@@ -463,6 +485,14 @@ function SachDuToanPageInner() {
                   <td className="px-4 py-3 text-sm text-gray-600">{doc.creator.name}</td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex whitespace-nowrap text-sm px-2 py-1 rounded-full ${statusColors[doc.status]}`}>{statusLabels[doc.status]}</span>
+                    {doc.status === 'REJECTED' && (() => {
+                      const rej = getLatestRejection(doc);
+                      return rej?.comment ? (
+                        <p className="mt-1 max-w-[260px] text-xs text-red-600">
+                          Lý do: {rej.comment}
+                        </p>
+                      ) : null;
+                    })()}
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-500">{displayDate(doc.createdAt, 'dd/MM/yyyy')}</td>
                   <td className="px-4 py-3">

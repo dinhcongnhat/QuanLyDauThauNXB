@@ -12,11 +12,21 @@ export class RbacService {
 
   // ====================== Roles ======================
 
-  async findAllRoles() {
-    return this.prisma.dynamicRole.findMany({
-      where: { isActive: true },
-      orderBy: { priority: 'desc' },
+  async findAllRoles(includeInactive = false) {
+    const roles = await this.prisma.dynamicRole.findMany({
+      where: includeInactive ? undefined : { isActive: true },
+      include: {
+        _count: { select: { permissions: true, userRoles: true } },
+      },
+      orderBy: [{ isActive: 'desc' }, { priority: 'desc' }, { name: 'asc' }],
     });
+    return roles.map((role) => ({
+      ...role,
+      _count: {
+        ...role._count,
+        users: role._count.userRoles,
+      },
+    }));
   }
 
   async findRoleById(id: string) {
@@ -28,13 +38,13 @@ export class RbacService {
         },
       },
     });
-    if (!role) throw new NotFoundException('Role not found');
+    if (!role) throw new NotFoundException('Không tìm thấy vai trò');
     return role;
   }
 
   async createRole(dto: CreateRoleDto) {
     const exists = await this.prisma.dynamicRole.findUnique({ where: { name: dto.name } });
-    if (exists) throw new BadRequestException('Role name already exists');
+    if (exists) throw new BadRequestException('Mã vai trò đã tồn tại');
 
     return this.prisma.dynamicRole.create({
       data: {
@@ -48,7 +58,7 @@ export class RbacService {
 
   async updateRole(id: string, dto: UpdateRoleDto) {
     const role = await this.prisma.dynamicRole.findUnique({ where: { id } });
-    if (!role) throw new NotFoundException('Role not found');
+    if (!role) throw new NotFoundException('Không tìm thấy vai trò');
 
     return this.prisma.dynamicRole.update({
       where: { id },
@@ -63,14 +73,14 @@ export class RbacService {
 
   async deleteRole(id: string) {
     const role = await this.prisma.dynamicRole.findUnique({ where: { id } });
-    if (!role) throw new NotFoundException('Role not found');
+    if (!role) throw new NotFoundException('Không tìm thấy vai trò');
 
     await this.prisma.dynamicRole.update({
       where: { id },
       data: { isActive: false },
     });
 
-    return { message: 'Role deactivated' };
+    return { message: 'Đã vô hiệu hóa vai trò' };
   }
 
   async getRoleUsers(roleId: string) {

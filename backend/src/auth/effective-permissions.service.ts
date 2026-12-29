@@ -13,7 +13,13 @@ export class EffectivePermissionsService {
         email: true,
         role: true,
         canApprove: true,
+        isContractor: true,
         sessionVersion: true,
+        disabled: true,
+        lastActiveAt: true,
+        mfaEnabled: true,
+        mustChangePassword: true,
+        passwordChangedAt: true,
       },
     });
     if (!user) throw new NotFoundException('User not found');
@@ -44,19 +50,23 @@ export class EffectivePermissionsService {
       ]);
 
     const legacyPermissions = legacyPerms.map((item) => item.permissionKey);
-    const dynamicPermissions = userDynamicRoles.flatMap((item) =>
-      item.role.permissions.map((rolePermission) => rolePermission.permission.key),
-    );
+    const dynamicPermissions: string[] = [];
+    for (const udr of userDynamicRoles) {
+      for (const rp of udr.role.permissions) {
+        dynamicPermissions.push(rp.permission.key);
+      }
+    }
     const directPermissionKeys = directPermissions.map(
       (item) => item.permission.key,
     );
-    const effectivePermissions = [
-      ...new Set([
+
+    const effectivePermissions = Array.from(
+      new Set([
         ...legacyPermissions,
         ...dynamicPermissions,
         ...directPermissionKeys,
       ]),
-    ];
+    );
 
     return {
       user,

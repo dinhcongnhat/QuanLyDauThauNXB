@@ -16,6 +16,30 @@ export interface User {
   createdAt?: string;
   permissions?: string[];
   dynamicRoles?: DynamicRole[];
+  disabled?: boolean;
+  disabledAt?: string | null;
+  ownerManager?: string | null;
+  lastLoginAt?: string | null;
+  passwordChangedAt?: string | null;
+  mustChangePassword?: boolean;
+  passwordExpired?: boolean;
+  mfaEnabled?: boolean;
+  idleTimeoutSeconds?: number;
+  isLocked?: boolean;
+}
+
+export interface SecurityAuditLog {
+  id: string;
+  eventType: string;
+  action: string;
+  severity: string;
+  occurredAt: string;
+  sourceIp: string;
+  targetHost: string;
+  targetAccount?: string | null;
+  actorId?: string | null;
+  alertType?: string | null;
+  details?: Record<string, any> | null;
 }
 
 export interface Review {

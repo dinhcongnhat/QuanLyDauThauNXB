@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Request, Ip } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -7,38 +7,48 @@ import { Role } from '@prisma/client';
 import { IsEmail, IsString, MinLength, IsEnum, IsOptional, IsArray, IsBoolean } from 'class-validator';
 
 class CreateUserDto {
-  @IsString() name: string;
-  @IsEmail() email: string;
-  @IsString() @MinLength(6) password: string;
-  @IsEnum(Role) role: Role;
-  @IsOptional() @IsString() department?: string;
-  @IsOptional() @IsString() position?: string;
+  @IsString({ message: 'Họ tên không hợp lệ' }) name: string;
+  @IsEmail({}, { message: 'Email không đúng định dạng' }) email: string;
+  @IsString({ message: 'Mật khẩu không hợp lệ' }) @MinLength(12, { message: 'Mật khẩu phải đủ độ mạnh theo quy định (tối thiểu 14 ký tự khi chưa bật MFA)' }) password: string;
+  @IsEnum(Role, { message: 'Vai trò không hợp lệ' }) role: Role;
+  @IsOptional() @IsString({ message: 'Phòng ban không hợp lệ' }) department?: string;
+  @IsOptional() @IsString({ message: 'Chức vụ không hợp lệ' }) position?: string;
+  @IsOptional() @IsString({ message: 'Người quản lý không hợp lệ' }) ownerManager?: string;
   @IsOptional() @IsBoolean() isInvestor?: boolean;
   @IsOptional() @IsBoolean() isContractor?: boolean;
   @IsOptional() @IsBoolean() canApprove?: boolean;
 }
 
 class UpdateRoleDto {
-  @IsEnum(Role) role: Role;
+  @IsEnum(Role, { message: 'Vai trò không hợp lệ' }) role: Role;
 }
 
 class UpdateUserDto {
-  @IsOptional() @IsString() name?: string;
-  @IsOptional() @IsEmail() email?: string;
-  @IsOptional() @IsString() department?: string;
-  @IsOptional() @IsString() position?: string;
+  @IsOptional() @IsString({ message: 'Họ tên không hợp lệ' }) name?: string;
+  @IsOptional() @IsEmail({}, { message: 'Email không đúng định dạng' }) email?: string;
+  @IsOptional() @IsString({ message: 'Phòng ban không hợp lệ' }) department?: string;
+  @IsOptional() @IsString({ message: 'Chức vụ không hợp lệ' }) position?: string;
+  @IsOptional() @IsString({ message: 'Người quản lý không hợp lệ' }) ownerManager?: string;
   @IsOptional() @IsBoolean() isInvestor?: boolean;
   @IsOptional() @IsBoolean() isContractor?: boolean;
   @IsOptional() @IsBoolean() canApprove?: boolean;
 }
 
+class SetStatusDto {
+  @IsBoolean() disabled: boolean;
+}
+
+class UnlockUserDto {
+  @IsOptional() @IsBoolean() reactivate?: boolean;
+}
+
 class ChangePasswordDto {
-  @IsString() @MinLength(6) oldPassword: string;
-  @IsString() @MinLength(6) newPassword: string;
+  @IsString({ message: 'Mật khẩu cũ không hợp lệ' }) @MinLength(1, { message: 'Vui lòng nhập mật khẩu cũ' }) oldPassword: string;
+  @IsString({ message: 'Mật khẩu mới không hợp lệ' }) @MinLength(12, { message: 'Mật khẩu mới không đủ độ dài tối thiểu' }) newPassword: string;
 }
 
 class AdminChangePasswordDto {
-  @IsString() @MinLength(6) newPassword: string;
+  @IsString({ message: 'Mật khẩu mới không hợp lệ' }) @MinLength(12, { message: 'Mật khẩu mới không đủ độ dài tối thiểu' }) newPassword: string;
 }
 
 class SetPermissionsDto {
@@ -50,6 +60,14 @@ class SetPermissionsDto {
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class UsersController {
   constructor(private usersService: UsersService) {}
+
+  private ctx(req: any, ip?: string) {
+    return {
+      actorId: req?.user?.sub,
+      sourceIp: ip || req?.ip || 'unknown',
+      targetHost: req?.headers?.host || 'dauthau.nxbctqg.net',
+    };
+  }
 
   @Get()
   findAll(@Query('page') page: string, @Query('limit') limit: string, @Query('q') q?: string) {
@@ -65,8 +83,8 @@ export class UsersController {
 
   @Post()
   @Roles(Role.ADMIN)
-  create(@Body() dto: CreateUserDto) {
-    return this.usersService.create(dto);
+  create(@Body() dto: CreateUserDto, @Request() req: any, @Ip() ip: string) {
+    return this.usersService.create(dto, this.ctx(req, ip));
   }
 
   @Get('permissions/:role')
@@ -76,8 +94,8 @@ export class UsersController {
   }
 
   @Post('change-password')
-  changePassword(@Request() req: any, @Body() dto: ChangePasswordDto) {
-    return this.usersService.changePassword(req.user.sub, dto.oldPassword, dto.newPassword);
+  changePassword(@Request() req: any, @Body() dto: ChangePasswordDto, @Ip() ip: string) {
+    return this.usersService.changePassword(req.user.sub, dto.oldPassword, dto.newPassword, this.ctx(req, ip));
   }
 
   @Post('permissions')
@@ -88,25 +106,43 @@ export class UsersController {
 
   @Patch(':id/role')
   @Roles(Role.ADMIN)
-  updateRole(@Param('id') id: string, @Body() dto: UpdateRoleDto) {
-    return this.usersService.updateRole(id, dto.role);
+  updateRole(@Param('id') id: string, @Body() dto: UpdateRoleDto, @Request() req: any, @Ip() ip: string) {
+    return this.usersService.updateRole(id, dto.role, this.ctx(req, ip));
+  }
+
+  @Patch(':id/status')
+  @Roles(Role.ADMIN)
+  setStatus(@Param('id') id: string, @Body() dto: SetStatusDto, @Request() req: any, @Ip() ip: string) {
+    return this.usersService.setUserDisabled(id, dto.disabled, req.user.sub, this.ctx(req, ip));
+  }
+
+  @Post(':id/unlock')
+  @Roles(Role.ADMIN)
+  unlockUser(@Param('id') id: string, @Body() dto: UnlockUserDto, @Request() req: any, @Ip() ip: string) {
+    return this.usersService.emergencyUnlock(id, Boolean(dto?.reactivate), this.ctx(req, ip));
+  }
+
+  @Post(':id/mfa/reset')
+  @Roles(Role.ADMIN)
+  resetMfa(@Param('id') id: string, @Request() req: any, @Ip() ip: string) {
+    return this.usersService.adminResetMfa(id, this.ctx(req, ip));
   }
 
   @Post(':id/reset-password')
   @Roles(Role.ADMIN)
-  adminResetPassword(@Param('id') id: string, @Body() dto: AdminChangePasswordDto) {
-    return this.usersService.adminResetPassword(id, dto.newPassword);
+  adminResetPassword(@Param('id') id: string, @Body() dto: AdminChangePasswordDto, @Request() req: any, @Ip() ip: string) {
+    return this.usersService.adminResetPassword(id, dto.newPassword, this.ctx(req, ip));
   }
 
   @Patch(':id')
   @Roles(Role.ADMIN)
-  updateUser(@Param('id') id: string, @Body() dto: UpdateUserDto) {
-    return this.usersService.updateUser(id, dto);
+  updateUser(@Param('id') id: string, @Body() dto: UpdateUserDto, @Request() req: any, @Ip() ip: string) {
+    return this.usersService.updateUser(id, dto, this.ctx(req, ip));
   }
 
   @Delete(':id')
   @Roles(Role.ADMIN)
-  deleteUser(@Param('id') id: string, @Request() req: any) {
-    return this.usersService.deleteUser(id, req.user.sub);
+  deleteUser(@Param('id') id: string, @Request() req: any, @Ip() ip: string) {
+    return this.usersService.deleteUser(id, req.user.sub, this.ctx(req, ip));
   }
 }

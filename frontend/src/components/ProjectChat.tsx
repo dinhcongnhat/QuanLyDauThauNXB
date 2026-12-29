@@ -175,6 +175,39 @@ export function ProjectChat() {
     };
   }, [fetchConversations]);
 
+  // Open chat panel automatically when navigating from a chat/mention notification
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const openFromParams = () => {
+      const params = new URLSearchParams(window.location.search);
+      const pid = params.get('projectId');
+      const shouldOpen = params.get('openChat') === '1' || (Boolean(pid) && window.location.pathname === '/dashboard');
+      if (pid && shouldOpen) {
+        setSelectedProjectId(pid);
+        setShowConversationList(false);
+        setIsOpen(true);
+        void fetchConversations();
+      }
+    };
+    openFromParams();
+
+    const handleOpenEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ projectId?: string }>).detail;
+      if (detail?.projectId) {
+        setSelectedProjectId(detail.projectId);
+        setShowConversationList(false);
+        setIsOpen(true);
+        void fetchConversations();
+      }
+    };
+    window.addEventListener('open-project-chat', handleOpenEvent);
+    window.addEventListener('popstate', openFromParams);
+    return () => {
+      window.removeEventListener('open-project-chat', handleOpenEvent);
+      window.removeEventListener('popstate', openFromParams);
+    };
+  }, [fetchConversations]);
+
   const markLatestRead = useCallback(
     async (projectId: string, messageId?: string) => {
       try {
@@ -771,11 +804,12 @@ export function ProjectChat() {
                           </p>
                         </div>
                       )}
-                    {messages.map((message) => (
+                    {messages.map((message, index) => (
                       <MessageBubble
                         key={message.id}
                         message={message}
                         isMine={message.userId === user?.id}
+                        openBelow={index === 0}
                         currentUserId={user?.id || ''}
                         onOpenAttachment={openAttachment}
                         onToggleReaction={handleToggleReaction}
@@ -921,12 +955,14 @@ function formatConversationTime(value: string) {
 function MessageBubble({
   message,
   isMine,
+  openBelow = false,
   currentUserId,
   onOpenAttachment,
   onToggleReaction,
 }: {
   message: ChatMessage;
   isMine: boolean;
+  openBelow?: boolean;
   currentUserId: string;
   onOpenAttachment: (attachment: ChatAttachment) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
@@ -987,7 +1023,7 @@ function MessageBubble({
             </button>
             {showReactionPicker && (
               <div
-                className={`absolute bottom-9 z-20 flex rounded-full border border-slate-200 bg-white p-1 shadow-xl ${
+                className={`absolute ${openBelow ? 'top-9' : 'bottom-9'} z-20 flex rounded-full border border-slate-200 bg-white p-1 shadow-xl ${
                   isMine ? 'right-0' : 'left-0'
                 }`}
               >

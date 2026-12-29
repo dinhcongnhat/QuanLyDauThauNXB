@@ -17,9 +17,19 @@ export default function NotificationBell({ onOpenNotifications }: NotificationBe
 
   const subscribePush = async () => {
     try {
-      if ((window as any).Notification?.permission === 'denied') return;
+      if (
+        typeof window === 'undefined' ||
+        !('Notification' in window) ||
+        !('PushManager' in window) ||
+        !('serviceWorker' in navigator)
+      ) {
+        return;
+      }
+      // Only subscribe silently when the user has already granted Notification permission.
+      if (window.Notification.permission !== 'granted') return;
 
       const reg = await navigator.serviceWorker.ready;
+      if (!reg?.pushManager) return;
       const token = localStorage.getItem('token');
       if (!token) return;
 
@@ -74,8 +84,8 @@ export default function NotificationBell({ onOpenNotifications }: NotificationBe
           auth: sub.keys.auth,
         }),
       });
-    } catch (e) {
-      console.error('[NotificationBell] Push subscribe failed:', e);
+    } catch {
+      // Push notifications are optional; fail silently when unavailable or unsupported.
     }
   };
 
@@ -84,12 +94,12 @@ export default function NotificationBell({ onOpenNotifications }: NotificationBe
     if (!token) return;
     try {
       await fetchUnreadCount();
-    } catch (e) {
-      console.error('[NotificationBell] Init failed:', e);
+    } catch {
+      // Ignore transient unread count errors on initial load.
     }
 
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator && 'Notification' in window) {
-      subscribePush().catch((e: unknown) => console.error('[NotificationBell] Push subscribe failed:', e));
+      void subscribePush();
     }
   }, [fetchUnreadCount]);
 

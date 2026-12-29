@@ -4,9 +4,10 @@ import { displayDate } from '@/lib/display-date';
 
 import { useEffect, useRef, useState } from 'react';
 import { UserDirectoryControls, useUserDirectory } from '@/components/UserDirectoryControls';
+import { DynamicRolesPanel } from '@/components/admin/DynamicRolesPanel';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
-import { User, Permission } from '@/lib/types';
+import { DynamicRole, User, Permission } from '@/lib/types';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Shield, User as UserIcon, Save, Loader2, Check, X } from 'lucide-react';
@@ -52,6 +53,7 @@ const directPermissionDefinitions = [
 export default function PermissionManagementPage() {
   const { user: currentUser } = useAuthStore();
   const isAdmin = currentUser?.role === 'ADMIN';
+  const [activeTab, setActiveTab] = useState<'users' | 'roles'>('users');
 
   // Data states
   const directory = useUserDirectory();
@@ -63,6 +65,22 @@ export default function PermissionManagementPage() {
   const [allDirectPermissions, setAllDirectPermissions] = useState<Permission[]>([]);
   const [directPermissionKeys, setDirectPermissionKeys] = useState<string[]>([]);
   const [originalDirectPermissionKeys, setOriginalDirectPermissionKeys] = useState<string[]>([]);
+  const [allDynamicRoles, setAllDynamicRoles] = useState<DynamicRole[]>([]);
+  const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
+  const [originalRoleIds, setOriginalRoleIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('tab') === 'roles') setActiveTab('roles');
+    }
+  }, []);
+
+  const refreshDynamicRoles = () => {
+    api.getRoles(false)
+      .then((list) => setAllDynamicRoles(Array.isArray(list) ? list : []))
+      .catch(() => {});
+  };
 
   // Permission form state for selected user
   const [userPermissions, setUserPermissions] = useState({
@@ -86,6 +104,7 @@ export default function PermissionManagementPage() {
     api.getAllPermissions()
       .then(setAllDirectPermissions)
       .catch(() => toast.error('Không thể tải danh mục quyền'));
+    refreshDynamicRoles();
   }, []);
 
   // Handle select user
@@ -111,13 +130,21 @@ export default function PermissionManagementPage() {
     setOriginalPosition(user.position || '');
     setDirectPermissionKeys([]);
     setOriginalDirectPermissionKeys([]);
+    setSelectedRoleIds([]);
+    setOriginalRoleIds([]);
     try {
-      const direct = await api.getUserDirectPermissions(user.id);
+      const [direct, userRoles] = await Promise.all([
+        api.getUserDirectPermissions(user.id),
+        api.getUserRoles(user.id).catch(() => []),
+      ]);
       if (request !== permissionRequest.current) return;
       setPermissionsReady(true);
       const keys = direct.map(permission => permission.key).sort();
       setDirectPermissionKeys(keys);
       setOriginalDirectPermissionKeys(keys);
+      const roleIds = (Array.isArray(userRoles) ? userRoles : []).map((r: any) => r.id).sort();
+      setSelectedRoleIds(roleIds);
+      setOriginalRoleIds(roleIds);
       const canApprove =
         user.canApprove ?? false;
       setUserPermissions(prev => ({ ...prev, canApprove }));
@@ -149,11 +176,19 @@ export default function PermissionManagementPage() {
     JSON.stringify(userPermissions) !== JSON.stringify(originalPermissions) ||
     editPosition !== originalPosition ||
     JSON.stringify([...directPermissionKeys].sort()) !==
-      JSON.stringify([...originalDirectPermissionKeys].sort());
+      JSON.stringify([...originalDirectPermissionKeys].sort()) ||
+    JSON.stringify([...selectedRoleIds].sort()) !==
+      JSON.stringify([...originalRoleIds].sort());
 
   const toggleDirectPermission = (key: string) => {
     setDirectPermissionKeys(prev =>
       prev.includes(key) ? prev.filter(item => item !== key) : [...prev, key],
+    );
+  };
+
+  const toggleDynamicRole = (roleId: string) => {
+    setSelectedRoleIds(prev =>
+      prev.includes(roleId) ? prev.filter(id => id !== roleId) : [...prev, roleId],
     );
   };
 
@@ -191,10 +226,18 @@ export default function PermissionManagementPage() {
         permissionIds: directPermissionIds,
       });
 
+      if (
+        JSON.stringify([...selectedRoleIds].sort()) !==
+        JSON.stringify([...originalRoleIds].sort())
+      ) {
+        await api.setUserRoles(selectedUser.id, selectedRoleIds);
+      }
+
       toast.success('Cập nhật quyền thành công');
       setUserPermissions(prev => ({ ...prev, canApprove }));
       setOriginalPermissions({ ...userPermissions, canApprove });
       setOriginalDirectPermissionKeys([...directPermissionKeys].sort());
+      setOriginalRoleIds([...selectedRoleIds].sort());
       setOriginalPosition(editPosition);
       fetchUsers();
     } catch (err: any) {
@@ -220,12 +263,41 @@ export default function PermissionManagementPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-heading font-bold text-gray-900">Quản lý Phân quyền</h1>
-        <p className="text-gray-500 mt-1">Chọn người dùng để cấp quyền hạn cụ thể</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-heading font-bold text-gray-900">Quản lý Phân quyền</h1>
+          <p className="text-gray-500 mt-1">Phân quyền trực tiếp cho người dùng và quản trị Vai trò động (Dynamic Roles)</p>
+        </div>
+        <div className="inline-flex rounded-xl bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('users')}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'users'
+                ? 'bg-white text-slate-800 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Phân quyền người dùng
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('roles')}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'roles'
+                ? 'bg-white text-slate-800 shadow-sm'
+                : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Vai trò động ({allDynamicRoles.length})
+          </button>
+        </div>
       </div>
 
-      {/* Main Content - Two Columns */}
+      {activeTab === 'roles' ? (
+        <DynamicRolesPanel onRolesChanged={refreshDynamicRoles} />
+      ) : (
+      /* Main Content - Two Columns */
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Left Panel - User List */}
         <div className="min-w-0 lg:col-span-4">
@@ -435,6 +507,60 @@ export default function PermissionManagementPage() {
                   </div>
                 </div>
 
+                {/* Vai trò động được gán */}
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h4 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                      <Shield className="w-4 h-4 text-primary-600" />
+                      Vai trò động được gán (Dynamic Roles)
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('roles')}
+                      className="text-xs font-medium text-primary-700 hover:underline"
+                    >
+                      Quản trị vai trò động →
+                    </button>
+                  </div>
+                  {allDynamicRoles.length === 0 ? (
+                    <p className="text-sm text-gray-400 italic">Chưa có vai trò động nào đang hoạt động.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+                      {allDynamicRoles.map((dynRole) => {
+                        const checked = selectedRoleIds.includes(dynRole.id);
+                        return (
+                          <label
+                            key={dynRole.id}
+                            className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 p-3 transition-all ${
+                              checked
+                                ? 'border-primary-600 bg-primary-50 shadow-sm'
+                                : 'border-gray-200 hover:border-gray-300'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleDynamicRole(dynRole.id)}
+                              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                            />
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold text-gray-900">
+                                {dynRole.displayName}
+                              </span>
+                              <code className="block text-xs text-gray-500">{dynRole.name}</code>
+                              {dynRole.description && (
+                                <span className="mt-0.5 block text-xs text-gray-500">
+                                  {dynRole.description}
+                                </span>
+                              )}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
                 {/* Quyền hạn đặc biệt */}
                 <div>
                   <h4 className="text-sm font-semibold text-gray-700 mb-3 flex items-center gap-2">
@@ -522,6 +648,7 @@ export default function PermissionManagementPage() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

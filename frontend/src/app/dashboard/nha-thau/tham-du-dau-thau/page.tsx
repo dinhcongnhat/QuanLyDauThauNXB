@@ -303,6 +303,10 @@ export default function ThamDuDauThauPage() {
       toast.success(result === 'WON' ? 'Trúng thầu!' : 'Trượt thầu');
       const bid = await api.getBidParticipation(selectedBid.id);
       setSelectedBid(bid);
+      if (selectedStep) {
+        const updatedStep = bid.steps?.find((s: any) => s.id === selectedStep.id);
+        if (updatedStep) setSelectedStep(updatedStep);
+      }
       fetchBids();
     } catch (err: any) { toast.error(err.message); }
   };
@@ -398,7 +402,9 @@ export default function ThamDuDauThauPage() {
             <span className={`text-sm font-medium px-3 py-1 rounded-full ${RESULT_COLORS[selectedBid.result]}`}>
               {RESULT_LABELS[selectedBid.result]}
             </span>
-            {selectedBid.steps?.every((s: any) => s.status === 'COMPLETED') && (
+            {(selectedBid.steps?.every((s: any) => s.status === 'COMPLETED') ||
+              (selectedBid.result === 'LOST' &&
+                selectedBid.steps?.every((s: any) => s.stepKey === 'HOP_DONG_THUC_HIEN' || s.status === 'COMPLETED'))) && (
               <button onClick={() => setShowZipModal(true)}
                 className="px-4 py-2 bg-primary-600 text-white rounded-lg text-sm font-medium hover:bg-primary-700 flex items-center gap-2">
                 📦 Tải toàn bộ file
@@ -545,17 +551,22 @@ export default function ThamDuDauThauPage() {
               {/* ===== STEP: KET_QUA_DAU_THAU ===== */}
               {currentStep.stepKey === 'KET_QUA_DAU_THAU' && (
                 <div className="space-y-4">
-                  {selectedBid.result === 'PENDING' && currentStep.status === 'IN_PROGRESS' ? (
+                  {currentStep.status === 'IN_PROGRESS' ? (
                     <div className="text-center py-8">
-                      <p className="text-gray-600 mb-6 text-base">Kết quả tham gia đấu thầu</p>
-                      <div className="flex gap-4 justify-center">
+                      <p className="text-gray-600 mb-2 text-base">Kết quả tham gia đấu thầu</p>
+                      {selectedBid.result !== 'PENDING' && (
+                        <p className="text-sm text-gray-500 mb-5">
+                          Kết quả hiện tại: <strong>{RESULT_LABELS[selectedBid.result]}</strong> — Chọn lại kết quả mới bên dưới (đổi sang Trượt thầu sẽ hủy hoàn thành Bước 7 Hợp đồng).
+                        </p>
+                      )}
+                      <div className="flex gap-4 justify-center mt-4">
                         <button onClick={() => handleSetResult('WON')}
-                          className="px-8 py-3 bg-slate-700 text-white rounded-xl hover:bg-slate-700 font-semibold text-base shadow-lg hover:shadow-xl transition-all">
+                          className="px-8 py-3 bg-slate-700 text-white rounded-xl hover:bg-slate-800 font-semibold text-base shadow-lg hover:shadow-xl transition-all">
                           🏆 Trúng thầu
                         </button>
                         <button onClick={() => handleSetResult('LOST')}
                           className="px-8 py-3 bg-red-500 text-white rounded-xl hover:bg-red-600 font-semibold text-base shadow-lg hover:shadow-xl transition-all">
-                          ✗ Trượt thầu
+                          ✗ Không trúng thầu (Trượt thầu)
                         </button>
                       </div>
                     </div>

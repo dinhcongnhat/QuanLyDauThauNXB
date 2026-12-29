@@ -7,6 +7,7 @@ import { displayDate } from '@/lib/display-date';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import { useAuthStore } from '@/lib/store';
 import { useRecallApproval } from '@/lib/use-recall-approval';
 import { ContractorSelection, ProcurementStep } from '@/lib/types';
 import toast from 'react-hot-toast';
@@ -55,6 +56,20 @@ const APPROVAL_STATUS_LABELS: Record<string, string> = {
   REJECTED: 'Bị từ chối',
 };
 
+function getStepApprovalLabel(step: ProcurementStep): string {
+  if (step.requiresApproval && step.approvalStatus === 'NO_APPROVAL_REQUIRED') {
+    return 'Cần phê duyệt';
+  }
+  return APPROVAL_STATUS_LABELS[step.approvalStatus] || step.approvalStatus;
+}
+
+function getStepApprovalColor(step: ProcurementStep): string {
+  if (step.requiresApproval && step.approvalStatus === 'NO_APPROVAL_REQUIRED') {
+    return 'bg-amber-100 text-amber-800';
+  }
+  return APPROVAL_STATUS_COLORS[step.approvalStatus] || 'bg-gray-100 text-gray-500';
+}
+
 function displayFilename(path: string): string {
   const raw = path.split('/').pop() || path;
   try { return decodeURIComponent(raw); } catch { return raw; }
@@ -63,6 +78,7 @@ function displayFilename(path: string): string {
 export default function LCNTProcessDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const { user } = useAuthStore();
   const selectionId = params.selectionId as string;
 
   const [selection, setSelection] = useState<ContractorSelection | null>(null);
@@ -231,13 +247,29 @@ export default function LCNTProcessDetailPage() {
   const handleComplete = async () => {
     if (!selectedStepId) return;
     const step = getCurrentStep();
-    if (step?.stepKey === 'hop_dong' && !contractPackageType) {
-      toast.error('Vui lòng chọn loại gói thầu trước khi hoàn thành');
-      return;
+    if (!step) return;
+    if (ATTACHMENT_ONLY.has(step.stepKey)) {
+      const currentAttachments = getAttachments(step);
+      const isOptionalSkipped = step.stepKey === 'bao_cao_tham_dinh_hsmt' && (step.data as any)?._optional === 'khong';
+      if (!isOptionalSkipped && currentAttachments.length === 0 && !(step as any).attachmentPath) {
+        toast.error('Vui lòng tải lên ít nhất 1 tệp đính kèm trước khi hoàn thành bước này');
+        return;
+      }
+    }
+    if (step.stepKey === 'hop_dong') {
+      const contractNumber = String(stepFormData.SoHopDong || stepFormData.MaSoHD || stepFormData.MaSoHopDong || '').trim();
+      if (!contractNumber) {
+        toast.error('Vui lòng nhập Số hợp đồng trước khi hoàn thành bước Hợp đồng');
+        return;
+      }
+      if (!contractPackageType) {
+        toast.error('Vui lòng chọn loại gói thầu trước khi hoàn thành');
+        return;
+      }
     }
     try {
       await api.updateLCNTStep(selectedStepId, stepFormData);
-      if (step?.stepKey === 'hop_dong' && contractPackageType) {
+      if (step.stepKey === 'hop_dong' && contractPackageType) {
         await api.setContractPackageType(selectionId, contractPackageType);
       }
       await api.completeLCNTStep(selectedStepId);
@@ -452,7 +484,7 @@ export default function LCNTProcessDetailPage() {
             status: step.status === 'COMPLETED' ? 'completed' : step.status === 'IN_PROGRESS' ? 'active' : 'pending',
             selected: selectedStepId === step.id,
             disabled: step.status === 'NOT_STARTED' && !prevCompleted,
-            meta: `${STEP_STATUS_LABELS[step.status]}${step.requiresApproval ? ` · ${APPROVAL_STATUS_LABELS[step.approvalStatus]}` : ''}`,
+            meta: `${STEP_STATUS_LABELS[step.status]}${step.requiresApproval ? ` · ${getStepApprovalLabel(step)}` : ''}`,
             onClick: () => handleSelectStep(step),
           };
         })}
@@ -471,7 +503,15 @@ export default function LCNTProcessDetailPage() {
           currentStep.requiresApproval &&
           (currentStep.approvalStatus === 'NO_APPROVAL_REQUIRED' ||
             currentStep.approvalStatus === 'REJECTED');
-        const canApproveStep = currentStep.approvalStatus === 'PENDING_APPROVAL';
+        const pendingWorkflow = (currentStep as any).approvalWorkflows?.[0];
+        const isPendingApproval = currentStep.approvalStatus === 'PENDING_APPROVAL';
+        const canApproveStep = Boolean(
+          isPendingApproval &&
+          user?.id &&
+          pendingWorkflow &&
+          pendingWorkflow.approverId === user.id &&
+          pendingWorkflow.requesterId !== user.id
+        );
         const canComplete = currentStep.status !== 'COMPLETED' && (!currentStep.requiresApproval || currentStep.approvalStatus === 'APPROVED');
         const attachments = getAttachments(currentStep);
 
@@ -486,8 +526,8 @@ export default function LCNTProcessDetailPage() {
                     {STEP_STATUS_LABELS[currentStep.status]}
                   </span>
                   {currentStep.requiresApproval && (
-                    <span className={`text-sm px-2 py-0.5 rounded-full ${APPROVAL_STATUS_COLORS[currentStep.approvalStatus]}`}>
-                      {APPROVAL_STATUS_LABELS[currentStep.approvalStatus]}
+                    <span className={`text-sm px-2 py-0.5 rounded-full ${getStepApprovalColor(currentStep)}`}>
+                      {getStepApprovalLabel(currentStep)}
                     </span>
                   )}
                   {currentStep.completedAt && (
@@ -734,7 +774,7 @@ export default function LCNTProcessDetailPage() {
                     📤 Trình phê duyệt
                   </button>
                 )}
-                {recall.canRecall(currentStep.id) && canApproveStep && (
+                {recall.canRecall(currentStep.id) && isPendingApproval && (
                   <button type="button" disabled={!!recall.recallingId}
                     onClick={() => recall.recall(currentStep.id, loadSelection)}
                     className="btn-secondary disabled:opacity-50">

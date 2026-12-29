@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { RbacService } from './rbac.service';
 import { CreateRoleDto, UpdateRoleDto, CreatePermissionDto, UpdatePermissionDto, SetPermissionsDto, SetUserRolesDto, UpdateUserAccessDto } from './dto/rbac.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -15,8 +15,8 @@ export class RbacController {
   // ====================== Roles ======================
 
   @Get('roles')
-  async findAllRoles() {
-    return this.rbacService.findAllRoles();
+  async findAllRoles(@Query('includeInactive') includeInactive?: string) {
+    return this.rbacService.findAllRoles(includeInactive === 'true' || includeInactive === '1');
   }
 
   @Get('roles/:id')

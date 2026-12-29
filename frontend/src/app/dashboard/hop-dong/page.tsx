@@ -16,8 +16,50 @@ const METHOD_LABELS: Record<string, string> = {
   DAU_THAU_RONG_RAI: 'Đấu thầu rộng rãi',
 };
 
+function normalizeAttachmentItem(att: unknown): { path: string; name: string; ghiChu?: string } | null {
+  if (!att) return null;
+  if (typeof att === 'string') {
+    const raw = att.split('/').pop() || att;
+    let name = raw;
+    try { name = decodeURIComponent(raw); } catch {}
+    return { path: att, name };
+  }
+  if (typeof att === 'object') {
+    const rec = att as Record<string, unknown>;
+    const path = String(rec.objectName || rec.path || rec.objectPath || '').trim();
+    if (!path) return null;
+    const rawName = String(rec.originalName || rec.fileName || path.split('/').pop() || path);
+    let name = rawName;
+    try { name = decodeURIComponent(rawName); } catch {}
+    const ghiChu = rec.ghiChu ? String(rec.ghiChu) : undefined;
+    return { path, name, ghiChu };
+  }
+  return null;
+}
+
+function normalizeAttachments(list: unknown): { path: string; name: string; ghiChu?: string }[] {
+  const arr = Array.isArray(list) ? list : list ? [list] : [];
+  return arr.map(normalizeAttachmentItem).filter((x): x is { path: string; name: string; ghiChu?: string } => x !== null);
+}
+
+function formatFieldValue(val: unknown): string {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') return String(val);
+  if (Array.isArray(val)) {
+    return val
+      .map(item => (item && typeof item === 'object' && 'citationSnapshot' in item ? String((item as any).citationSnapshot || '') : formatFieldValue(item)))
+      .filter(Boolean)
+      .join('; ');
+  }
+  if (typeof val === 'object') {
+    const rec = val as Record<string, unknown>;
+    return String(rec.citationSnapshot || rec.originalName || rec.fileName || rec.name || rec.label || '');
+  }
+  return '';
+}
+
 function displayFilename(path: string): string {
-  const raw = path.split('/').pop() || path;
+  const raw = String(path || '').split('/').pop() || String(path || '');
   try { return decodeURIComponent(raw); } catch { return raw; }
 }
 
@@ -93,11 +135,16 @@ export default function HopDongPage() {
   const filtered = contracts.filter(c => {
     if (!searchTerm) return true;
     if (isNT) {
-      const text = (c.tenGoiThau || '') + ' ' + (c.tenChuDauTu || '');
+      const hopDongStep = c.steps?.find((s: any) => s.stepKey === 'HOP_DONG_THUC_HIEN');
+      const hdData = (hopDongStep?.data || {}) as Record<string, any>;
+      const contractNo = hdData.MaSoHD || hdData.SoHopDong || hdData.MaSoHopDong || '';
+      const text = [c.tenGoiThau, c.tenChuDauTu, c.maThongBaoMoiThau, contractNo].filter(Boolean).join(' ');
       return text.toLowerCase().includes(searchTerm.toLowerCase());
     }
     const sel = c.contractorSelection || {};
-    const text = (sel.tenGoiThau || '') + ' ' + (sel.qdKhlcnt?.data?.tenDuAn || '');
+    const stepData = (c.data || {}) as Record<string, any>;
+    const contractNo = sel.soHopDong || stepData.SoHopDong || stepData.MaSoHD || stepData.MaSoHopDong || '';
+    const text = [sel.tenGoiThau, sel.qdKhlcnt?.data?.TenDuAn || sel.qdKhlcnt?.data?.tenDuAn, contractNo].filter(Boolean).join(' ');
     return text.toLowerCase().includes(searchTerm.toLowerCase());
   });
 
@@ -136,10 +183,13 @@ export default function HopDongPage() {
             if (isNT) {
               const hopDongStep = item.steps?.find((s: any) => s.stepKey === 'HOP_DONG_THUC_HIEN');
               const stepData = (hopDongStep?.data || {}) as Record<string, any>;
-              const dataEntries = Object.entries(stepData).filter(([k]) => !k.startsWith('_'));
+              const dataEntries = Object.entries(stepData)
+                .filter(([k, v]) => !k.startsWith('_') && formatFieldValue(v) !== '');
               const goiThauStep = item.steps?.find((s: any) => s.stepKey === 'THONG_TIN_GOI_THAU');
               const goiThauData = (goiThauStep?.data || {}) as Record<string, any>;
-              const attachments: string[] = hopDongStep?.attachments || [];
+              const contractNumber = stepData.MaSoHD || stepData.SoHopDong || stepData.MaSoHopDong || '';
+              const contractValue = stepData.GiaHDBangSo || stepData.TongGiaTriHopDongBangSo || goiThauData.giaGoiThau || '';
+              const attachments = normalizeAttachments(hopDongStep?.attachments);
               const isExpanded = expandedId === item.id;
 
               return (
@@ -148,7 +198,14 @@ export default function HopDongPage() {
                     onClick={() => setExpandedId(prev => prev === item.id ? null : item.id)}>
                     <div className="flex items-start justify-between">
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-gray-900">{item.tenGoiThau || 'Hợp đồng'}</h3>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-semibold text-gray-900">{item.tenGoiThau || item.maThongBaoMoiThau || 'Hợp đồng'}</h3>
+                          {contractNumber && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-primary-50 text-primary-700 border border-primary-200">
+                              Số HĐ: {contractNumber}
+                            </span>
+                          )}
+                        </div>
                         <div className="flex flex-wrap gap-3 mt-2 text-sm text-gray-500">
                           <span>🏛 CĐT: {item.tenChuDauTu || '—'}</span>
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-sm font-medium bg-green-100 text-green-700">Trúng thầu</span>
@@ -156,9 +213,9 @@ export default function HopDongPage() {
                             <span>📅 Ngày tạo: {displayDate(item.createdAt, 'dd/MM/yyyy')}</span>
                           )}
                         </div>
-                        {goiThauData.giaGoiThau && (
+                        {contractValue && (
                           <div className="flex flex-wrap gap-3 mt-1 text-sm text-gray-600">
-                            <span>💰 {goiThauData.giaGoiThau}</span>
+                            <span>💰 {contractValue}</span>
                           </div>
                         )}
                       </div>
@@ -178,7 +235,7 @@ export default function HopDongPage() {
                                 {dataEntries.map(([k, v]) => (
                                   <div key={k} className="flex text-sm">
                                     <span className="text-gray-500 shrink-0 w-44 truncate">{k}:</span>
-                                    <span className="text-gray-900 font-medium truncate">{String(v)}</span>
+                                    <span className="text-gray-900 font-medium truncate">{formatFieldValue(v)}</span>
                                   </div>
                                 ))}
                               </div>
@@ -189,14 +246,14 @@ export default function HopDongPage() {
                             <div className="p-3 bg-gray-50 rounded-lg">
                               <p className="text-sm font-semibold text-gray-500 mb-2 uppercase tracking-wide">📎 File đính kèm</p>
                               <div className="space-y-1.5">
-                                {attachments.map((att: string, i: number) => (
+                                {attachments.map((att, i) => (
                                   <div key={i} className="flex items-center gap-2 text-sm">
-                                    <span className="text-gray-600 truncate flex-1">{displayFilename(att)}</span>
-                                    <button onClick={() => handlePreviewFile(att)}
+                                    <span className="text-gray-600 truncate flex-1">{att.name}</span>
+                                    <button onClick={() => handlePreviewFile(att.path)}
                                       className="text-sm text-slate-600 hover:text-slate-700 px-2 py-1 bg-slate-50 rounded">
                                       👁 Xem
                                     </button>
-                                    <button onClick={() => handleDownloadFile(att)}
+                                    <button onClick={() => handleDownloadFile(att.path)}
                                       className="text-sm text-green-600 hover:text-green-700 px-2 py-1 bg-green-50 rounded">
                                       📥 Tải
                                     </button>
@@ -222,8 +279,12 @@ export default function HopDongPage() {
             const sel = step.contractorSelection || {};
             const qdData = sel.qdKhlcnt?.data || {};
             const stepData = (step.data || {}) as Record<string, any>;
-            const dataEntries = Object.entries(stepData).filter(([k]) => !k.startsWith('_'));
-            const attachments: string[] = stepData._attachments || [];
+            const dataEntries = Object.entries(stepData)
+              .filter(([k, v]) => !k.startsWith('_') && formatFieldValue(v) !== '');
+            const attachments = normalizeAttachments(stepData._attachments);
+            const contractNumber = sel.soHopDong || stepData.SoHopDong || stepData.MaSoHD || stepData.MaSoHopDong || '';
+            const contractorName = stepData.TenNhaThau || stepData.NhaThau || stepData.nhaThau || '';
+            const contractValue = stepData.GiaGoiThau || stepData.GiaHDBangSo || stepData.GiaTriHopDongBangSo || stepData.giaTriHopDong || '';
             const isExpanded = expandedId === step.id;
 
             return (
@@ -234,9 +295,16 @@ export default function HopDongPage() {
                 >
                   <div className="flex items-start justify-between">
                     <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-gray-900">{sel.tenGoiThau || 'Hợp đồng'}</h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-semibold text-gray-900">{sel.tenGoiThau || 'Hợp đồng'}</h3>
+                        {contractNumber && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-primary-50 text-primary-700 border border-primary-200">
+                            Số HĐ: {contractNumber}
+                          </span>
+                        )}
+                      </div>
                       <div className="flex flex-wrap gap-3 mt-2 text-sm text-gray-500">
-                        <span>📋 {qdData.tenDuAn || '—'}</span>
+                        <span>📋 {qdData.TenDuAn || qdData.tenDuAn || sel.project?.tenDuAn || '—'}</span>
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-sm font-medium bg-slate-100 text-slate-700">
                           {METHOD_LABELS[sel.procurementMethod] || sel.procurementMethod}
                         </span>
@@ -244,10 +312,10 @@ export default function HopDongPage() {
                           <span>✅ Hoàn thành: {displayDate(step.completedAt, 'dd/MM/yyyy HH:mm')}</span>
                         )}
                       </div>
-                      {(stepData.nhaThau || stepData.giaTriHopDong) && (
+                      {(contractorName || contractValue) && (
                         <div className="flex flex-wrap gap-3 mt-1 text-sm text-gray-600">
-                          {stepData.nhaThau && <span>🏢 NT: {stepData.nhaThau}</span>}
-                          {stepData.giaTriHopDong && <span>💰 {stepData.giaTriHopDong}</span>}
+                          {contractorName && <span>🏢 NT: {contractorName}</span>}
+                          {contractValue && <span>💰 {contractValue}</span>}
                         </div>
                       )}
                     </div>
@@ -273,7 +341,7 @@ export default function HopDongPage() {
                               {dataEntries.map(([k, v]) => (
                                 <div key={k} className="flex text-sm">
                                   <span className="text-gray-500 shrink-0 w-44 truncate">{k}:</span>
-                                  <span className="text-gray-900 font-medium truncate">{String(v)}</span>
+                                  <span className="text-gray-900 font-medium truncate">{formatFieldValue(v)}</span>
                                 </div>
                               ))}
                             </div>
@@ -288,12 +356,12 @@ export default function HopDongPage() {
                               {attachments.map((att, i) => {
                                 return (
                                   <div key={i} className="flex items-center gap-2 text-sm">
-                                    <span className="text-gray-600 truncate flex-1">{displayFilename(att)}</span>
-                                    <button onClick={() => handlePreviewFile(att)}
+                                    <span className="text-gray-600 truncate flex-1">{att.name}</span>
+                                    <button onClick={() => handlePreviewFile(att.path)}
                                       className="text-sm text-slate-600 hover:text-slate-700 px-2 py-1 bg-slate-50 rounded">
                                       👁 Xem
                                     </button>
-                                    <button onClick={() => handleDownloadFile(att)}
+                                    <button onClick={() => handleDownloadFile(att.path)}
                                       className="text-sm text-green-600 hover:text-green-700 px-2 py-1 bg-green-50 rounded">
                                       📥 Tải
                                     </button>

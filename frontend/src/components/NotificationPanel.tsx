@@ -106,6 +106,29 @@ export default function NotificationPanel({ isOpen, onClose }: NotificationPanel
     }
     if (notification.link) {
       onClose();
+      try {
+        const parsed = new URL(notification.link, window.location.origin);
+        const targetProjectId =
+          parsed.searchParams.get('projectId') ||
+          (notification as any).metadata?.projectId;
+        if (
+          targetProjectId &&
+          (notification.type === 'CHAT_MENTION' ||
+            parsed.pathname === '/dashboard' ||
+            parsed.searchParams.get('openChat') === '1')
+        ) {
+          parsed.searchParams.set('openChat', '1');
+          window.dispatchEvent(
+            new CustomEvent('open-project-chat', {
+              detail: { projectId: targetProjectId },
+            }),
+          );
+          router.push(`${parsed.pathname}${parsed.search}`);
+          return;
+        }
+      } catch {
+        // Fallback to standard navigation
+      }
       router.push(notification.link);
     }
   };

@@ -215,11 +215,18 @@ export class BidParticipationService {
         data: { status: 'COMPLETED', completedAt: new Date(), data: { result } },
       });
       const contract = bid.steps.find(step => step.stepKey === 'HOP_DONG_THUC_HIEN');
-      if (contract && result !== bid.result) {
-        await tx.bidStep.update({
-          where: { id: contract.id },
-          data: { status: result === 'WON' ? 'IN_PROGRESS' : 'NOT_STARTED', completedAt: null },
-        });
+      if (contract) {
+        if (result === 'LOST') {
+          await tx.bidStep.update({
+            where: { id: contract.id },
+            data: { status: 'NOT_STARTED', completedAt: null },
+          });
+        } else if (result === 'WON' && contract.status === 'NOT_STARTED') {
+          await tx.bidStep.update({
+            where: { id: contract.id },
+            data: { status: 'IN_PROGRESS', completedAt: null },
+          });
+        }
       }
     });
 

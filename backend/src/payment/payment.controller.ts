@@ -34,39 +34,41 @@ export class PaymentController {
   // ====================== LIST ======================
 
   @Get()
-  async getAll(@Query('projectId') projectId?: string) {
-    return this.svc.getAllPayments(projectId);
+  async getAll(@Request() req: any, @Query('projectId') projectId?: string) {
+    return this.svc.getAllPayments(req.user.sub, projectId);
   }
 
   @Get('search')
-  async search(@Query('q') query: string, @Query('projectId') projectId?: string) {
-    return this.svc.searchByContractNumber(query || '', projectId);
+  async search(@Request() req: any, @Query('q') query: string, @Query('projectId') projectId?: string) {
+    return this.svc.searchByContractNumber(req.user.sub, query || '', projectId);
   }
 
   @Get('contracts/search')
   async searchCompletedContracts(
+    @Request() req: any,
     @Query('q') query?: string,
     @Query('projectId') projectId?: string,
   ) {
-    return this.svc.getCompletedContractsForPayment(projectId, query);
+    return this.svc.getCompletedContractsForPayment(req.user.sub, projectId, query);
   }
 
   @Get('contracts')
   async getContracts(
+    @Request() req: any,
     @Query('projectId') projectId?: string,
     @Query('q') query?: string,
   ) {
-    return this.svc.getCompletedContractsForPayment(projectId, query);
+    return this.svc.getCompletedContractsForPayment(req.user.sub, projectId, query);
   }
 
   @Get('step/:stepId')
-  async getStep(@Param('stepId') stepId: string) {
-    return this.svc.getPaymentStep(stepId);
+  async getStep(@Param('stepId') stepId: string, @Request() req: any) {
+    return this.svc.getPaymentStep(stepId, req.user.sub);
   }
 
   @Get(':id')
-  async getPayment(@Param('id') id: string) {
-    return this.svc.getPayment(id);
+  async getPayment(@Param('id') id: string, @Request() req: any) {
+    return this.svc.getPayment(id, req.user.sub);
   }
 
   // ====================== CREATE ======================
@@ -79,12 +81,14 @@ export class PaymentController {
   // ====================== STEP DATA ======================
 
   @Get('step/:stepId/auto-fill')
-  async getAutoFill(@Param('stepId') stepId: string) {
+  async getAutoFill(@Param('stepId') stepId: string, @Request() req: any) {
+    await this.svc.getPaymentStep(stepId, req.user.sub);
     return this.svc.getAutoFillForStep(stepId);
   }
 
   @Get('step/:stepId/template-fields')
-  async getTemplateFields(@Param('stepId') stepId: string) {
+  async getTemplateFields(@Param('stepId') stepId: string, @Request() req: any) {
+    await this.svc.getPaymentStep(stepId, req.user.sub);
     return this.svc.getTemplateFieldsForStep(stepId);
   }
 
@@ -108,8 +112,8 @@ export class PaymentController {
   // ====================== DOCX ======================
 
   @Get('step/:stepId/download')
-  async downloadStepDocx(@Param('stepId') stepId: string, @Res() res: Response) {
-    const step = await this.svc.getPaymentStep(stepId);
+  async downloadStepDocx(@Param('stepId') stepId: string, @Request() req: any, @Res() res: Response) {
+    const step = await this.svc.getPaymentStep(stepId, req.user.sub);
     const tenGoiThau = step.payment?.contractorSelection?.tenGoiThau || 'document';
     const filename = `${step.title} - ${tenGoiThau}.docx`;
     const buffer = await this.svc.generateStepDocx(stepId);
@@ -136,8 +140,8 @@ export class PaymentController {
   }
 
   @Get('step/:stepId/download-pdf')
-  async downloadStepPdf(@Param('stepId') stepId: string, @Res() res: Response) {
-    const step = await this.svc.getPaymentStep(stepId);
+  async downloadStepPdf(@Param('stepId') stepId: string, @Request() req: any, @Res() res: Response) {
+    const step = await this.svc.getPaymentStep(stepId, req.user.sub);
     const tenGoiThau = step.payment?.contractorSelection?.tenGoiThau || 'document';
     const filename = `${step.title} - ${tenGoiThau}.pdf`;
     const docxBuffer = await this.svc.generateStepDocx(stepId);
@@ -155,8 +159,10 @@ export class PaymentController {
   async previewStepPdf(
     @Param('stepId') stepId: string,
     @Body() dto: UpdateStepDto,
+    @Request() req: any,
     @Res() res: Response,
   ) {
+    await this.svc.getPaymentStep(stepId, req.user.sub);
     const docxBuffer = await this.svc.generateStepDocx(stepId, dto.data);
     const pdfBuffer = await convertDocxToPdf(docxBuffer);
     res.set({
@@ -171,12 +177,14 @@ export class PaymentController {
   // ====================== ZIP DOWNLOAD ======================
 
   @Get(':id/zip-preview')
-  async zipPreview(@Param('id') id: string) {
+  async zipPreview(@Param('id') id: string, @Request() req: any) {
+    await this.svc.getPayment(id, req.user.sub);
     return this.svc.getZipFileList(id);
   }
 
   @Get(':id/download-zip')
-  async downloadZip(@Param('id') id: string, @Res() res: Response) {
+  async downloadZip(@Param('id') id: string, @Request() req: any, @Res() res: Response) {
+    await this.svc.getPayment(id, req.user.sub);
     const { files, zipName } = await this.svc.getZipFileList(id);
     const zip = new JSZip();
     for (const f of files) {

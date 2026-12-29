@@ -37,6 +37,7 @@ export default function UserManagementPage() {
     role: 'USER' as Role,
     department: '',
     position: '',
+    ownerManager: '',
     isInvestor: false,
     isContractor: false,
     canApprove: false
@@ -46,6 +47,7 @@ export default function UserManagementPage() {
     email: '',
     department: '',
     position: '',
+    ownerManager: '',
     role: 'USER' as Role,
     isInvestor: false,
     isContractor: false,
@@ -61,13 +63,14 @@ export default function UserManagementPage() {
       await api.createUser({
         ...form,
         department: form.department || undefined,
-        position: form.position || undefined
+        position: form.position || undefined,
+        ownerManager: form.ownerManager || undefined
       });
       toast.success('Tạo người dùng thành công');
       setModal(null);
       setForm({
         name: '', email: '', password: '',
-        role: 'USER', department: '', position: '',
+        role: 'USER', department: '', position: '', ownerManager: '',
         isInvestor: false, isContractor: false, canApprove: false
       });
       fetchUsers();
@@ -82,6 +85,7 @@ export default function UserManagementPage() {
       if (editForm.email !== selectedUser.email) updates.email = editForm.email;
       if (editForm.department !== (selectedUser.department || '')) updates.department = editForm.department;
       if (editForm.position !== (selectedUser.position || '')) updates.position = editForm.position;
+      if (editForm.ownerManager !== (selectedUser.ownerManager || '')) updates.ownerManager = editForm.ownerManager;
       if (editForm.isInvestor !== (selectedUser.isInvestor ?? false)) updates.isInvestor = editForm.isInvestor;
       if (editForm.isContractor !== (selectedUser.isContractor ?? false)) updates.isContractor = editForm.isContractor;
       if (editForm.canApprove !== (selectedUser.canApprove ?? false)) updates.canApprove = editForm.canApprove;
@@ -121,6 +125,34 @@ export default function UserManagementPage() {
     } catch (err: any) { toast.error(err.message); }
   };
 
+  const handleToggleStatus = async (u: User) => {
+    const nextDisabled = !u.disabled;
+    const actionText = nextDisabled ? 'vô hiệu hóa' : 'kích hoạt lại';
+    if (!confirm(`Xác nhận ${actionText} tài khoản "${u.name}" (${u.email})?`)) return;
+    try {
+      await api.setUserStatus(u.id, nextDisabled);
+      toast.success(nextDisabled ? 'Đã vô hiệu hóa tài khoản' : 'Đã kích hoạt lại tài khoản');
+      fetchUsers();
+    } catch (err: any) { toast.error(err.message); }
+  };
+
+  const handleEmergencyUnlock = async (u: User) => {
+    try {
+      await api.unlockUser(u.id, Boolean(u.disabled));
+      toast.success(`Đã mở khóa khẩn cấp cho "${u.name}"`);
+      fetchUsers();
+    } catch (err: any) { toast.error(err.message); }
+  };
+
+  const handleResetMfa = async (u: User) => {
+    if (!confirm(`Xác nhận đặt lại (tắt) MFA cho "${u.name}"?`)) return;
+    try {
+      await api.resetUserMfa(u.id);
+      toast.success('Đã đặt lại MFA cho người dùng');
+      fetchUsers();
+    } catch (err: any) { toast.error(err.message); }
+  };
+
   const openEdit = (u: User) => {
     setSelectedUser(u);
     setEditForm({
@@ -128,6 +160,7 @@ export default function UserManagementPage() {
       email: u.email,
       department: u.department || '',
       position: u.position || '',
+      ownerManager: u.ownerManager || '',
       role: u.role,
       isInvestor: u.isInvestor ?? false,
       isContractor: u.isContractor ?? false,
@@ -162,7 +195,7 @@ export default function UserManagementPage() {
           onClick={() => {
             setForm({
               name: '', email: '', password: '',
-              role: 'USER', department: '', position: '',
+              role: 'USER', department: '', position: '', ownerManager: '',
               isInvestor: false, isContractor: false, canApprove: false
             });
             setModal('create');
@@ -186,8 +219,8 @@ export default function UserManagementPage() {
               <th scope="col" className="px-3 py-3 text-left">Phòng ban</th>
               <th scope="col" className="px-3 py-3 text-left">Chức vụ</th>
               <th scope="col" className="w-24 px-3 py-3 text-left">Vai trò</th>
-              <th scope="col" className="w-24 px-3 py-3 text-left">Phê duyệt</th>
-              <th scope="col" className="w-28 px-3 py-3 text-left">Ngày tạo</th>
+              <th scope="col" className="w-28 px-3 py-3 text-left">Trạng thái</th>
+              <th scope="col" className="w-28 px-3 py-3 text-left">Đăng nhập cuối</th>
               <th scope="col" className="sticky right-0 w-12 bg-gray-50 px-2 py-3">
                 <span className="sr-only">Thao tác</span>
               </th>
@@ -204,14 +237,34 @@ export default function UserManagementPage() {
                 <td className="break-words px-3 py-3">{u.department || '—'}</td>
                 <td className="break-words px-3 py-3">{u.position || '—'}</td>
                 <td className="px-3 py-3">{roleLabels[u.role]}</td>
-                <td className="px-3 py-3">{u.canApprove ? 'Có' : 'Không'}</td>
-                <td className="px-3 py-3">{displayDate(u.createdAt)}</td>
+                <td className="px-3 py-3">
+                  <div className="flex flex-wrap gap-1">
+                    {u.disabled ? (
+                      <span className="rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-700">Vô hiệu hóa</span>
+                    ) : u.isLocked ? (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">Đang khóa</span>
+                    ) : (
+                      <span className="rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-700">Hoạt động</span>
+                    )}
+                    {u.mfaEnabled && (
+                      <span className="rounded bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-700">MFA</span>
+                    )}
+                  </div>
+                </td>
+                <td className="px-3 py-3 text-xs text-slate-600">
+                  {u.lastLoginAt ? displayDate(u.lastLoginAt, 'dd/MM/yyyy HH:mm') : 'Chưa ghi nhận'}
+                </td>
                 <td className="sticky right-0 bg-white px-2 py-3 group-hover:bg-gray-50">
                   <RowActions label={u.name} items={[
                     { label: 'Chi tiết', run: () => openDetail(u) },
                     { label: 'Sửa', run: () => openEdit(u) },
                     { label: 'Đổi mật khẩu', run: () => openResetPw(u) },
-                    ...(u.id !== currentUser.id ? [{ label: 'Xóa', run: () => handleDelete(u), destructive: true }] : []),
+                    ...(u.isLocked || u.disabled ? [{ label: 'Mở khóa khẩn cấp', run: () => handleEmergencyUnlock(u) }] : []),
+                    ...(u.mfaEnabled ? [{ label: 'Đặt lại MFA', run: () => handleResetMfa(u) }] : []),
+                    ...(u.id !== currentUser.id ? [
+                      { label: u.disabled ? 'Kích hoạt lại' : 'Vô hiệu hóa', run: () => handleToggleStatus(u) },
+                      { label: 'Xóa', run: () => handleDelete(u), destructive: true },
+                    ] : []),
                   ]} />
                 </td>
               </tr>
@@ -272,7 +325,7 @@ export default function UserManagementPage() {
                       <input
                         className="w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-500"
                         type="password"
-                        placeholder="Tối thiểu 6 ký tự"
+                        placeholder="Tối thiểu 14 ký tự (Hoa, thường, số, ký tự đặc biệt)"
                         value={form.password}
                         onChange={e => setForm({ ...form, password: e.target.value })}
                       />
@@ -296,6 +349,15 @@ export default function UserManagementPage() {
                           onChange={e => setForm({ ...form, position: e.target.value })}
                         />
                       </div>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Người quản lý trực tiếp</label>
+                      <input
+                        className="w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-500"
+                        placeholder="Họ tên lãnh đạo / đơn vị quản lý"
+                        value={form.ownerManager}
+                        onChange={e => setForm({ ...form, ownerManager: e.target.value })}
+                      />
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">Vai trò hệ thống</label>
@@ -375,6 +437,15 @@ export default function UserManagementPage() {
                       </div>
                     </div>
                     <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Người quản lý trực tiếp</label>
+                      <input
+                        className="w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-500"
+                        placeholder="Họ tên lãnh đạo / đơn vị quản lý"
+                        value={editForm.ownerManager}
+                        onChange={e => setEditForm({ ...editForm, ownerManager: e.target.value })}
+                      />
+                    </div>
+                    <div>
                       <label className="block text-sm font-medium text-gray-700 mb-2">Vai trò hệ thống</label>
                       <div className="flex gap-4">
                         <label className="flex items-center gap-2 px-4 py-2.5 rounded-lg border cursor-pointer transition-colors hover:bg-slate-50"
@@ -441,6 +512,18 @@ export default function UserManagementPage() {
                       <span className="font-medium">{selectedUser.position || '-'}</span>
                     </div>
                     <div className="flex justify-between py-2 border-b">
+                      <span className="text-gray-500">Người quản lý</span>
+                      <span className="font-medium">{selectedUser.ownerManager || '-'}</span>
+                    </div>
+                    <div className="flex justify-between py-2 border-b">
+                      <span className="text-gray-500">Trạng thái / MFA</span>
+                      <span className="font-medium">
+                        {selectedUser.disabled ? 'Vô hiệu hóa' : selectedUser.isLocked ? 'Đang khóa' : 'Hoạt động'}
+                        {' · '}
+                        {selectedUser.mfaEnabled ? 'MFA: Bật' : 'MFA: Tắt'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between py-2 border-b">
                       <span className="text-gray-500">Vai trò hệ thống</span>
                       <span className={`text-sm font-medium px-2 py-1 rounded ${roleColors[selectedUser.role]}`}>
                         {roleLabels[selectedUser.role]}
@@ -480,7 +563,7 @@ export default function UserManagementPage() {
                     <input
                       className="w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-500"
                       type="password"
-                      placeholder="Tối thiểu 6 ký tự"
+                      placeholder="Tối thiểu 14 ký tự (Hoa, thường, số, ký tự đặc biệt)"
                       value={resetPw}
                       onChange={e => setResetPw(e.target.value)}
                     />

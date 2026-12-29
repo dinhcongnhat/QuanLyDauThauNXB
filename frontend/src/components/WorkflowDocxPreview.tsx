@@ -3,6 +3,7 @@
 import { AlertCircle, Eye, FileText, Loader2, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { PdfCanvasViewer } from './PdfCanvasViewer';
 
 export interface WorkflowDocxPreviewDocument {
   id: string;
@@ -155,11 +156,11 @@ export function WorkflowDocxPreview({
 
         <div className="relative min-h-0 flex-1 overflow-hidden">
           {previewUrl && (
-            <iframe
+            <PdfCanvasViewer
               key={previewUrl}
-              src={`${previewUrl}#toolbar=0&navpanes=0&view=FitH`}
+              url={previewUrl}
               title={`Xem trước ${selected.label}`}
-              className="h-full min-h-[480px] w-full border-0 bg-slate-200 xl:min-h-0"
+              className="min-h-[480px] xl:min-h-0"
             />
           )}
 

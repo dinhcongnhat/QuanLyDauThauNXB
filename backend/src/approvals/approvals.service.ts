@@ -249,19 +249,43 @@ export class ApprovalsService {
     return this.dossiers.create(userId, input);
   }
 
-  async listOutgoing(userId: string) {
+  async listOutgoing(userId: string, includeCompleted = false) {
+    if (!includeCompleted) {
+      const requests = await this.prisma.approvalRequest.findMany({
+        where: {
+          status: ApprovalRequestStatus.PENDING,
+          OR: [
+            { dossierId: null, requesterId: userId },
+            { dossier: { createdBy: userId, status: DossierStatus.IN_REVIEW } },
+          ],
+        },
+        include: requestInclude,
+        orderBy: { submittedAt: 'desc' },
+      });
+      return requests.map(request => this.mapRequest(request));
+    }
+
     const requests = await this.prisma.approvalRequest.findMany({
       where: {
-        status: ApprovalRequestStatus.PENDING,
         OR: [
           { dossierId: null, requesterId: userId },
-          { dossier: { createdBy: userId, status: DossierStatus.IN_REVIEW } },
+          { dossier: { createdBy: userId } },
         ],
       },
       include: requestInclude,
-      orderBy: { submittedAt: 'desc' },
+      orderBy: [{ submittedAt: 'desc' }, { hopIndex: 'desc' }],
     });
-    return requests.map(request => this.mapRequest(request));
+
+    // Deduplicate multiple hops of the same dossier, keeping the most recent hop
+    const seenDossiers = new Set<string>();
+    const deduped = requests.filter((req) => {
+      if (!req.dossierId) return true;
+      if (seenDossiers.has(req.dossierId)) return false;
+      seenDossiers.add(req.dossierId);
+      return true;
+    });
+
+    return deduped.map(request => this.mapRequest(request));
   }
 
   async recall(id: string, userId: string, input: { expectedVersion?: number; comment?: string }) {

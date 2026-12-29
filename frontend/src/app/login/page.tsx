@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import {
@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   FileCheck2,
+  KeyRound,
   Landmark,
   LockKeyhole,
   Mail,
@@ -20,7 +21,7 @@ import toast from 'react-hot-toast';
 const systemCapabilities = [
   { icon: FileCheck2, label: 'Quản lý hồ sơ và văn bản tập trung' },
   { icon: CheckCircle2, label: 'Phê duyệt theo đúng quy trình nghiệp vụ' },
-  { icon: ShieldCheck, label: 'Phân quyền, bảo mật và truy vết đầy đủ' },
+  { icon: ShieldCheck, label: 'Phân quyền, xác thực 2 lớp và truy vết đầy đủ' },
 ];
 
 export default function LoginPage() {
@@ -28,20 +29,44 @@ export default function LoginPage() {
   const { login } = useAuthStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const [idleNotice, setIdleNotice] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const reason = new URLSearchParams(window.location.search).get('reason');
+      if (reason === 'idle') setIdleNotice(true);
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setLoginError('');
     try {
-      const res = await api.login(email, password);
+      const extra = mfaRequired
+        ? useRecovery
+          ? { recoveryCode: recoveryCode.trim() }
+          : { totpCode: totpCode.trim() }
+        : undefined;
+      const res = await api.login(email, password, extra);
       login(res.access_token, res.user);
       toast.success('Đăng nhập thành công');
-      router.push('/dashboard');
+      if (res.user?.mustChangePassword || res.user?.passwordExpired) {
+        router.push('/dashboard/bao-mat');
+      } else {
+        router.push('/dashboard');
+      }
     } catch (err: any) {
+      if (err?.mfaRequired || err?.code === 'MFA_REQUIRED' || err?.code === 'MFA_INVALID') {
+        setMfaRequired(true);
+      }
       setLoginError(err.message || 'Đăng nhập thất bại');
     } finally {
       setLoading(false);
@@ -117,6 +142,12 @@ export default function LoginPage() {
               <p className="mt-2 text-sm text-[#667085]">Sử dụng tài khoản đã được cơ quan cấp để tiếp tục.</p>
             </div>
 
+            {idleNotice && (
+              <div role="status" className="mb-5 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                Phiên làm việc đã tự động kết thúc do không phát sinh thao tác trong thời gian quy định. Vui lòng đăng nhập lại.
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
                 <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-[#344054]">
@@ -133,6 +164,7 @@ export default function LoginPage() {
                     onChange={(e) => {
                       setEmail(e.target.value);
                       setLoginError('');
+                      setMfaRequired(false);
                     }}
                     className="h-11 w-full rounded-md border border-[#D0D5DD] bg-white pl-10 pr-3 text-sm outline-none transition focus:border-primary-700 focus:ring-4 focus:ring-primary-100"
                     placeholder="ten.nguoidung@donvi.vn"
@@ -170,6 +202,54 @@ export default function LoginPage() {
                 </div>
               </div>
 
+              {mfaRequired && (
+                <div className="rounded-md border border-primary-200 bg-primary-50/40 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="mfa-code" className="flex items-center gap-1.5 text-sm font-medium text-[#1F2328]">
+                      <KeyRound className="h-4 w-4 text-primary-700" />
+                      {useRecovery ? 'Mã khôi phục MFA' : 'Mã xác thực 2 lớp (OTP 6 số)'}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseRecovery((v) => !v);
+                        setTotpCode('');
+                        setRecoveryCode('');
+                        setLoginError('');
+                      }}
+                      className="text-xs font-medium text-primary-700 hover:underline"
+                    >
+                      {useRecovery ? 'Dùng mã OTP' : 'Dùng mã khôi phục'}
+                    </button>
+                  </div>
+                  {useRecovery ? (
+                    <input
+                      id="mfa-code"
+                      type="text"
+                      value={recoveryCode}
+                      onChange={(e) => setRecoveryCode(e.target.value)}
+                      className="h-10 w-full rounded-md border border-[#D0D5DD] bg-white px-3 text-sm font-mono uppercase outline-none focus:border-primary-700 focus:ring-4 focus:ring-primary-100"
+                      placeholder="VD: ABCD-EFGH"
+                      autoFocus
+                      required
+                    />
+                  ) : (
+                    <input
+                      id="mfa-code"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={8}
+                      value={totpCode}
+                      onChange={(e) => setTotpCode(e.target.value)}
+                      className="h-10 w-full rounded-md border border-[#D0D5DD] bg-white px-3 text-sm font-mono tracking-widest outline-none focus:border-primary-700 focus:ring-4 focus:ring-primary-100"
+                      placeholder="123456"
+                      autoFocus
+                      required
+                    />
+                  )}
+                </div>
+              )}
+
               {loginError && (
                 <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
                   {loginError}
@@ -181,6 +261,8 @@ export default function LoginPage() {
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white" />
                     Đang xác thực...
                   </>
+                ) : mfaRequired ? (
+                  'Xác nhận mã bảo mật'
                 ) : (
                   'Đăng nhập'
                 )}

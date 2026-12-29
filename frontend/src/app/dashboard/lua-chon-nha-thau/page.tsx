@@ -1083,7 +1083,10 @@ function LuaChonNhaThauPageInner() {
               {filteredQD.map(qd => {
                 const d = qd.data || {};
                 const selCount = qd.contractorSelections?.length || 0;
-                const gtCount = d.goiThau?.length || 0;
+                const gtCount = (d.packages || d.goiThau || []).length;
+                const tenDuAn = d.TenDuAn || d.tenDuAn || qd.project?.tenDuAn || 'Chưa có tên';
+                const soQD = d.SoVanBan || d.soVanBan || d.SoQuyetDinh || d.soQuyetDinh || '—';
+                const ngayBanHanh = d.NgayBanHanh || d.ngayBanHanh;
 
                 return (
                   <div key={qd.id}
@@ -1091,10 +1094,10 @@ function LuaChonNhaThauPageInner() {
                     onClick={() => handleSelectQD(qd)}>
                     <div className="flex items-start justify-between">
                       <div>
-                        <h3 className="font-semibold text-gray-900">{d.tenDuAn || 'Chưa có tên'}</h3>
+                        <h3 className="font-semibold text-gray-900">{tenDuAn}</h3>
                         <div className="flex flex-wrap gap-3 mt-2 text-sm text-gray-500">
-                          <span>📋 Số QĐ: {d.soQuyetDinh || '—'}</span>
-                          <span>📅 {d.ngayBanHanh ? displayDate(d.ngayBanHanh, 'dd/MM/yyyy') : '—'}</span>
+                          <span>📋 Số QĐ: {soQD}</span>
+                          <span>📅 {ngayBanHanh ? displayDate(ngayBanHanh, 'dd/MM/yyyy') : '—'}</span>
                           <span>📦 {gtCount} gói thầu</span>
                           {selCount > 0 && (
                             <span className="text-primary-600 font-medium">🏗️ {selCount} quy trình LCNT</span>

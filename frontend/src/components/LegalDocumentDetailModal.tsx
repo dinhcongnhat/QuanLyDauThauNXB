@@ -12,6 +12,7 @@ import {
   LegalDocument,
   legalDocumentApi,
 } from '@/lib/legal-document-api';
+import { PdfCanvasViewer } from './PdfCanvasViewer';
 
 interface LegalDocumentDetailModalProps {
   documentId: string | null;
@@ -229,11 +230,12 @@ export function LegalDocumentDetailModal({
                   {!fileLoading
                     && previewUrl
                     && document.originalMimeType === 'application/pdf' && (
-                      <iframe
-                        src={`${previewUrl}#page=1&view=FitH`}
-                        title={`Văn bản gốc ${document.soHieu}`}
-                        className="h-[65vh] w-full rounded-lg bg-white"
-                      />
+                      <div className="h-[65vh] w-full overflow-hidden rounded-lg border border-gray-200">
+                        <PdfCanvasViewer
+                          url={previewUrl}
+                          title={`Văn bản gốc ${document.soHieu}`}
+                        />
+                      </div>
                     )}
                   {!fileLoading
                     && previewUrl

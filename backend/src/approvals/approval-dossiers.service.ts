@@ -198,6 +198,18 @@ export class ApprovalDossiersService {
           orderBy: { submittedAt: 'desc' },
           take: 1,
         },
+        revisions: {
+          where: {
+            action: { in: ['RETURN', 'REJECT', 'RECALL'] },
+          },
+          include: {
+            actor: {
+              select: { id: true, name: true, email: true, department: true, position: true },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
         _count: { select: { items: true, revisions: true } },
       },
       orderBy: { updatedAt: 'desc' },

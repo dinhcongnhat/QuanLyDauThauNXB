@@ -7,6 +7,7 @@ import { displayDate } from '@/lib/display-date';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import { useAuthStore } from '@/lib/store';
 import { useRecallApproval } from '@/lib/use-recall-approval';
 import { ProcurementStep, ContractorSelection } from '@/lib/types';
 import toast from 'react-hot-toast';
@@ -49,6 +50,20 @@ const APPROVAL_STATUS_LABELS: Record<string, string> = {
   REJECTED: 'Bị từ chối',
 };
 
+function getStepApprovalLabel(step: ProcurementStep): string {
+  if (step.requiresApproval && step.approvalStatus === 'NO_APPROVAL_REQUIRED') {
+    return 'Cần phê duyệt';
+  }
+  return APPROVAL_STATUS_LABELS[step.approvalStatus] || step.approvalStatus;
+}
+
+function getStepApprovalColor(step: ProcurementStep): string {
+  if (step.requiresApproval && step.approvalStatus === 'NO_APPROVAL_REQUIRED') {
+    return 'bg-amber-100 text-amber-800';
+  }
+  return APPROVAL_STATUS_COLORS[step.approvalStatus] || 'bg-gray-100 text-gray-500';
+}
+
 function displayFilename(path: string): string {
   const raw = path.split('/').pop() || path;
   try { return decodeURIComponent(raw); } catch { return raw; }
@@ -57,6 +72,7 @@ function displayFilename(path: string): string {
 export default function LCNTStepDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const { user } = useAuthStore();
   const selectionId = params.selectionId as string;
   const stepId = params.stepId as string;
 
@@ -181,7 +197,15 @@ export default function LCNTStepDetailPage() {
     step.requiresApproval &&
     (step.approvalStatus === 'NO_APPROVAL_REQUIRED' ||
       step.approvalStatus === 'REJECTED');
-  const canApprove = step && step.approvalStatus === 'PENDING_APPROVAL';
+  const pendingWorkflow = (step as any)?.approvalWorkflows?.[0];
+  const canApprove = Boolean(
+    step &&
+    step.approvalStatus === 'PENDING_APPROVAL' &&
+    user?.id &&
+    pendingWorkflow &&
+    pendingWorkflow.approverId === user.id &&
+    pendingWorkflow.requesterId !== user.id
+  );
   const canComplete =
     step &&
     step.status !== 'COMPLETED' &&
@@ -246,14 +270,29 @@ export default function LCNTStepDetailPage() {
   };
 
   const handleComplete = async () => {
-    if (step?.stepKey === 'hop_dong' && !contractPackageType) {
-      toast.error('Vui lòng chọn loại gói thầu trước khi hoàn thành');
-      return;
+    if (!step) return;
+    if (isAttachment) {
+      const isOptionalSkipped = step.stepKey === 'bao_cao_tham_dinh_hsmt' && (step.data as any)?._optional === 'khong';
+      if (!isOptionalSkipped && attachments.length === 0 && !(step as any).attachmentPath) {
+        toast.error('Vui lòng tải lên ít nhất 1 tệp đính kèm trước khi hoàn thành bước này');
+        return;
+      }
+    }
+    if (step.stepKey === 'hop_dong') {
+      const contractNumber = String(formData.SoHopDong || formData.MaSoHD || formData.MaSoHopDong || '').trim();
+      if (!contractNumber) {
+        toast.error('Vui lòng nhập Số hợp đồng trước khi hoàn thành bước Hợp đồng');
+        return;
+      }
+      if (!contractPackageType) {
+        toast.error('Vui lòng chọn loại gói thầu trước khi hoàn thành');
+        return;
+      }
     }
     try {
       // Save form data before completing
       await api.updateLCNTStep(stepId, formData);
-      if (step?.stepKey === 'hop_dong' && contractPackageType) {
+      if (step.stepKey === 'hop_dong' && contractPackageType) {
         await api.setContractPackageType(selectionId, contractPackageType);
       }
       await api.completeLCNTStep(stepId);
@@ -360,8 +399,8 @@ export default function LCNTStepDetailPage() {
                 {STEP_STATUS_LABELS[step.status]}
               </span>
               {step.requiresApproval && (
-                <span className={'inline-flex items-center px-2 py-0.5 rounded text-sm font-medium ' + APPROVAL_STATUS_COLORS[step.approvalStatus]}>
-                  {APPROVAL_STATUS_LABELS[step.approvalStatus]}
+                <span className={'inline-flex items-center px-2 py-0.5 rounded text-sm font-medium ' + getStepApprovalColor(step)}>
+                  {getStepApprovalLabel(step)}
                 </span>
               )}
               {step.completedAt && (

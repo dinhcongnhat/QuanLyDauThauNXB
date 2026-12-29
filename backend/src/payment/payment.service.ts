@@ -199,27 +199,45 @@ export class PaymentService {
     }
     if (actor.role === Role.ADMIN) return;
 
-    const membership = await this.prisma.projectMember.findUnique({
-      where: {
-        projectId_userId: {
-          projectId,
-          userId,
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: {
+        createdBy: true,
+        members: {
+          where: { userId },
+          select: { userId: true },
         },
       },
-      select: { userId: true },
     });
-    if (!membership) {
+    if (!project || (project.createdBy !== userId && project.members.length === 0)) {
       throw new ForbiddenException(
         'Bạn không phải thành viên của dự án này',
       );
     }
   }
 
+  private async isAdmin(userId: string): Promise<boolean> {
+    const actor = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+    return actor?.role === Role.ADMIN;
+  }
+
   // ====================== LIST / GET ======================
 
   /** Get all payments with steps */
-  async getAllPayments(projectId?: string) {
+  async getAllPayments(userId: string, projectId?: string) {
+    const admin = await this.isAdmin(userId);
+    if (projectId && !admin) {
+      await this.assertProjectAccess(userId, projectId);
+    }
     const where: any = projectId ? { projectId } : {};
+    if (!projectId && !admin) {
+      where.project = {
+        OR: [{ createdBy: userId }, { members: { some: { userId } } }],
+      };
+    }
     return this.prisma.payment.findMany({
       where,
       include: {
@@ -238,10 +256,18 @@ export class PaymentService {
   }
 
   /** Search payments by contract number (maSoHD) */
-  async searchByContractNumber(query: string, projectId?: string) {
+  async searchByContractNumber(userId: string, query: string, projectId?: string) {
+    const admin = await this.isAdmin(userId);
+    if (projectId && !admin) {
+      await this.assertProjectAccess(userId, projectId);
+    }
     const where: any = { maSoHD: { contains: query, mode: 'insensitive' } };
     if (projectId) {
       where.projectId = projectId;
+    } else if (!admin) {
+      where.project = {
+        OR: [{ createdBy: userId }, { members: { some: { userId } } }],
+      };
     }
     return this.prisma.payment.findMany({
       where,
@@ -258,7 +284,7 @@ export class PaymentService {
   }
 
   /** Get a single payment */
-  async getPayment(id: string) {
+  async getPayment(id: string, userId?: string) {
     const payment = await this.prisma.payment.findUnique({
       where: { id },
       include: {
@@ -275,11 +301,12 @@ export class PaymentService {
       },
     });
     if (!payment) throw new NotFoundException('Không tìm thấy hồ sơ thanh toán');
+    if (userId) await this.assertProjectAccess(userId, payment.projectId);
     return payment;
   }
 
   /** Get a payment step */
-  async getPaymentStep(stepId: string) {
+  async getPaymentStep(stepId: string, userId?: string) {
     const step = await this.prisma.paymentStep.findUnique({
       where: { id: stepId },
       include: {
@@ -298,6 +325,7 @@ export class PaymentService {
       },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước thanh toán');
+    if (userId) await this.assertProjectAccess(userId, step.payment.projectId);
     return step;
   }
 
@@ -305,7 +333,11 @@ export class PaymentService {
    * Search completed contracts before starting payment. New records use the
    * indexed soHopDong column; legacy aliases in hop_dong JSON are still read.
    */
-  async getCompletedContractsForPayment(projectId?: string, query?: string) {
+  async getCompletedContractsForPayment(userId: string, projectId?: string, query?: string) {
+    const admin = await this.isAdmin(userId);
+    if (projectId && !admin) {
+      await this.assertProjectAccess(userId, projectId);
+    }
     const normalizedQuery = (query || '').trim();
     const where: any = {
       contractPackageType: { not: null },
@@ -313,6 +345,10 @@ export class PaymentService {
     };
     if (projectId) {
       where.projectId = projectId;
+    } else if (!admin) {
+      where.project = {
+        OR: [{ createdBy: userId }, { members: { some: { userId } } }],
+      };
     }
     if (normalizedQuery) {
       where.soHopDong = {
@@ -598,8 +634,9 @@ export class PaymentService {
       NhaThauTrienKhai: hopDongData.NhaThauTrienKhai || hopDongData.NhaThau || '',
       TenNhaThau: hopDongData.TenNhaThau || hopDongData.NhaThau || '',
       DiaDanh: hopDongData.DiaDanh || qdData.diaDanh || '',
-      MaSoHopDong: hopDongData.MaSoHD || hopDongData.MaSoHopDong || payment.maSoHD || '',
-      MaSoHD: hopDongData.MaSoHD || payment.maSoHD || '',
+      MaSoHopDong: hopDongData.SoHopDong || hopDongData.MaSoHD || hopDongData.MaSoHopDong || payment.maSoHD || '',
+      MaSoHD: hopDongData.SoHopDong || hopDongData.MaSoHD || payment.maSoHD || '',
+      SoHopDong: hopDongData.SoHopDong || hopDongData.MaSoHD || hopDongData.MaSoHopDong || payment.maSoHD || '',
       ThoiGianKyHopDong: hopDongData.ThoiGianKyHD || hopDongData.ThoiGianKyHopDong || '',
       ThoiGianKyHD: hopDongData.ThoiGianKyHD || '',
       DaiDienChuDauTu: hopDongData.DaiDienChuDauTu || '',

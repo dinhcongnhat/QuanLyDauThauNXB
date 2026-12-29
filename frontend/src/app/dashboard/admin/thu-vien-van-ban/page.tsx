@@ -215,14 +215,28 @@ export default function ThuVienVanBanPage() {
   };
 
   const applyOcrResult = (result: LegalDocumentOcrResult) => {
-    setForm((current) => ({
-      ...current,
-      ...result.fields,
-    }));
-    if (result.matchedFields.length > 0) {
+    let filledCount = 0;
+    setForm((current) => {
+      const next = { ...current };
+      for (const [key, rawValue] of Object.entries(result.fields)) {
+        const value = typeof rawValue === 'string' ? rawValue.trim() : '';
+        if (!value) continue;
+        const fieldKey = key as keyof LegalDocumentInput;
+        // In Edit mode, never overwrite existing non-empty metadata fields
+        if (editing && String(current[fieldKey] || '').trim()) {
+          continue;
+        }
+        next[fieldKey] = value;
+        filledCount++;
+      }
+      return next;
+    });
+    if (filledCount > 0) {
       toast.success(
-        `OCR đã điền ${result.matchedFields.length}/7 trường. Vui lòng kiểm tra lại trước khi lưu.`,
+        `OCR đã điền ${filledCount} trường trống. Vui lòng kiểm tra lại trước khi lưu.`,
       );
+    } else if (editing) {
+      toast.success('Đã giữ nguyên toàn bộ metadata hiện có của văn bản.');
     }
   };
 
@@ -498,6 +512,7 @@ export default function ThuVienVanBanPage() {
                 onExtract={applyOcrResult}
                 onFileSelected={setSourceFile}
                 disabled={saving}
+                autoOcr={!editing}
               />
               {sourceFile && (
                 <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">

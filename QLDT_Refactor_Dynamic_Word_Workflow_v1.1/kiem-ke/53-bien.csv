@@ -1,0 +1,54 @@
+﻿Tên nguyên văn,Nguồn logic đề xuất,Kiểu,Điểm cần kiểm tra,Tổng vị trí,Tách run,Mẫu sử dụng
+CanCu,legalRefs[].citation,danh sách,"Chọn từ thư viện, chốt nội dung và thứ tự theo tài liệu",9,0,"DT02, DT03, HD01, HD02, HD03, HD04, HD05, KH03"
+ChucVuNhaThau,supplier.position,chữ,Bản chụp nhà thầu theo lần chọn hoặc hợp đồng,5,0,"HD02, HD05, TV01, TV02, TV04"
+CongViec,package.scope,đoạn,Dòng gói kế hoạch hoặc phạm vi đã thương thảo,5,0,"HD02, HD05, KH02, KH03"
+DaiDienNhaThau,supplier.representative,chữ,Xác minh người đại diện tại ngày ký,5,0,"HD02, HD05, TV01, TV02, TV04"
+DiaChiNhaThau,supplier.address,chữ,Lưu theo bản chụp,7,0,"HD01, HD02, HD03, HD04, HD05, TV02, TV04"
+DonViSanPham GoiThau,product.unit,chữ,"Alias DonViSanPhamGoiThau, theo dòng sản phẩm",2,1,"TV01, TV02"
+FileKhaiToanDinhKem,estimate.annexVersionId,tệp,"Gắn khối phụ lục, cần kiểm tra kiểu tệp và chính sách ghép",2,0,"DT02, DT03"
+GhiChu,package.note,đoạn,Cho trống nếu cấu hình cho phép,1,0,DT02
+GiaDuToanGoiThau,package.estimatedVnd,VND,"Gói của dự toán hoặc bản đã duyệt, không lấy giá trúng",6,5,"DT02, HD04, KH02, KH03"
+GiaGoiThau,REVIEW_BY_OCCURRENCE,VND,"Tách giá thương thảo, dự thầu, trúng, hợp đồng và kỳ thanh toán",13,5,"HD02, HD03, HD04, HD05, TV02, TV03, TV04"
+GiaGoiThauBangChu,moneyWords(boundAmount),chữ tính,"Phụ thuộc đúng giá cùng ngữ cảnh, không nhập tay",5,3,"HD02, HD03, HD05, TV02, TV03"
+GiaGoiThauChuaThue,payment.netVnd,VND,"TV03 tách giá đơn vị, thành tiền dòng và tổng trước thuế",3,0,TV03
+HinhThucLuaChonNhaThau,package.method,danh mục,"Dùng mã định tuyến từ KHLCNT, in nhãn",3,0,"HD04, KH02, KH03"
+HinhThucSanPham GoiThau,product.format,chữ,"Alias HinhThucSanPhamGoiThau, theo dòng sản phẩm",2,1,"TV01, TV02"
+LoaiHopDong,package.contractType,danh mục,Theo gói đã duyệt,3,0,"HD03, KH02, KH03"
+MSTNhaThau,supplier.taxCode,chuỗi,"Bảo toàn số 0 đầu, giới hạn quyền",7,0,"HD01, HD02, HD03, HD04, HD05, TV02, TV04"
+MucTieuQuyMo,estimate.scope,đoạn,Nhập tại DT02,1,0,DT02
+NamThucHien,estimate.year,năm,Theo dự án hoặc nhập có kiểm tra,1,0,DT02
+NgayBanHanh,document.issuedOn,ngày,"Ngày của chính tài liệu, HD05 kiểm tra ngày ký",16,0,"DT02, DT03, HD01, HD02, HD03, HD04, HD05, KH02, KH03, TV01, TV02, TV04"
+NgayBanHanhBienBanNghiemThu,acceptance.issuedOn,ngày,Tham chiếu bản nghiệm thu của đợt,1,1,TV04
+NgayBanHanhBienBanThuongThao,negotiation.issuedOn,ngày,"HD03 cần biên bản, chặn nếu nhánh không có",1,0,HD03
+NgayBanHanhHopdong,contract.signedOn,ngày,"Alias NgayBanHanhHopDong, kiểm tra ngày ban hành và ký",13,0,"TV01, TV02, TV03, TV04"
+NguoiSoanVanBan,dossier.authorName,chữ,"Người soạn đã chốt khi lập, tránh đổi theo người xem",1,0,KH01
+NguonVon,funding.source,danh mục,"DT02 theo dự toán, KH02 và KH03 theo gói",5,0,"DT02, HD03, KH02, KH03"
+PhuongThucLuaChonNhaThau,package.selectionMode,danh mục,Phân biệt phương thức và hình thức,2,0,"KH02, KH03"
+SanPhamGoiThau,product.name,chữ,Tên sản phẩm dòng hoặc danh sách tên trong đoạn,12,11,"HD02, HD05, TV01, TV02, TV04"
+SoDienThoaiNhaThau,supplier.phone,chuỗi,"Giới hạn quyền, giữ mã vùng",4,0,"HD02, HD05, TV02, TV04"
+SoHieuVanBan,document.fullRef,chuỗi,TV04 kiểm tra số kèm ký hiệu,1,1,TV04
+SoHopDong,contract.number,chuỗi,"Kiểm tra phần hậu tố đã có trong mẫu, liên kết bằng ID",16,9,"HD05, TV01, TV02, TV03, TV04"
+SoLuongSanPhamGoiThau,product.quantity,thập phân,Lớn hơn 0 theo đơn vị và dòng sản phẩm,6,5,"HD02, HD05, TV01, TV02, TV04"
+SoVanBan,document.number,chuỗi,Đối chiếu hậu tố QĐ hoặc BB trong Word,6,0,"DT03, HD02, HD04, KH03"
+TaiKhoanNhaThau,supplier.bankAccount,chuỗi,"Hạn chế quyền, ẩn khi preview không đủ quyền",4,0,"HD02, HD05, TV02, TV04"
+TaiLieu,attachments[].label,danh sách,Chuẩn hóa hai dòng mẫu KH02 thành một dòng lặp,2,0,KH02
+TenCacGoiThau,joinPackageNames(packages),chữ tính,Ghép đúng tập gói và thứ tự đã chốt,23,0,"DT01, DT02, DT03, KH01, KH02, KH03"
+TenDuAn,project.name,chữ,Chỉ đọc từ dự án đã chọn,52,0,"DT01, DT02, DT03, HD01, HD02, HD03, HD04, HD05, KH01, KH02, KH03, TV01, TV02, TV03, TV04"
+TenGoiThau,package.name,chữ,Trong vòng lặp hoặc gói hiện tại,39,21,"DT02, HD01, HD02, HD03, HD04, HD05, KH02, KH03, TV01, TV02, TV03, TV04"
+TenNhaThau,supplier.name,chữ,Bản chụp đúng nhà thầu,20,4,"HD01, HD02, HD03, HD04, HD05, TV01, TV02, TV03, TV04"
+TenNhaThauGoiThau,contract.supplierName,chữ,TV03 đối chiếu với TenNhaThau trước khi gộp,1,1,TV03
+ThoiGian LuaChonNhaThau,package.selectionDuration,khoảng,"Alias ThoiGianLuaChonNhaThau, kiểm tra với thời gian tổ chức",1,0,KH03
+ThoiGianBatDauLuaChonNhaThau,package.selectionStart,kỳ,"KH03, xác nhận kỳ hoặc ngày",1,0,KH03
+ThoiGianBatDauToChucLuaChonNhaThau,package.selectionStart,kỳ,"KH02, xác nhận tương đương KH03",2,0,KH02
+ThoiGianLuaChonNhaThauGoiThau,award.selectionDuration,khoảng,"HD04, xác nhận thời gian thực tế hay dự kiến",1,1,HD04
+ThoiGianThucHienGoiThau,package.executionDuration,khoảng,"Kiểm tra từng vị trí, có nơi ghi sẵn ngày hoặc nói về hợp đồng",6,5,"HD02, HD03, HD04, HD05, KH03"
+ThoiGianThucHienHopDong,package.contractDuration,khoảng,Tách khỏi thời gian lựa chọn,1,0,KH02
+ThoiGianThuongThao,negotiation.scheduledAt,ngày giờ,Hiển thị theo giờ Việt Nam,1,0,HD01
+ThoiGianToChucLuaChonNhaThau,package.selectionDuration,khoảng,Đối chiếu đơn vị và nhãn KH03,2,0,KH02
+ThuTruongDonVi,dossier.unitHead,chữ,"Chọn theo đơn vị, đóng băng tên hiển thị",2,0,KH01
+ThueGoiThau,payment.taxVnd,VND,"Chốt thuế và quy tắc làm tròn, bỏ giả định 8%",1,0,TV03
+ThuyetMinh,estimate.explanation,đoạn,Nhập tại DT02,1,0,DT02
+TongGiaDuToanGoiThau,sumEstimate(packages),VND tính,Cộng đúng tập gói trong dự toán được tham chiếu,5,0,"DT02, KH02"
+TongGiaTriCacGoiThau,sumPlan(planPackages),VND tính,"Cộng phạm vi kế hoạch, không ngầm lấy tổng dự toán",2,0,"KH02, KH03"
+TongGiaTriCacGoiThauBangChu,moneyWords(planTotal),chữ tính,Sinh từ tổng kế hoạch đã chốt,2,1,"KH02, KH03"
+TuyChonMuaThem,package.purchaseOption,chữ,"Theo từng dòng, cấu hình cách in khi không áp dụng",2,0,"KH02, KH03"

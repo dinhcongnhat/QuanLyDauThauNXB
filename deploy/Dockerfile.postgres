@@ -1,0 +1,19 @@
+FROM postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 AS upstream
+RUN apk upgrade --no-cache \
+    && apk add --no-cache su-exec \
+    && sed -i 's/exec gosu postgres/exec su-exec postgres/' /usr/local/bin/docker-entrypoint.sh \
+    && sed -i 's/exec gosu postgres/exec su-exec postgres/' /usr/local/bin/docker-ensure-initdb.sh \
+    && rm /usr/local/bin/gosu /usr/local/bin/su-exec \
+    && su-exec postgres id -u | grep -qx 70
+
+FROM scratch
+COPY --from=upstream / /
+ENV LANG=en_US.utf8 PG_MAJOR=16 PGDATA=/var/lib/postgresql/data
+VOLUME /var/lib/postgresql/data
+EXPOSE 5432
+STOPSIGNAL SIGINT
+USER postgres
+HEALTHCHECK --interval=5s --timeout=5s --retries=5 \
+    CMD pg_isready -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}"
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["postgres"]

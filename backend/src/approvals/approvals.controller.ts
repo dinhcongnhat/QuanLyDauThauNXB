@@ -114,8 +114,11 @@ export class ApprovalsController {
   }
 
   @Get('outgoing')
-  outgoing(@Request() req: any) {
-    return this.approvalsService.listOutgoing(req.user.sub);
+  outgoing(@Request() req: any, @Query('includeCompleted') includeCompleted?: string) {
+    return this.approvalsService.listOutgoing(
+      req.user.sub,
+      includeCompleted === 'true' || includeCompleted === '1',
+    );
   }
 
   @Get()

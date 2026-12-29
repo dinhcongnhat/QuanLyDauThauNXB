@@ -2,14 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Toaster } from 'react-hot-toast';
 import ServiceWorkerRegistration from '@/components/ServiceWorkerRegistration';
-import { Be_Vietnam_Pro } from 'next/font/google';
-
-const vietnameseFont = Be_Vietnam_Pro({
-  subsets: ['latin', 'vietnamese'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-vietnamese',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: 'QLĐT - Hệ thống Quản lý Đấu thầu',
@@ -28,7 +20,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi" className={vietnameseFont.variable}>
+    <html lang="vi">
       <body className="bg-[#F7F7F8] font-sans text-[#1F2328] antialiased">
         <Toaster
           position="top-right"

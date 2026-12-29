@@ -354,7 +354,7 @@ export class DocumentsService {
           reviews: {
             include: { user: { select: { id: true, name: true, role: true } } },
             orderBy: { createdAt: 'desc' },
-            take: 1,
+            take: 10,
           },
         },
         orderBy: { createdAt: 'desc' },
@@ -500,6 +500,33 @@ export class DocumentsService {
               : 'UPDATE_DRAFT',
       },
     });
+
+    // When a source TT_KHLCNT is edited, propagate updated packages to any editable child QD_KHLCNT
+    if (doc.type === DocType.TT_KHLCNT && normalizedData) {
+      const updatedPackages = normalizedData.packages ?? normalizedData.goiThau;
+      if (Array.isArray(updatedPackages) && updatedPackages.length > 0) {
+        const linkedDecisions = await this.prisma.document.findMany({
+          where: {
+            sourceDocumentId: id,
+            type: DocType.QD_KHLCNT,
+            status: { in: [DocStatus.DRAFT, DocStatus.REJECTED] },
+          },
+          select: { id: true, data: true },
+        });
+        for (const qd of linkedDecisions) {
+          const qdRaw = ((qd.data as Record<string, any>) || {});
+          const syncedQdData = prepareWorkflowTemplateData({
+            ...qdRaw,
+            packages: updatedPackages,
+            goiThau: updatedPackages,
+          });
+          await this.prisma.document.update({
+            where: { id: qd.id },
+            data: { data: syncedQdData },
+          });
+        }
+      }
+    }
 
     return updated;
   }

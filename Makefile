@@ -56,7 +56,7 @@ logs-nginx: ## Show nginx logs
 
 migrate: ## Run Prisma migrations inside container
 	@echo "$(YELLOW)Running migrations...$(RESET)"
-	cd $(shell pwd) && $(SUDO) docker compose exec backend npx prisma migrate deploy
+	cd $(shell pwd) && $(SUDO) docker compose exec backend node node_modules/prisma/build/index.js migrate deploy
 
 seed: ## Run seed inside container
 	@echo "$(YELLOW)Running seed...$(RESET)"

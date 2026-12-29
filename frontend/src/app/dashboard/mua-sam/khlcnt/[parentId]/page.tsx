@@ -1158,6 +1158,13 @@ function EquipmentKHLCNTDetail({
     }));
   };
 
+  const getLatestRejection = (document: Doc | null | undefined) => {
+    if (!document?.reviews?.length) return null;
+    return [...document.reviews]
+      .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .find((r: any) => String(r.action || '').includes('REJECT')) || null;
+  };
+
   const startEditing = (document: Doc) => {
     const normalized = normalizeEquipmentKhlcntData(
       document.data || {},
@@ -1168,6 +1175,7 @@ function EquipmentKHLCNTDetail({
       document.type === 'TT_KHLCNT' ? 'COVER' : 'DOCUMENT',
     );
     setSelectedTTRef(document.sourceDocumentId || '');
+    setSelectedApproverId(document.assignedTo || '');
     if (document.type === 'TT_KHLCNT') setTtData(normalized);
     if (document.type === 'QD_KHLCNT') setQdData(normalized);
   };
@@ -1537,6 +1545,40 @@ function EquipmentKHLCNTDetail({
           </div>
           <div className="grid items-start gap-5 p-3 sm:p-5 xl:grid-cols-[minmax(0,1.08fr)_minmax(420px,0.92fr)] 2xl:gap-6 2xl:p-6 2xl:grid-cols-[minmax(0,1fr)_minmax(520px,0.95fr)]">
             <div className="space-y-6">
+              {editingDoc?.status === 'REJECTED' && (() => {
+                const rejection = getLatestRejection(editingDoc);
+                return (
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+                    <p className="text-sm font-semibold text-red-800">
+                      ⚠️ Hồ sơ bị yêu cầu làm lại
+                      {rejection?.user?.name ? ` bởi ${rejection.user.name}` : ''}
+                    </p>
+                    <p className="mt-1 text-sm text-red-700">
+                      Lý do: {rejection?.comment || 'Không có ghi chú cụ thể'}
+                    </p>
+                  </div>
+                );
+              })()}
+              {showForm === 'QD_KHLCNT' && editingDoc && (selectedTTRef || completedTTs.length > 0) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3">
+                  <p className="text-sm text-blue-900">
+                    Bạn có thể chỉnh sửa trực tiếp các gói thầu bên dưới hoặc đồng bộ lại từ Tờ trình KHLCNT nguồn.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sourceId = selectedTTRef || completedTTs[0]?.id;
+                      if (sourceId) {
+                        selectTTForDecision(sourceId);
+                        toast.success('Đã đồng bộ thông tin gói thầu từ Tờ trình KHLCNT');
+                      }
+                    }}
+                    className="rounded-lg border border-blue-300 bg-white px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100"
+                  >
+                    ↻ Đồng bộ từ Tờ trình
+                  </button>
+                </div>
+              )}
               {showForm === 'QD_KHLCNT' && !editingDoc && (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                   <label className="mb-2 block text-sm font-medium text-slate-900">
@@ -1580,7 +1622,7 @@ function EquipmentKHLCNTDetail({
                   onChange={
                     showForm === 'TT_KHLCNT' ? setTtData : setQdData
                   }
-                  packagesReadOnly={showForm === 'QD_KHLCNT'}
+                  packagesReadOnly={false}
                   projectName={projectName}
                 />
               )}
@@ -1721,6 +1763,14 @@ function EquipmentKHLCNTDetail({
                     >
                       {statusLabels[document.status] || document.status}
                     </span>
+                    {document.status === 'REJECTED' && (() => {
+                      const rej = getLatestRejection(document);
+                      return rej?.comment ? (
+                        <p className="mt-1 max-w-[260px] text-xs text-red-600">
+                          Lý do: {rej.comment}
+                        </p>
+                      ) : null;
+                    })()}
                   </td>
                   <td className="px-4 py-3">
                     <RowActions label={String(document.data?.SoVanBan || document.type)} items={[

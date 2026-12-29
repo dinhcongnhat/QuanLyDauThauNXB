@@ -39,6 +39,7 @@
     "multer": "^2.5.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
+    "prisma": "^5.8.0",
     "reflect-metadata": "^0.2.1",
     "rxjs": "^7.8.1",
     "socket.io": "^4.8.4",
@@ -54,7 +55,6 @@
     "@types/node": "^20.11.0",
     "@types/passport-jwt": "^4.0.1",
     "@types/web-push": "^3.6.4",
-    "prisma": "^5.8.0",
     "ts-node": "^10.9.2",
     "typescript": "^5.3.3"
   },
@@ -64,11 +64,12 @@
   "overrides": {
     "multer": "$multer",
     "qs": "^6.17.2",
-    "ws": "^8.23.2",
+    "ws": "^8.23.4",
     "socket.io": "$socket.io",
     "engine.io": "^6.6.13",
     "@nestjs/cli": {
       "minimatch": "^11.0.12"
-    }
+    },
+    "semver": "^7.8.6"
   }
 }

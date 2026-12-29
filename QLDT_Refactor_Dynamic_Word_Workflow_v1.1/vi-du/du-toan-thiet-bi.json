@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "code": "EQUIPMENT_ESTIMATE",
+  "state": "DRAFT",
+  "purpose": "Minh họa cấu hình, cần ánh xạ ID và thử ghép phụ lục trước khi phát hành",
+  "workspace": "OWNER",
+  "entry": "SLIP",
+  "providers": [
+    "project",
+    "estimate",
+    "document",
+    "packages",
+    "computed"
+  ],
+  "computed": {
+    "packageNames": {
+      "fn": "join",
+      "collection": "packages",
+      "field": "name",
+      "separator": ", "
+    },
+    "totalVnd": {
+      "fn": "sum",
+      "collection": "packages",
+      "field": "estimatedVnd"
+    }
+  },
+  "templates": {
+    "DT01": {
+      "sourceSha256": "3ba72e14bbd612ee1fcfe6a2b71dda955816447c712910ac8fe607ab758e2a48",
+      "bindings": {
+        "TenCacGoiThau": "computed.packageNames",
+        "TenDuAn": "project.name"
+      }
+    },
+    "DT02": {
+      "sourceSha256": "2b4313a65e57156cbb6a0dc68774fc155a5036490e750fa2dc64b5ffa02a8b7c",
+      "bindings": {
+        "CanCu": "estimate.legalRefs",
+        "FileKhaiToanDinhKem": "estimate.annexVersionId",
+        "GhiChu": "row.note",
+        "GiaDuToanGoiThau": "row.estimatedVnd",
+        "MucTieuQuyMo": "estimate.scope",
+        "NamThucHien": "estimate.year",
+        "NgayBanHanh": "document.issuedOn",
+        "NguonVon": "estimate.funding",
+        "TenCacGoiThau": "computed.packageNames",
+        "TenDuAn": "project.name",
+        "TenGoiThau": "row.name",
+        "ThuyetMinh": "estimate.explanation",
+        "TongGiaDuToanGoiThau": "computed.totalVnd"
+      },
+      "repeat": [
+        {
+          "collection": "packages",
+          "kind": "tableRow",
+          "anchor": "T2/R2",
+          "numberCell": 1
+        },
+        {
+          "collection": "packages",
+          "kind": "paragraph",
+          "anchor": "DT02-018"
+        }
+      ]
+    },
+    "DT03": {
+      "sourceSha256": "dc590976cc2a5429d5e6cb77e976aee5ddadca83275040e9824449359595e6f5",
+      "bindings": {
+        "CanCu": "estimate.legalRefs",
+        "FileKhaiToanDinhKem": "estimate.annexVersionId",
+        "NgayBanHanh": "document.issuedOn",
+        "SoVanBan": "document.number",
+        "TenCacGoiThau": "computed.packageNames",
+        "TenDuAn": "project.name"
+      }
+    }
+  },
+  "bundle": [
+    {
+      "code": "DT01",
+      "required": true
+    },
+    {
+      "code": "DT02",
+      "required": true
+    },
+    {
+      "code": "DT03",
+      "required": true
+    },
+    {
+      "code": "ANNEX",
+      "required": true
+    }
+  ],
+  "approvalRoute": "VIA_REVIEW",
+  "steps": [
+    {
+      "key": "SLIP",
+      "type": "FORM",
+      "assigneeRole": "AUTHOR",
+      "components": [
+        "DT01"
+      ],
+      "transitions": {
+        "COMPLETE": "PROPOSAL"
+      }
+    },
+    {
+      "key": "PROPOSAL",
+      "type": "FORM",
+      "assigneeRole": "AUTHOR",
+      "components": [
+        "DT02",
+        "ANNEX"
+      ],
+      "transitions": {
+        "COMPLETE": "DECISION"
+      }
+    },
+    {
+      "key": "DECISION",
+      "type": "FORM",
+      "assigneeRole": "AUTHOR",
+      "components": [
+        "DT03"
+      ],
+      "transitions": {
+        "SUBMIT": "REVIEW"
+      }
+    },
+    {
+      "key": "REVIEW",
+      "type": "REVIEW",
+      "assigneeRole": "REVIEWER",
+      "components": [],
+      "transitions": {
+        "FORWARD": "FINAL",
+        "RETURN": "FIX",
+        "RECALL": "FIX"
+      }
+    },
+    {
+      "key": "FINAL",
+      "type": "APPROVAL",
+      "assigneeRole": "APPROVER",
+      "components": [],
+      "transitions": {
+        "FINAL_APPROVE": "DONE",
+        "REJECT": "REVIEW",
+        "RECALL": "FIX"
+      }
+    },
+    {
+      "key": "FIX",
+      "type": "CORRECTION",
+      "assigneeRole": "AUTHOR",
+      "components": [],
+      "transitions": {
+        "RESUBMIT": "REVIEW"
+      }
+    },
+    {
+      "key": "DONE",
+      "type": "END",
+      "assigneeRole": null,
+      "components": [],
+      "transitions": {}
+    }
+  ],
+  "formatters": {
+    "NgayBanHanh": "viLongDate",
+    "GiaDuToanGoiThau": "viInteger",
+    "TongGiaDuToanGoiThau": "viInteger",
+    "CanCu": "citationList",
+    "FileKhaiToanDinhKem": "annexBlock"
+  },
+  "policy": {
+    "RECALL": {
+      "actor": "AUTHOR",
+      "if": "notFinalized"
+    },
+    "REJECT": {
+      "reasonRequired": true,
+      "nextAction": "RETURN"
+    },
+    "RETURN": {
+      "reasonRequired": true
+    },
+    "SUBMIT": {
+      "requireValidBundle": true
+    },
+    "RESUBMIT": {
+      "requireValidBundle": true,
+      "newRound": true
+    },
+    "FINAL_APPROVE": {
+      "denySelfApproval": true,
+      "requireValidBundle": true
+    },
+    "onApproved": "ESTIMATE_APPROVED"
+  }
+}

@@ -20,6 +20,15 @@ export function RowActions({ label, items }: {
 
   if (!actions.length) return null;
 
+  const positionPanel = (button: HTMLButtonElement) => {
+    if (!panel.current) return;
+    const bounds = button.getBoundingClientRect();
+    const height = Math.min(actions.length * 36 + 10, window.innerHeight - 16);
+    const fitsBelow = bounds.bottom + height + 8 <= window.innerHeight;
+    panel.current.style.left = `${Math.max(8, bounds.right - 208)}px`;
+    panel.current.style.top = `${fitsBelow ? bounds.bottom + 4 : Math.max(8, bounds.top - height - 4)}px`;
+  };
+
   return (
     <>
       <button
@@ -29,12 +38,15 @@ export function RowActions({ label, items }: {
         className="inline-flex size-9 items-center justify-center rounded-md border bg-white text-slate-700 hover:bg-slate-100"
         onClick={event => {
           event.stopPropagation();
-          if (!panel.current) return;
-          const bounds = event.currentTarget.getBoundingClientRect();
-          const height = Math.min(actions.length * 36 + 10, window.innerHeight - 16);
-          const fitsBelow = bounds.bottom + height + 8 <= window.innerHeight;
-          panel.current.style.left = `${Math.max(8, bounds.right - 208)}px`;
-          panel.current.style.top = `${fitsBelow ? bounds.bottom + 4 : Math.max(8, bounds.top - height - 4)}px`;
+          positionPanel(event.currentTarget);
+        }}
+        onKeyDown={event => {
+          if (event.key === ' ' || event.key === 'Spacebar') {
+            event.preventDefault();
+            event.stopPropagation();
+            positionPanel(event.currentTarget);
+            panel.current?.togglePopover();
+          }
         }}
       >
         <Ellipsis size={18} aria-hidden="true" />
