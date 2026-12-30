@@ -107,9 +107,13 @@ enum ChatAttachmentKind {
 
 // ====================== DatSach / Thầu Sách ======================
 
+/// THAU_THIET_BI là luồng "Gói thầu trên 100 triệu" (từ 100 triệu trở lên).
+/// DUOI_100TR là luồng "Gói thầu dưới 100 triệu", chạy trên bộ quy trình cấu hình.
+/// THAU_SACH chỉ còn để đọc dự án cũ, không tạo mới.
 enum ProcurementType {
   THAU_THIET_BI
   THAU_SACH
+  DUOI_100TR
 }
 
 enum ProjectStatus {
@@ -152,6 +156,8 @@ model Project {
   messageReads         ProjectMessageRead[]
   messageAttachments   ProjectMessageAttachment[]
   approvalDossiers     ApprovalDossier[]
+  workflowCases        WfCase[]
+  workflowVariants     WfWorkflow[]
 
   @@map("projects")
 }
@@ -969,4 +975,437 @@ model SecurityAuditLog {
   @@index([action])
   @@index([targetAccount])
   @@map("security_audit_logs")
+}
+
+// Nhật ký thao tác trên máy chủ. Không lưu nội dung biểu mẫu, chỉ lưu tên trường.
+model OperationLog {
+  id         BigInt   @id @default(autoincrement())
+  userId     String?  @map("user_id")
+  method     String
+  path       String
+  route      String?
+  objectId   String?  @map("object_id")
+  status     Int
+  durationMs Int      @map("duration_ms")
+  sourceIp   String?  @map("source_ip")
+  userAgent  String?  @map("user_agent")
+  message    String?
+  details    Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([objectId])
+  @@map("operation_logs")
+}
+
+// Một dòng cho mỗi tệp trong kho hoặc mỗi văn bản biểu mẫu đã dò. Chỉ lưu mẫu đã che, không lưu dữ liệu tìm thấy.
+model DlpItem {
+  id           String    @id @default(uuid())
+  key          String    @unique
+  source       String
+  name         String
+  projectId    String?   @map("project_id")
+  ownerId      String?   @map("owner_id")
+  refs         String[]  @default([])
+  version      String
+  rulesVersion String    @map("rules_version")
+  size         Int       @default(0)
+  level        Int       @default(0)
+  findings     Json      @default("[]")
+  note         String?
+  status       String    @default("NEW")
+  reviewedBy   String?   @map("reviewed_by")
+  reviewedAt   DateTime? @map("reviewed_at")
+  reviewNote   String?   @map("review_note")
+  missingAt    DateTime? @map("missing_at")
+  scannedAt    DateTime  @default(now()) @map("scanned_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([level, scannedAt(sort: Desc)])
+  @@index([refs], type: Gin)
+  @@map("dlp_items")
+}
+
+model DlpScan {
+  id         String    @id @default(uuid())
+  trigger    String
+  status     String    @default("RUNNING")
+  startedBy  String?   @map("started_by")
+  total      Int       @default(0)
+  scanned    Int       @default(0)
+  skipped    Int       @default(0)
+  flagged    Int       @default(0)
+  failed     Int       @default(0)
+  error      String?
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+
+  @@index([startedAt(sort: Desc)])
+  @@map("dlp_scans")
+}
+
+/// Mẫu có regex là mẫu quản trị viên thêm; không có regex là tắt hoặc đổi mức mẫu gốc của máy dò.
+model DlpRule {
+  code      String   @id
+  label     String
+  level     Int      @default(1)
+  regex     String?
+  enabled   Boolean  @default(true)
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @default(now()) @map("updated_at")
+
+  @@map("dlp_rules")
+}
+
+// ====================== Quy trình động ======================
+// Chỉ thêm bảng mới. Các ràng buộc bất biến và chỉ mục từng phần nằm trong SQL
+// của migration vì Prisma không mô tả được.
+
+model WfTemplate {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  title     String
+  retired   Boolean  @default(false)
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  versions WfTemplateVersion[]
+
+  @@map("wf_templates")
+}
+
+model WfTemplateVersion {
+  id         String   @id @default(uuid())
+  templateId String   @map("template_id")
+  version    Int
+  fileName   String   @map("file_name")
+  objectPath String   @unique @map("object_path")
+  sha256     String
+  size       Int
+  analysis   Json
+  origin     String   @default("UPLOAD")
+  note       String?
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  template WfTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+
+  @@unique([templateId, version])
+  @@unique([templateId, sha256])
+  @@index([sha256])
+  @@map("wf_template_versions")
+}
+
+model WfField {
+  id         String   @id
+  key        String   @unique
+  version    Int      @default(1)
+  definition Json
+  retired    Boolean  @default(false)
+  updatedBy  String   @map("updated_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("wf_fields")
+}
+
+model WfWorkflow {
+  id            String   @id @default(uuid())
+  workspace     String
+  code          String
+  caseType      String   @map("case_type")
+  projectId     String?  @map("project_id")
+  baseReleaseId String?  @map("base_release_id")
+  draft         Json
+  draftRevision Int      @default(1) @map("draft_revision")
+  retired       Boolean  @default(false)
+  createdBy     String   @map("created_by")
+  updatedBy     String   @map("updated_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  project     Project?    @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  baseRelease WfRelease?  @relation("WfWorkflowBase", fields: [baseReleaseId], references: [id], onDelete: Restrict)
+  releases    WfRelease[] @relation("WfWorkflowReleases")
+
+  @@unique([workspace, code])
+  @@index([caseType])
+  @@index([projectId])
+  @@map("wf_workflows")
+}
+
+model WfRelease {
+  id            String   @id @default(uuid())
+  workflowId    String   @map("workflow_id")
+  version       Int
+  manifest      Json
+  hash          String
+  note          String
+  draftRevision Int      @map("draft_revision")
+  publishedBy   String   @map("published_by")
+  publishedAt   DateTime @default(now()) @map("published_at")
+
+  workflow    WfWorkflow     @relation("WfWorkflowReleases", fields: [workflowId], references: [id], onDelete: Restrict)
+  variants    WfWorkflow[]   @relation("WfWorkflowBase")
+  activations WfActivation[]
+  cases       WfCase[]
+
+  @@unique([workflowId, version])
+  @@map("wf_releases")
+}
+
+model WfActivation {
+  id            String    @id @default(uuid())
+  workspace     String
+  caseType      String    @map("case_type")
+  scopeKind     String    @map("scope_kind")
+  scopeKey      String    @map("scope_key")
+  releaseId     String    @map("release_id")
+  exclusive     Boolean   @default(false)
+  effectiveFrom DateTime  @map("effective_from")
+  effectiveTo   DateTime? @map("effective_to")
+  reason        String
+  createdBy     String    @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  endedBy       String?   @map("ended_by")
+  endedAt       DateTime? @map("ended_at")
+
+  release WfRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+
+  @@index([workspace, caseType, scopeKind, scopeKey])
+  @@map("wf_activations")
+}
+
+model WfFlag {
+  id        String   @id @default(uuid())
+  workspace String
+  name      String
+  scopeKey  String   @map("scope_key")
+  caseType  String   @map("case_type")
+  enabled   Boolean  @default(false)
+  reason    String
+  updatedBy String   @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([workspace, name, scopeKey, caseType])
+  @@map("wf_flags")
+}
+
+model WfCase {
+  id           String    @id @default(uuid())
+  workspace    String
+  caseType     String    @map("case_type")
+  releaseId    String    @map("release_id")
+  projectId    String?   @map("project_id")
+  parentId     String?   @map("parent_id")
+  adjustsId    String?   @map("adjusts_id")
+  title        String
+  sourceType   String?   @map("source_type")
+  sourceId     String?   @map("source_id")
+  sourceRow    String?   @map("source_row")
+  cycle        Int       @default(1)
+  attempt      Int       @default(1)
+  openKey      String?   @unique @map("open_key")
+  source       Json?
+  author       Json
+  data         Json      @default("{}")
+  provenance   Json      @default("{}")
+  completed    Json      @default("[]")
+  currentStep  String?   @map("current_step")
+  status       String    @default("IN_PROGRESS")
+  outcome      String?
+  lockVersion  Int       @default(1) @map("lock_version")
+  dataRevision Int       @default(1) @map("data_revision")
+  createdBy    String    @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  finishedAt   DateTime? @map("finished_at")
+
+  release   WfRelease        @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  project   Project?         @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  parent    WfCase?          @relation("WfCaseChildren", fields: [parentId], references: [id], onDelete: Restrict)
+  children  WfCase[]         @relation("WfCaseChildren")
+  adjusts   WfCase?          @relation("WfCaseAdjustments", fields: [adjustsId], references: [id], onDelete: Restrict)
+  adjusted  WfCase[]         @relation("WfCaseAdjustments")
+  revisions WfCaseRevision[]
+  artifacts WfArtifact[]
+  bundles   WfBundle[]
+  tasks     WfTask[]
+  events    WfEvent[]
+  links     WfLegacyLink[]
+
+  @@index([projectId, caseType])
+  @@index([createdBy, status])
+  @@index([sourceType, sourceId])
+  @@index([releaseId])
+  @@map("wf_cases")
+}
+
+model WfCaseRevision {
+  id         String   @id @default(uuid())
+  caseId     String   @map("case_id")
+  revision   Int
+  stepKey    String?  @map("step_key")
+  data       Json
+  provenance Json
+  releaseId  String   @map("release_id")
+  reason     String?
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  case WfCase @relation(fields: [caseId], references: [id], onDelete: Restrict)
+
+  @@unique([caseId, revision])
+  @@map("wf_case_revisions")
+}
+
+model WfArtifact {
+  id                String    @id @default(uuid())
+  caseId            String    @map("case_id")
+  stepKey           String    @map("step_key")
+  code              String
+  kind              String
+  title             String
+  revision          Int
+  fileName          String    @map("file_name")
+  mime              String
+  size              Int
+  objectPath        String    @unique @map("object_path")
+  sha256            String
+  templateVersionId String?   @map("template_version_id")
+  dataRevision      Int       @map("data_revision")
+  inputHash         String?   @map("input_hash")
+  meta              Json?
+  createdBy         String    @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  supersededAt      DateTime? @map("superseded_at")
+
+  case WfCase @relation(fields: [caseId], references: [id], onDelete: Restrict)
+
+  @@unique([caseId, code, revision])
+  @@index([caseId, supersededAt])
+  @@map("wf_artifacts")
+}
+
+model WfBundle {
+  id           String   @id @default(uuid())
+  caseId       String   @map("case_id")
+  revision     Int
+  dataRevision Int      @map("data_revision")
+  items        Json
+  hash         String
+  submittedBy  String   @map("submitted_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  case  WfCase   @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  tasks WfTask[]
+
+  @@unique([caseId, revision])
+  @@map("wf_bundles")
+}
+
+model WfTask {
+  id          String    @id @default(uuid())
+  caseId      String    @map("case_id")
+  bundleId    String    @map("bundle_id")
+  stepKey     String    @map("step_key")
+  kind        String
+  permission  String?
+  assigneeId  String    @map("assignee_id")
+  senderId    String    @map("sender_id")
+  afterReject Boolean   @default(false) @map("after_reject")
+  status      String    @default("PENDING")
+  decision    String?
+  comment     String?
+  decidedBy   String?   @map("decided_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  decidedAt   DateTime? @map("decided_at")
+
+  case   WfCase   @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  bundle WfBundle @relation(fields: [bundleId], references: [id], onDelete: Restrict)
+
+  @@index([assigneeId, status])
+  @@index([caseId, status])
+  @@map("wf_tasks")
+}
+
+model WfEvent {
+  id            BigInt   @id @default(autoincrement())
+  caseId        String   @map("case_id")
+  action        String
+  stepKey       String?  @map("step_key")
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  actorId       String   @map("actor_id")
+  actorName     String   @map("actor_name")
+  reason        String?
+  payload       Json?
+  correlationId String?  @map("correlation_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  case WfCase @relation(fields: [caseId], references: [id], onDelete: Restrict)
+
+  @@index([caseId, id])
+  @@map("wf_events")
+}
+
+model WfConfigEvent {
+  id        BigInt   @id @default(autoincrement())
+  action    String
+  target    String
+  targetId  String   @map("target_id")
+  before    Json?
+  after     Json?
+  reason    String?
+  actorId   String   @map("actor_id")
+  actorName String   @map("actor_name")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([target, targetId])
+  @@map("wf_config_events")
+}
+
+model WfOutbox {
+  id          String    @id @default(uuid())
+  dedupeKey   String    @unique @map("dedupe_key")
+  kind        String
+  payload     Json
+  attempts    Int       @default(0)
+  availableAt DateTime  @default(now()) @map("available_at")
+  processedAt DateTime? @map("processed_at")
+  lastError   String?   @map("last_error")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([processedAt, availableAt])
+  @@map("wf_outbox")
+}
+
+model WfCommand {
+  id          String   @id @default(uuid())
+  actorId     String   @map("actor_id")
+  resource    String
+  key         String
+  requestHash String   @map("request_hash")
+  response    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([actorId, resource, key])
+  @@index([createdAt])
+  @@map("wf_commands")
+}
+
+model WfLegacyLink {
+  id         String   @id @default(uuid())
+  caseId     String   @map("case_id")
+  legacyType String   @map("legacy_type")
+  legacyId   String   @map("legacy_id")
+  artifactId String?  @map("artifact_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  case WfCase @relation(fields: [caseId], references: [id], onDelete: Restrict)
+
+  @@unique([legacyType, legacyId])
+  @@index([caseId])
+  @@map("wf_legacy_links")
 }

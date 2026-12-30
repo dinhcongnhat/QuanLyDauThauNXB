@@ -1,6 +1,12 @@
-import { FileSearch2, LibraryBig, ShieldCheck, UsersRound } from 'lucide-react';
+import { FileSearch2, LibraryBig, Radar, ScrollText, ShieldCheck, UsersRound, Workflow } from 'lucide-react';
 
 export const adminNavigation = [
+  {
+    href: '/dashboard/quan-ly/quy-trinh',
+    label: 'Mẫu và quy trình',
+    description: 'Sửa mẫu Word, bước, ô nhập và tệp đính kèm của gói thầu dưới và trên 100 triệu.',
+    icon: Workflow,
+  },
   {
     href: '/dashboard/quan-ly/nguoi-dung',
     label: 'Quản lý người dùng',
@@ -12,6 +18,18 @@ export const adminNavigation = [
     label: 'Quản lý phân quyền',
     description: 'Kiểm tra và điều chỉnh quyền truy cập của người dùng.',
     icon: ShieldCheck,
+  },
+  {
+    href: '/dashboard/quan-ly/giam-sat-an-ninh',
+    label: 'Giám sát an ninh',
+    description: 'Xem cảnh báo từ Wazuh và tệp có dữ liệu nhạy cảm do OpenDLP tìm thấy.',
+    icon: Radar,
+  },
+  {
+    href: '/dashboard/quan-ly/nhat-ky-van-hanh',
+    label: 'Nhật ký vận hành',
+    description: 'Đọc mọi thao tác trên hồ sơ, phê duyệt, cấu hình và lỗi hệ thống.',
+    icon: ScrollText,
   },
   {
     href: '/dashboard/quan-ly/nhat-ky-bao-mat',

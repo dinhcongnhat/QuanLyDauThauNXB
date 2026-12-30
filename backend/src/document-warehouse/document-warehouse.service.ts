@@ -2,10 +2,13 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
+import { DocumentAccess, Reader } from '../auth/document-access';
 import { PrismaService } from '../prisma/prisma.service';
+import { WorkflowAccess } from '../workflow-engine/services/access.service';
 import { isAttachmentOnlyStep } from '../contractor-selection/lcnt-docx-generator';
 
 export const WAREHOUSE_TAGS = [
+  'DUOI_100TR',
   'DAT_SACH',
   'DU_TOAN',
   'KHLCNT',
@@ -25,6 +28,7 @@ export interface WarehouseItem {
     | 'DAT_SACH_QD'
     | 'LCNT_STEP'
     | 'PAYMENT_STEP'
+    | 'WORKFLOW_FILE'
     | 'ATTACHMENT';
   sourceId: string;
   tag: WarehouseTag;
@@ -40,7 +44,7 @@ export interface WarehouseItem {
   fileName?: string;
 }
 
-const DOCUMENT_TITLES: Record<string, string> = {
+export const DOCUMENT_TITLES: Record<string, string> = {
   TT_DUTOAN: 'Tờ trình phê duyệt dự toán',
   QD_DUTOAN: 'Quyết định phê duyệt dự toán',
   TT_KHLCNT: 'Tờ trình phê duyệt kế hoạch lựa chọn nhà thầu',
@@ -206,7 +210,7 @@ function attachmentEntries(data: unknown, fallbackPath?: string | null) {
 
 @Injectable()
 export class DocumentWarehouseService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly cases: WorkflowAccess) {}
 
   async search(
     userId: string,
@@ -236,24 +240,17 @@ export class DocumentWarehouseService {
       query.projectId &&
       !projects.some((project) => project.id === query.projectId)
     ) {
-      throw new ForbiddenException('Bạn không có quyền xem kho văn bản của dự án này');
+      throw new ForbiddenException('Bạn không có quyền xem hồ sơ của dự án này');
     }
 
-    const allowedProjectIds = projects.map((project) => project.id);
-    const sourceWhere: any = query.projectId
-      ? { projectId: query.projectId }
-      : isAdmin
-        ? {}
-        : {
-            OR: [
-              { projectId: { in: allowedProjectIds } },
-              { projectId: null, createdBy: userId },
-            ],
-          };
+    // Dự án thì thấy theo thành viên, còn văn bản bên trong theo quy tắc đọc chung.
+    const reads = new DocumentAccess(this.prisma);
+    const who: Reader = await reads.reader(userId);
+    const scope = query.projectId ? { projectId: query.projectId } : {};
 
     const [documents, datSachProjects, selections, payments] = await Promise.all([
       this.prisma.document.findMany({
-        where: sourceWhere,
+        where: { ...scope, AND: [reads.documents(who)] },
         include: {
           project: {
             select: { id: true, tenDuAn: true, procurementType: true },
@@ -261,24 +258,24 @@ export class DocumentWarehouseService {
         },
       }),
       this.prisma.datSachProject.findMany({
-        where: sourceWhere,
+        where: { ...scope, AND: [reads.anyBook(who)] },
         include: {
           project: {
             select: { id: true, tenDuAn: true, procurementType: true },
           },
-          gdnDocuments: true,
-          pcdiDocuments: true,
+          gdnDocuments: { where: reads.bookRequests(who) },
+          pcdiDocuments: { where: reads.bookPrints(who) },
         },
       }),
       this.prisma.contractorSelection.findMany({
-        where: sourceWhere,
+        where: { ...scope, AND: [reads.selections(who)] },
         include: {
           project: { select: { id: true, tenDuAn: true } },
           steps: true,
         },
       }),
       this.prisma.payment.findMany({
-        where: sourceWhere,
+        where: { ...scope, AND: [reads.payments(who)] },
         include: {
           project: { select: { id: true, tenDuAn: true } },
           contractorSelection: {
@@ -331,6 +328,7 @@ export class DocumentWarehouseService {
       }
     });
 
+    const wholeBooks = new Set((await this.prisma.datSachProject.findMany({ where: { AND: [{ id: { in: datSachProjects.map((item) => item.id) } }, reads.books(who)] }, select: { id: true } })).map((item) => item.id));
     datSachProjects.forEach((project) => {
       const projectName = project.project?.tenDuAn || project.tenDuAn;
       const base = {
@@ -366,7 +364,7 @@ export class DocumentWarehouseService {
           updatedAt: document.updatedAt.toISOString(),
         }, document.data);
       });
-      if (hasData(project.qdData)) {
+      if (wholeBooks.has(project.id) && hasData(project.qdData)) {
         add({
           ...base,
           id: `dat-sach-qd:${project.id}`,
@@ -462,12 +460,69 @@ export class DocumentWarehouseService {
       });
     });
 
+    // Văn bản đã ghi sang bảng tài liệu thì chỉ hiện một lần, theo liên kết của hồ sơ.
+    const workflowFiles = await this.prisma.wfArtifact.findMany({
+      where: {
+        supersededAt: null,
+        case: {
+          status: { not: 'CANCELLED' },
+          workspace: 'INVESTOR',
+          projectId: query.projectId || { not: null },
+          AND: [await this.cases.caseScope(await this.cases.actor(userId))],
+        },
+      },
+      include: {
+        case: {
+          select: {
+            id: true, title: true, status: true, caseType: true, projectId: true, source: true, data: true,
+            project: { select: { tenDuAn: true } },
+            release: { select: { manifest: true } },
+          },
+        },
+      },
+    });
+    const linkedFiles = new Set((await this.prisma.wfLegacyLink.findMany({
+      where: { artifactId: { in: workflowFiles.map((file) => file.id) } },
+      select: { artifactId: true },
+    })).map((link) => link.artifactId));
+    workflowFiles.filter((file) => !linkedFiles.has(file.id)).forEach((file) => {
+      const caseType = file.case.caseType;
+      const definition = (file.case.release.manifest as any).documents?.[file.code];
+      const number = definition?.numberField ? asRecord(file.case.data)[definition.numberField] : '';
+      add({
+        id: `workflow:${file.id}`,
+        sourceType: 'WORKFLOW_FILE',
+        sourceId: file.id,
+        tag: caseType === 'SHORT' ? 'DUOI_100TR' : caseType === 'BOOK' ? 'DAT_SACH' : caseType === 'ESTIMATE' ? 'DU_TOAN' : caseType === 'PLAN' ? 'KHLCNT' : caseType.startsWith('PAYMENT') ? 'THANH_TOAN' : 'LCNT',
+        title: file.kind === 'RENDERED' ? file.title : `${file.title}: ${file.fileName}`,
+        documentNumber: String(number || ''),
+        projectId: file.case.projectId,
+        projectName: file.case.project?.tenDuAn || 'Chưa gán dự án',
+        packageName: String(caseType === 'SHORT' ? file.case.title : (file.case.source as any)?.source?.row?.ten || (file.case.source as any)?.source?.tenGoi || ''),
+        status: ({ COMPLETED: 'APPROVED', IN_REVIEW: 'PENDING_APPROVAL', REWORK: 'REWORK', DRAFT: 'DRAFT' } as Record<string, string>)[file.case.status] || 'IN_PROGRESS',
+        updatedAt: file.createdAt.toISOString(),
+        openHref: caseType === 'SHORT' ? `/dashboard/mua-sam/duoi-100tr/${file.case.id}` : `/dashboard/ho-so-quy-trinh/${file.case.id}`,
+        fileName: file.fileName,
+      });
+    });
+
     const normalizedQuery = normalizeSearch(query.q);
     const queryFiltered = normalizedQuery
       ? indexed.filter(({ item, rawData }) =>
           searchableText(item, rawData).includes(normalizedQuery),
         )
       : indexed;
+    // Số văn bản theo dự án, để trang mở đầu bằng danh sách dự án.
+    const perProject = new Map<string, { files: number; pending: number; updatedAt: string }>();
+    queryFiltered.forEach(({ item }) => {
+      if (!item.projectId) return;
+      const old = perProject.get(item.projectId) || { files: 0, pending: 0, updatedAt: '' };
+      perProject.set(item.projectId, {
+        files: old.files + 1,
+        pending: old.pending + (item.status.startsWith('PENDING') || item.status === 'REWORK' || item.status === 'REJECTED' ? 1 : 0),
+        updatedAt: item.updatedAt > old.updatedAt ? item.updatedAt : old.updatedAt,
+      });
+    });
     const stats = Object.fromEntries(
       WAREHOUSE_TAGS.map((tag) => [
         tag,
@@ -484,13 +539,13 @@ export class DocumentWarehouseService {
       .map(({ item }) => item)
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
     const page = Math.max(1, Number(query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
+    const limit = Math.min(500, Math.max(1, Number(query.limit) || 20));
     const total = sorted.length;
 
     return {
       items: sorted.slice((page - 1) * limit, page * limit),
       stats,
-      projects,
+      projects: projects.map((project) => ({ ...project, ...(perProject.get(project.id) || { files: 0, pending: 0, updatedAt: '' }) })),
       pagination: {
         page,
         limit,

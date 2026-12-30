@@ -131,14 +131,14 @@ function ThietBiKHLcntPageInner() {
           Phê duyệt KHLCNT
         </h1>
         <p className="mt-1 text-sm text-gray-500">
-          Thầu Thiết Bị — chọn Quyết định dự toán đã duyệt để kế thừa
+          Gói thầu trên 100 triệu. Chọn Quyết định dự toán đã duyệt để kế thừa
           toàn bộ gói thầu và căn cứ pháp lý.
         </p>
       </div>
 
       <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
         <label className="mb-2 block text-sm font-medium text-slate-900">
-          Dự án Thầu Thiết Bị
+          Dự án
         </label>
         <select
           value={selectedProject}

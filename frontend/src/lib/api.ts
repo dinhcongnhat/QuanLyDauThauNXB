@@ -1,4 +1,5 @@
-import { DynamicRole, Permission, RoleWithPermissions, SecurityAuditLog, User } from './types';
+import type { LiveDocument } from '@/components/LivePreview';
+import { DynamicRole, Permission, ProjectRecord, RoleWithPermissions, SecurityAuditLog, User } from './types';
 
 const API_BASE = '/api';
 const pendingReads = new Map<string, Promise<unknown>>();
@@ -64,11 +65,17 @@ async function fetchJson<T>(url: string, options: RequestInit, token: string | n
       mfaRequired?: boolean;
       retryAfter?: number;
       status?: number;
+      issues?: any[];
+      fieldKey?: string;
+      details?: any;
     };
     err.code = error.code;
     err.mfaRequired = Boolean(error.mfaRequired);
     err.retryAfter = error.retryAfter;
     err.status = res.status;
+    err.issues = error.issues;
+    err.fieldKey = error.fieldKey;
+    err.details = error.details;
     throw err;
   }
 
@@ -94,6 +101,13 @@ export const api = {
     }),
   deleteProject: (id: string) =>
     request<any>(`/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getProjectRecords: (id: string) =>
+    request<ProjectRecord[]>(`/projects/${encodeURIComponent(id)}/records`),
+  /** Số hồ sơ của người khác theo giai đoạn, không kèm nội dung. */
+  getHiddenRecords: (id: string) =>
+    request<Record<ProjectRecord['stage'], number>>(`/projects/${encodeURIComponent(id)}/records/hidden`),
+  deleteProjectRecord: (id: string, kind: string, recordId: string) =>
+    request<any>(`/projects/${encodeURIComponent(id)}/records/${encodeURIComponent(kind)}/${encodeURIComponent(recordId)}`, { method: 'DELETE' }),
   getProjectStats: () => request<any>('/projects/stats'),
 
   getDocumentWarehouse: (params: {
@@ -594,6 +608,14 @@ export const api = {
     return response.arrayBuffer();
   },
 
+  /** Nội dung văn bản kèm vị trí từng trường, dựng lại mỗi lần gõ. */
+  previewDocumentLive: (type: string, data: Record<string, any>) =>
+    request<LiveDocument>('/documents/preview-live', { method: 'POST', body: JSON.stringify({ type, data }) }),
+  previewLCNTStepLive: (stepId: string, data: Record<string, any>) =>
+    request<LiveDocument>(`/contractor-selection/step/${encodeURIComponent(stepId)}/preview-live`, { method: 'POST', body: JSON.stringify({ data }) }),
+  previewPaymentStepLive: (stepId: string, data: Record<string, any>) =>
+    request<LiveDocument>(`/payment/step/${encodeURIComponent(stepId)}/preview-live`, { method: 'POST', body: JSON.stringify({ data }) }),
+
   previewDocumentPdf: async (type: string, data: Record<string, any>) => {
     const token =
       typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -656,7 +678,7 @@ export const api = {
     projectId?: string,
     page = 1,
     limit = 100,
-    procurementType?: 'THAU_SACH' | 'THAU_THIET_BI',
+    procurementType?: 'THAU_SACH' | 'THAU_THIET_BI' | 'DUOI_100TR',
   ) =>
     request<any[]>(
       `/documents/by-type?types=${encodeURIComponent(types.join(','))}` +
@@ -1315,9 +1337,9 @@ export const api = {
       includeInactive ? '/rbac/roles?includeInactive=true' : '/rbac/roles',
     ),
   getRole: (id: string) => request<RoleWithPermissions>(`/rbac/roles/${id}`),
-  createRole: (data: { name: string; displayName: string; description?: string; priority?: number }) =>
+  createRole: (data: { name: string; displayName: string; description?: string }) =>
     request<DynamicRole>('/rbac/roles', { method: 'POST', body: JSON.stringify(data) }),
-  updateRole: (id: string, data: { displayName?: string; description?: string; priority?: number; isActive?: boolean }) =>
+  updateRole: (id: string, data: { displayName?: string; description?: string; isActive?: boolean }) =>
     request<DynamicRole>(`/rbac/roles/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteRole: (id: string) => request<any>(`/rbac/roles/${id}`, { method: 'DELETE' }),
   getRoleUsers: (roleId: string) => request<any[]>(`/rbac/roles/${roleId}/users`),

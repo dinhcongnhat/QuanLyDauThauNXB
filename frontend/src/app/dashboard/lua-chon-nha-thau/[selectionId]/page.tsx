@@ -1,11 +1,14 @@
 'use client';
 
+import { fill } from '@/components/LivePreview';
+import { WorkflowDocxPreview } from '@/components/WorkflowDocxPreview';
 import { AttachmentPreview } from '@/components/AttachmentPreview';
 
 import { displayDate } from '@/lib/display-date';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useUnsavedInput } from '@/lib/use-unsaved-input';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
 import { useRecallApproval } from '@/lib/use-recall-approval';
@@ -22,7 +25,7 @@ import {
   getLCNTTemplateFieldKeys,
   isBlankWorkflowValue,
   mergeTemplateFields,
-  normalizeLegalBasisValue,
+  editableLegalBasis,
   normalizeWorkflowAttachments,
   pickWorkflowFormData,
 } from '@/lib/workflow-template-api';
@@ -83,6 +86,7 @@ export default function LCNTProcessDetailPage() {
 
   const [selection, setSelection] = useState<ContractorSelection | null>(null);
   const recall = useRecallApproval(selection?.steps?.filter(step => step.approvalStatus === 'PENDING_APPROVAL').map(step => step.id).join(',') || '');
+  const unsaved = useUnsavedInput();
   const [loading, setLoading] = useState(true);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -153,11 +157,29 @@ export default function LCNTProcessDetailPage() {
     api.getApprovers().then(setApprovers).catch(() => setApprovers([]));
   }, []);
 
+  /** Tự lưu phần đang gõ trước khi trang nạp lại dữ liệu hoặc chuyển bước. */
+  const keepTyped = async () => {
+    if (!unsaved.dirty || !selectedStepId || getCurrentStep()?.status === 'COMPLETED') return selection;
+    await api.updateLCNTStep(selectedStepId, stepFormData);
+    unsaved.clear();
+    const fresh = await api.getContractorSelection(selectionId);
+    setSelection(fresh);
+    toast.success('Đã tự lưu thông tin vừa nhập');
+    return fresh;
+  };
+
   const handleSelectStep = async (step: ProcurementStep) => {
-    if (selectedStepId === step.id) {
-      setSelectedStepId(null);
-      return;
-    }
+    try {
+      const fresh = await keepTyped();
+      if (selectedStepId === step.id) {
+        setSelectedStepId(null);
+        return;
+      }
+      await openStep(fresh?.steps.find((item: ProcurementStep) => item.id === step.id) || step);
+    } catch (err: any) { toast.error(err.message); }
+  };
+
+  const openStep = async (step: ProcurementStep) => {
     setSelectedStepId(step.id);
     const dynamicFields = await getLCNTTemplateFieldKeys(step.id).catch(
       () => [],
@@ -223,6 +245,14 @@ export default function LCNTProcessDetailPage() {
     }
   };
 
+  // Vào trang là thấy ngay bước đang làm, không phải tự tìm trong tiến trình.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !selection?.steps.length) return;
+    opened.current = true;
+    void openStep(selection.steps.find((item) => item.status !== 'COMPLETED') || selection.steps[selection.steps.length - 1]);
+  });
+
   const getCurrentStep = (): ProcurementStep | null => {
     if (!selection || !selectedStepId) return null;
     return selection.steps.find(s => s.id === selectedStepId) || null;
@@ -234,6 +264,7 @@ export default function LCNTProcessDetailPage() {
     setSaving(true);
     try {
       await api.updateLCNTStep(selectedStepId, stepFormData);
+      unsaved.clear();
       const isAtt = ATTACHMENT_ONLY.has(step?.stepKey || '');
       if (!isAtt) {
         try { await api.generateLCNTDocx(selectedStepId); } catch {}
@@ -269,12 +300,16 @@ export default function LCNTProcessDetailPage() {
     }
     try {
       await api.updateLCNTStep(selectedStepId, stepFormData);
+      unsaved.clear();
       if (step.stepKey === 'hop_dong' && contractPackageType) {
         await api.setContractPackageType(selectionId, contractPackageType);
       }
       await api.completeLCNTStep(selectedStepId);
-      toast.success('Đã hoàn thành bước');
-      await loadSelection();
+      const fresh = await api.getContractorSelection(selectionId);
+      setSelection(fresh);
+      const next = fresh.steps.find((item: ProcurementStep) => item.status !== 'COMPLETED');
+      toast.success(next ? `Đã hoàn thành bước. Tiếp theo: ${next.title}` : 'Đã hoàn thành mọi bước');
+      if (next) await openStep(next);
     } catch (err: any) { toast.error(err.message); }
   };
 
@@ -294,6 +329,10 @@ export default function LCNTProcessDetailPage() {
       return;
     }
     try {
+      // Lưu đúng nội dung đang thấy trước khi gửi, để người duyệt không nhận bản cũ.
+      await api.updateLCNTStep(selectedStepId, stepFormData);
+      unsaved.clear();
+      await api.generateLCNTDocx(selectedStepId);
       await api.requestStepApproval(selectedStepId, approvalComment, selectedApproverId);
       toast.success('Đã gửi Quyết định đến người phê duyệt');
       setShowApprovalModal(false);
@@ -372,6 +411,7 @@ export default function LCNTProcessDetailPage() {
     if (!selectedStepId) return;
     setUploading(true);
     try {
+      await keepTyped();
       await api.uploadLCNTAttachment(selectedStepId, file, uploadGhiChu.trim() || undefined);
       toast.success('Đã tải lên: ' + file.name);
       setUploadGhiChu('');
@@ -384,6 +424,7 @@ export default function LCNTProcessDetailPage() {
     if (!selectedStepId) return;
     if (!confirm('Bạn có chắc chắn muốn xóa file đính kèm này không?')) return;
     try {
+      await keepTyped();
       await api.deleteLCNTAttachment(selectedStepId, path);
       toast.success('Đã xóa file đính kèm');
       await loadSelection();
@@ -425,7 +466,7 @@ export default function LCNTProcessDetailPage() {
     return (
       <div className="text-center py-12">
         <p className="text-gray-500">Không tìm thấy quy trình</p>
-        <button onClick={() => router.push('/dashboard/lua-chon-nha-thau')}
+        <button onClick={() => unsaved.leave() && router.push('/dashboard/lua-chon-nha-thau')}
           className="mt-3 text-primary-600 hover:text-primary-700">← Quay lại</button>
       </div>
     );
@@ -442,7 +483,7 @@ export default function LCNTProcessDetailPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <button onClick={() => router.push('/dashboard/lua-chon-nha-thau')}
+          <button onClick={() => unsaved.leave() && router.push('/dashboard/lua-chon-nha-thau')}
             className="text-sm text-gray-500 hover:text-gray-700 mb-1">
             ← Quay lại danh sách gói thầu
           </button>
@@ -516,7 +557,7 @@ export default function LCNTProcessDetailPage() {
         const attachments = getAttachments(currentStep);
 
         return (
-          <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
+          <div className="bg-white rounded-xl shadow-sm border overflow-clip">
             {/* Step header */}
             <div className="px-6 py-4 bg-slate-50 border-b flex items-center justify-between">
               <div>
@@ -538,12 +579,6 @@ export default function LCNTProcessDetailPage() {
                 </div>
               </div>
               <div className="flex gap-2">
-                {canEdit && canComplete && (
-                  <button onClick={handleComplete}
-                    className="text-sm px-3 py-1.5 bg-slate-700 text-white rounded-lg hover:bg-slate-700">
-                    ✓ Hoàn thành
-                  </button>
-                )}
                 {(currentStep.status === 'COMPLETED' || currentStep.approvalStatus === 'APPROVED') && (
                   <button onClick={handleReopen}
                     className="text-sm px-3 py-1.5 bg-slate-700 text-white rounded-lg hover:bg-slate-700">
@@ -602,14 +637,14 @@ export default function LCNTProcessDetailPage() {
                 const ntFields = hasGroups ? fields.filter(f => f.group === 'nt') : [];
 
                 const renderFields = (flds: FieldDef[]) => (
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {flds.map(f => {
                       if (f.key === 'CanCu') {
-                        const legalBasis = normalizeLegalBasisValue(
+                        const legalBasis = editableLegalBasis(
                           stepFormData.CanCu,
                         );
                         return canEdit ? (
-                          <div key={f.key} className="col-span-2">
+                          <div key={f.key} {...fill('CanCu')} className="md:col-span-2">
                             <LegalBasisField
                               value={legalBasis}
                               onChange={(value) =>
@@ -661,8 +696,8 @@ export default function LCNTProcessDetailPage() {
                   </div>
                 );
 
-                return (
-                  <div className="space-y-4">
+                const form = (
+                  <div className="min-w-0 space-y-4">
                     {hasGroups ? (
                       <>
                         {chungFields.length > 0 && (
@@ -687,6 +722,20 @@ export default function LCNTProcessDetailPage() {
                     ) : (
                       renderFields(fields)
                     )}
+                  </div>
+                );
+                if (isAttachment) return form;
+                return (
+                  <div className="grid items-start gap-5 xl:grid-cols-2">
+                    {form}
+                    <WorkflowDocxPreview
+                      labelOf={(key) => fields.find((field) => field.key.toLowerCase() === key.toLowerCase())?.label}
+                      documents={[{
+                        id: currentStep.id, label: currentStep.title, previewData: stepFormData,
+                        loadPreview: () => api.previewLCNTStepPdf(currentStep.id, stepFormData),
+                        loadLive: () => api.previewLCNTStepLive(currentStep.id, stepFormData),
+                      }]}
+                    />
                   </div>
                 );
               })()}
@@ -761,7 +810,10 @@ export default function LCNTProcessDetailPage() {
               )}
 
               {/* Action buttons */}
-              <div className="flex items-center gap-2 flex-wrap pt-4 border-t">
+              <div className="sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-white/95 p-3 shadow-lg backdrop-blur">
+                {canEdit && canComplete && (
+                  <button onClick={handleComplete} className="btn-primary">✓ Hoàn thành bước</button>
+                )}
                 {canEdit && fields.length > 0 && (
                   <button onClick={handleSave} disabled={saving}
                     className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm disabled:opacity-50">

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, useEffect } from 'react';
+import { fill } from '@/components/LivePreview';
 import { formatMoney, parseMoney, numberToVietnameseWords, getMoneyWordsKey } from '@/lib/format-utils';
 
 // ====================== Extended field definition ======================
@@ -145,7 +146,7 @@ export function SmartFormField({
   }, [effectiveType, field.key, field.linkedTo, formData, onFormDataChange]);
 
   return (
-    <div className={isWide ? 'md:col-span-2' : ''}>
+    <div {...fill(field.key)} className={isWide ? 'md:col-span-2' : ''}>
       <label className="block text-sm font-medium text-gray-700 mb-1">
         {field.label}
         {isAutoFilled && <span className="ml-1 text-sm text-slate-500 font-normal">(tự động)</span>}

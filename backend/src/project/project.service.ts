@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { ProcurementType, ProjectStatus } from '@prisma/client';
+import { Prisma, ProcurementType, ProjectStatus } from '@prisma/client';
+import { DocumentAccess, Reader } from '../auth/document-access';
 import { EffectivePermissionsService } from '../auth/effective-permissions.service';
 
 @Injectable()
@@ -10,6 +11,8 @@ export class ProjectService {
     private effectivePermissions: EffectivePermissionsService,
   ) { }
 
+  private readonly reads = new DocumentAccess(this.prisma);
+
   async create(
     tenDuAn: string,
     procurementType: ProcurementType,
@@ -17,6 +20,9 @@ export class ProjectService {
     memberIds?: string[],
   ) {
     await this.assertCanCreate(createdBy);
+    if (procurementType === ProcurementType.THAU_SACH) {
+      throw new BadRequestException('Luồng Thầu sách đã ngừng. Hãy chọn gói thầu dưới hoặc trên 100 triệu');
+    }
     const normalizedName = tenDuAn.trim();
     if (!normalizedName) throw new BadRequestException('Tên dự án không được để trống');
     const uniqueIds = [...new Set((memberIds || []).filter(id => id !== createdBy))];
@@ -42,7 +48,7 @@ export class ProjectService {
       }
       return created;
     });
-    return this.getProjectDetails(project.id);
+    return this.getProjectDetails(project.id, createdBy);
   }
 
   async findAll(userId?: string, role?: string, page: number = 1, limit: number = 20) {
@@ -90,10 +96,12 @@ export class ProjectService {
 
   async findOne(id: string, userId: string, role?: string) {
     await this.assertCanRead(id, userId, role);
-    return this.getProjectDetails(id);
+    return this.getProjectDetails(id, userId);
   }
 
-  private async getProjectDetails(id: string) {
+  /** Thành viên nào cũng thấy dự án, nhưng chỉ thấy văn bản mình được đọc. */
+  private async getProjectDetails(id: string, userId: string) {
+    const who = await this.reads.reader(userId);
     const project = await this.prisma.project.findUnique({
       where: { id },
       include: {
@@ -105,6 +113,7 @@ export class ProjectService {
           orderBy: { createdAt: 'asc' },
         },
         documents: {
+          where: this.reads.documents(who),
           include: {
             creator: { select: { id: true, name: true } },
             reviews: {
@@ -116,18 +125,21 @@ export class ProjectService {
           orderBy: { createdAt: 'desc' },
         },
         datSachProjects: {
+          where: this.reads.books(who),
           include: {
             gdnDocuments: true,
             pcdiDocuments: true,
           },
         },
         contractorSelections: {
+          where: this.reads.selections(who),
           include: {
             steps: { orderBy: { stepOrder: 'asc' } },
             creator: { select: { id: true, name: true } },
           },
         },
         payments: {
+          where: this.reads.payments(who),
           include: {
             steps: { orderBy: { stepOrder: 'asc' } },
             contractorSelection: { select: { id: true, tenGoiThau: true } },
@@ -202,7 +214,7 @@ export class ProjectService {
         }
       }
     });
-    return this.getProjectDetails(id);
+    return this.getProjectDetails(id, requesterId);
   }
 
   async getProjectSummary(id: string, userId: string, role?: string) {
@@ -240,12 +252,15 @@ export class ProjectService {
     });
     if (!project) throw new NotFoundException('Không tìm thấy dự án');
 
+    if (project.procurementType === ProcurementType.DUOI_100TR) return this.shortFlowSummary(project);
+
     const procurementType = project.procurementType;
     const isThauSach = procurementType === 'THAU_SACH';
     const isThauThietBi = procurementType === 'THAU_THIET_BI';
 
     // Step 1: Đặt sách (Thầu Sách only)
     const datSachProjects = project.datSachProjects;
+    const readable = new Set((await this.prisma.datSachProject.findMany({ where: { projectId: id, AND: [this.reads.books(await this.reads.reader(userId))] }, select: { id: true } })).map((item) => item.id));
     // A dat-sach project is completed when its review has been approved (reviewStatus === 'APPROVED')
     const datSachCompleted = datSachProjects.some(p => p.reviewStatus === 'APPROVED');
     const datSachProgress = datSachProjects.length > 0
@@ -363,13 +378,41 @@ export class ProjectService {
       totalSteps: steps.length,
       completedSteps,
       steps,
-      datSachProjects,
+      datSachProjects: datSachProjects.filter((item) => readable.has(item.id)),
       stats: {
         totalDocuments: project.documents.length,
         totalGoiThau: lcntProcesses.length,
         totalPayments: payments.length,
         datSachProjects: datSachProjects.length,
       },
+    };
+  }
+
+  /** Tiến độ dự án dưới 100 triệu, đọc từ các hồ sơ của luồng rút gọn. */
+  private async shortFlowSummary(project: { id: string; tenDuAn: string; procurementType: ProcurementType; status: ProjectStatus; createdAt: Date }) {
+    const [cases, totalDocuments] = await Promise.all([
+      this.prisma.wfCase.findMany({
+        where: { projectId: project.id, status: { not: 'CANCELLED' }, adjustsId: null }, orderBy: { createdAt: 'desc' },
+        select: { id: true, title: true, status: true, completed: true, release: { select: { manifest: true } } },
+      }),
+      this.prisma.wfArtifact.count({ where: { supersededAt: null, case: { projectId: project.id, status: { not: 'CANCELLED' } } } }),
+    ]);
+    const latest = cases[0]?.release.manifest as any;
+    const outline: Array<{ key: string; label: string }> = latest
+      ? latest.stepOrder.filter((key: string) => latest.steps[key].type !== 'END').map((key: string) => ({ key, label: latest.steps[key].title }))
+      : [['TO_TRINH', 'Tờ trình'], ['QUYET_DINH', 'Dự thảo quyết định'], ['DUYET', 'Phê duyệt'], ['HOP_DONG', 'Hợp đồng'], ['THANH_TOAN', 'Hồ sơ thanh toán']].map(([key, label]) => ({ key, label }));
+    const passed = (item: (typeof cases)[number], key: string) => item.status === 'COMPLETED' || (Array.isArray(item.completed) && item.completed.includes(key));
+    const steps = outline.map(({ key, label }) => {
+      const count = cases.filter((item) => passed(item, key)).length;
+      const status = cases.length && count === cases.length ? 'COMPLETED' as const : count ? 'IN_PROGRESS' as const : 'NOT_STARTED' as const;
+      return { key, label, status, count, total: cases.length, progress: cases.length ? Math.round((count / cases.length) * 100) : 0 };
+    });
+    const completedSteps = steps.filter((step) => step.status === 'COMPLETED').length;
+    const done = steps.reduce((sum, step) => sum + step.count, 0);
+    return {
+      id: project.id, tenDuAn: project.tenDuAn, procurementType: project.procurementType, status: project.status, createdAt: project.createdAt,
+      overallProgress: cases.length ? Math.round((done / (steps.length * cases.length)) * 100) : 0, totalSteps: steps.length, completedSteps, steps, datSachProjects: [],
+      stats: { totalDocuments, totalGoiThau: cases.length, totalPayments: cases.filter((item) => item.status === 'COMPLETED').length, datSachProjects: 0 },
     };
   }
 
@@ -407,6 +450,8 @@ export class ProjectService {
       this.prisma.contractorSelection.count({ where: { projectId: id } }),
       this.prisma.payment.count({ where: { projectId: id } }),
       this.prisma.datSachProject.count({ where: { projectId: id } }),
+      this.prisma.wfCase.count({ where: { projectId: id } }),
+      this.prisma.wfWorkflow.count({ where: { projectId: id } }),
     ]);
 
     if (hasRelated.some(c => c > 0)) {
@@ -420,10 +465,8 @@ export class ProjectService {
 
   async getLogs(projectId: string, userId: string, role?: string, stepKey?: string) {
     await this.assertCanRead(projectId, userId, role);
-    const where: any = { projectId };
-    if (stepKey) {
-      where.stepKey = stepKey;
-    }
+    const who = await this.reads.reader(userId);
+    const where: Prisma.ProjectLogWhereInput = { projectId, ...(stepKey ? { stepKey } : {}), ...(await this.logScope(who, projectId)) };
     const projectLogs = await this.prisma.projectLog.findMany({
       where,
       include: {
@@ -462,6 +505,7 @@ export class ProjectService {
         where: {
           document: {
             projectId,
+            AND: [this.reads.documents(who)],
             ...(docTypesFilter ? { type: { in: docTypesFilter as any } } : {}),
           },
         },
@@ -519,6 +563,7 @@ export class ProjectService {
         where: {
           dossier: {
             projectId,
+            AND: [this.reads.dossiers(who)],
             ...(workflowTypesFilter ? { workflowType: { in: workflowTypesFilter as any } } : {}),
           },
           action: { in: ['SUBMIT', 'FORWARD', 'FINAL_APPROVE', 'REJECT', 'RETURN', 'RECALL', 'RESUBMIT'] },
@@ -662,6 +707,19 @@ export class ProjectService {
     ) {
       throw new ForbiddenException('Bạn không có quyền quản lý dự án');
     }
+  }
+
+  /** Dòng lịch sử ghi tên gói thầu, nên người chỉ đọc hồ sơ của mình chỉ thấy việc mình làm và việc trên hồ sơ của mình. */
+  private async logScope(who: Reader, projectId: string): Promise<Prisma.ProjectLogWhereInput> {
+    if (who.all || who.projectIds.includes(projectId)) return {};
+    const [selections, payments] = await Promise.all([
+      this.prisma.contractorSelection.findMany({ where: { projectId, AND: [this.reads.selections(who)] }, select: { id: true } }),
+      this.prisma.payment.findMany({ where: { projectId, AND: [this.reads.payments(who)] }, select: { id: true } }),
+    ]);
+    return { OR: [
+      { userId: who.id },
+      ...selections.map(({ id }) => ({ data: { path: ['selectionId'], equals: id } })), ...payments.map(({ id }) => ({ data: { path: ['paymentId'], equals: id } })),
+    ] };
   }
 
   private async assertCanRead(projectId: string, userId: string, role?: string) {

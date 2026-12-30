@@ -11,8 +11,8 @@ async function main() {
       stepKey: 'to_trinh_kqlcnt', title: 'TEST_DEVICE', data: { TenNhaThau: 'OLD' },
       attachmentPath: 'old-generated-document.docx', contractorSelectionId: 'TEST_DEVICE_LCNT',
       paymentId: 'TEST_DEVICE_PAYMENT',
-      contractorSelection: { projectId: 'TEST_DEVICE_PROJECT' },
-      payment: { projectId: 'TEST_DEVICE_PROJECT' },
+      contractorSelection: { projectId: 'TEST_DEVICE_PROJECT', createdBy: 'TEST_DEVICE_ADMIN' },
+      payment: { projectId: 'TEST_DEVICE_PROJECT', createdBy: 'TEST_DEVICE_ADMIN' },
     };
     const stepStore = {
       findUnique: async () => step,

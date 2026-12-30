@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useAuthStore } from '@/lib/store';
 
 const sections = [
-  { title: 'Thầu sách', href: '/dashboard/mua-sam/sach/khlcnt', permission: 'feature:book-procurement' },
-  { title: 'Thầu thiết bị', href: '/dashboard/mua-sam/thiet-bi/khlcnt', permission: 'feature:equipment-procurement' },
+  { title: 'Thầu sách (dự án cũ)', href: '/dashboard/mua-sam/sach/khlcnt', permission: 'feature:book-procurement' },
+  { title: 'Gói thầu trên 100 triệu', href: '/dashboard/mua-sam/thiet-bi/khlcnt', permission: 'feature:equipment-procurement' },
 ] as const;
 
 export default function KHLCNTListPage() {

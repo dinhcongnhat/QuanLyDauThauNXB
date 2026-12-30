@@ -19,6 +19,7 @@ type TemplateFieldsResponse =
   | string[]
   | {
       fields?: string[];
+      labels?: Record<string, string>;
       stepKey?: string;
       templateName?: string;
     };
@@ -106,7 +107,14 @@ const MONEY_WORD_FIELDS: Record<string, string> = {
   GiaGoiThauBangChu: 'GiaGoiThau',
 };
 
+/** Nhãn có dấu do máy chủ suy từ tên biến, cho các biến chưa có trong FIELD_LABELS. */
+const suggestedLabels: Record<string, string> = {};
+function rememberLabels(payload: TemplateFieldsResponse): void {
+  if (!Array.isArray(payload)) Object.assign(suggestedLabels, payload.labels);
+}
+
 function extractTemplateFields(payload: TemplateFieldsResponse): string[] {
+  rememberLabels(payload);
   const fields = Array.isArray(payload) ? payload : payload.fields;
   if (!Array.isArray(fields)) return [];
 
@@ -138,7 +146,9 @@ export async function getDocumentTemplateMetadata(type: string): Promise<{
   templateSource?: 'FILEMAU' | 'BUNDLED' | 'BUILTIN';
   coverAvailable?: boolean;
 }> {
-  return request(`/documents/template-fields?type=${encodeURIComponent(type)}`);
+  const payload = await request<any>(`/documents/template-fields?type=${encodeURIComponent(type)}`);
+  rememberLabels(payload);
+  return payload;
 }
 
 export function canonicalWorkflowKey(rawKey: string): string {
@@ -167,6 +177,14 @@ export function isBlankWorkflowValue(value: unknown): boolean {
     );
   }
   return false;
+}
+
+/** Căn cứ trong lúc đang gõ: giữ dòng còn trống và dấu cách. Chỉ làm sạch khi đọc từ máy chủ. */
+export function editableLegalBasis(value: unknown): LegalBasisSelectionValue[] {
+  if (!Array.isArray(value)) return normalizeLegalBasisValue(value);
+  return value.map((item: any): LegalBasisSelectionValue => (typeof item === 'string'
+    ? { legalDocumentId: null, source: 'MANUAL', citationSnapshot: item }
+    : { legalDocumentId: item?.legalDocumentId || null, source: item?.source === 'LIBRARY' && item?.legalDocumentId ? 'LIBRARY' : 'MANUAL', citationSnapshot: String(item?.citationSnapshot ?? item?.citation ?? '') }));
 }
 
 export function normalizeLegalBasisValue(
@@ -352,6 +370,12 @@ export function getWorkflowDisplayEntries(
   });
 }
 
+/** Tên tiếng Việt của một biến trên mẫu Word, không phân biệt hoa thường. */
+export function templateFieldLabel(key: string): string {
+  const known = Object.keys(FIELD_LABELS).find((name) => name.toLowerCase() === key.toLowerCase());
+  return known ? FIELD_LABELS[known] : humanizeTemplateKey(key);
+}
+
 /**
  * Dữ liệu cũ từng lưu `_attachments` dưới nhiều dạng (mảng, một object hoặc
  * một chuỗi). Luôn chuẩn hóa trước khi render để một bản ghi cũ không thể làm
@@ -458,6 +482,7 @@ export function mergeTemplateFields(
 
 export function humanizeTemplateKey(key: string): string {
   return (
+    suggestedLabels[key] ||
     key
       .replace(/([a-zà-ỹ0-9])([A-ZĐ])/g, '$1 $2')
       .replace(/([A-ZĐ]+)([A-ZĐ][a-zà-ỹ])/g, '$1 $2')

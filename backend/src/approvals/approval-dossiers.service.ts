@@ -38,9 +38,10 @@ import { generateBaoCaoKHLCNT } from '../documents/docx-generator';
 import { generateKhlcntCoverDocx, generateKhlcntDocx } from '../documents/khlcnt-docx-generator';
 import { MinioService } from '../minio/minio.service';
 import { NotificationService } from '../notifications/notification.service';
+import { DocumentAccess } from '../auth/document-access';
 import { PrismaService } from '../prisma/prisma.service';
 import { convertDocxToPdf } from '../utils/docx-to-pdf';
-import { downloadOnlyOfficeSave, getOnlyOfficeAppUrl, resolveOnlyOfficeSaveUrl } from '../utils/onlyoffice-url';
+import { downloadOnlyOfficeSave, getOnlyOfficeAppUrl, resolveOnlyOfficeSaveUrl, VIEW_ONLY } from '../utils/onlyoffice-url';
 import {
   appendDocxAttachment,
   prepareWorkflowTemplateData,
@@ -122,6 +123,7 @@ export class ApprovalDossiersService {
     }
 
     const items = await this.buildItemSeeds(input);
+    await this.assertReadable(userId, input, items);
     const title =
       input.title?.trim() ||
       this.defaultTitle(input.workflowType, items, input.targetId);
@@ -530,12 +532,7 @@ export class ApprovalDossiersService {
         key: `${item.id}-${item.version}-${editable ? userId : 'view'}`,
         title: item.originalName || `${item.label}.docx`,
         url: `${appUrl}/api/approval-dossiers/${dossierId}/items/${itemId}/content?token=${encodeURIComponent(contentToken)}`,
-        permissions: {
-          edit: editable,
-          download: true,
-          print: true,
-          review: editable,
-        },
+        permissions: editable ? { edit: true, review: true, download: true, print: true } : VIEW_ONLY,
       },
       documentType: 'word',
       editorConfig: {
@@ -662,6 +659,7 @@ export class ApprovalDossiersService {
       });
       if (existing) {
         const freshSeeds = await this.buildItemSeeds(input);
+        await this.assertReadable(requesterId, input, freshSeeds);
         const updated = await this.prisma.$transaction(async (tx) => {
           const dossier = await this.updateDossierVersion(tx, existing.id, existing.version, {});
           for (const seed of freshSeeds) {
@@ -1890,25 +1888,29 @@ export class ApprovalDossiersService {
     }
   }
 
+  /** Bộ hồ sơ chép nội dung văn bản gốc, nên người lập phải đọc được từng văn bản đưa vào. */
+  private async assertReadable(userId: string, input: CreateApprovalDossierDto, items: ItemSeed[]) {
+    const reads = new DocumentAccess(this.prisma);
+    const ids = (type: string) => Array.from(new Set(items.filter((item) => item.entityType === type && item.entityId).map((item) => item.entityId!)));
+    for (const id of ids('DOCUMENT')) await reads.requireDocument(userId, id);
+    const steps = await this.prisma.procurementStep.findMany({ where: { id: { in: ids('PROCUREMENT_STEP') } }, select: { contractorSelectionId: true }, distinct: ['contractorSelectionId'] });
+    for (const step of steps) await reads.requireSelection(userId, step.contractorSelectionId);
+    if (input.targetType === ApprovalTargetType.DAT_SACH_DECISION && input.targetId) await reads.requireBook(userId, input.targetId);
+  }
+
   private async assertCanView(dossier: any, userId: string) {
     if (
       dossier.createdBy === userId ||
       dossier.currentHandlerId === userId ||
       dossier.requests.some(
         (request: any) =>
-          request.requesterId === userId || request.approverId === userId,
+          request.requesterId === userId || (request.approverId === userId && request.status !== ApprovalRequestStatus.CANCELLED),
       )
     ) {
       return;
     }
-    const resolved = await this.permissions.resolve(userId);
-    if (resolved.user.role === Role.ADMIN) return;
-    if (dossier.projectId) {
-      const membership = await this.prisma.projectMember.findUnique({
-        where: { projectId_userId: { projectId: dossier.projectId, userId } },
-      });
-      if (membership) return;
-    }
+    const reads = new DocumentAccess(this.prisma);
+    if (await this.prisma.approvalDossier.count({ where: { AND: [{ id: dossier.id }, reads.dossiers(await reads.reader(userId))] } })) return;
     throw new ForbiddenException('Bạn không được xem bộ hồ sơ này');
   }
 

@@ -189,6 +189,7 @@ export default function PaymentDetailPage() {
   const progress = paymentSteps.length
     ? (completedCount / paymentSteps.length) * 100
     : 0;
+  const nextStep = paymentSteps.find((s: any) => s.status !== 'COMPLETED');
   const tenGoiThau = payment.contractorSelection?.tenGoiThau || 'N/A';
   const qdData = payment.contractorSelection?.qdKhlcnt?.data || {};
   const selData = payment.contractorSelection?.data || {};
@@ -239,6 +240,11 @@ export default function PaymentDetailPage() {
             <span className="text-heading font-bold text-primary-600">{Math.round(progress)}%</span>
             <p className="text-sm text-gray-500">Tiến độ</p>
           </div>
+          {nextStep && (
+            <Link href={`/dashboard/thanh-toan/${paymentId}/step/${nextStep.id}`} className="btn-primary">
+              {completedCount ? 'Tiếp tục' : 'Bắt đầu'}: {nextStep.title}
+            </Link>
+          )}
           {paymentSteps.length > 0 && paymentSteps.every((s: any) => s.status === 'COMPLETED') && (
             <button onClick={() => setShowZipModal(true)}
               className="px-4 py-2 bg-primary-600 text-white rounded-lg text-sm font-medium hover:bg-primary-700 flex items-center gap-2">

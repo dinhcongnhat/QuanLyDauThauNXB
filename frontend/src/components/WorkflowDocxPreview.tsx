@@ -3,6 +3,7 @@
 import { AlertCircle, Eye, FileText, Loader2, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { LiveDocument, LivePreview } from './LivePreview';
 import { PdfCanvasViewer } from './PdfCanvasViewer';
 
 export interface WorkflowDocxPreviewDocument {
@@ -11,6 +12,10 @@ export interface WorkflowDocxPreviewDocument {
   type?: string;
   data?: Record<string, any>;
   loadPreview?: () => Promise<Blob>;
+  /** Bản xem nhanh có tô chỗ đang nhập. Có `type` thì không cần khai. */
+  loadLive?: () => Promise<LiveDocument>;
+  /** Nhắc phần chỉ thấy ở bản in, ví dụ phụ lục được ghép. */
+  note?: string;
   /** Dữ liệu dùng để tạo preview; đồng thời là khóa làm mới sau debounce. */
   previewData?: Record<string, any>;
 }
@@ -19,11 +24,14 @@ export function WorkflowDocxPreview({
   documents,
   debounceMs = 550,
   activeDocumentId,
+  labelOf,
 }: {
   documents: WorkflowDocxPreviewDocument[];
   debounceMs?: number;
   activeDocumentId?: string;
+  labelOf?: (key: string) => string | undefined;
 }) {
+  const [mode, setMode] = useState<'live' | 'print'>('live');
   const [selectedId, setSelectedId] = useState(documents[0]?.id || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -61,8 +69,11 @@ export function WorkflowDocxPreview({
     [selected?.previewData, selected?.data],
   );
 
+  const loadLive = selected?.loadLive ?? (selected?.type ? () => api.previewDocumentLive(selected.type!, selected.data || {}) : undefined);
+  const live = mode === 'live' && !!loadLive;
+
   useEffect(() => {
-    if (!selectedRef.current) return;
+    if (live || !selectedRef.current) return;
 
     let cancelled = false;
     const timer = window.setTimeout(async () => {
@@ -100,7 +111,7 @@ export function WorkflowDocxPreview({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [selected?.id, previewDataKey, debounceMs, reloadKey]);
+  }, [selected?.id, previewDataKey, debounceMs, reloadKey, live]);
 
   useEffect(
     () => () => {
@@ -120,18 +131,25 @@ export function WorkflowDocxPreview({
               <div className="flex items-center gap-2">
                 <Eye className="h-4 w-4 text-primary-600" />
                 <h3 className="text-sm font-semibold text-slate-900">
-                  Xem trước từ mẫu Word
+                  Xem trước văn bản
                 </h3>
               </div>
             </div>
-            <button
+            {loadLive && (
+              <div role="group" aria-label="Cách xem" className="ml-auto flex rounded-lg bg-slate-100 p-0.5 text-sm font-semibold">
+                {([['live', 'Xem khi gõ'], ['print', 'Bản in']] as const).map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)} className={`rounded-md px-3 py-1 ${mode === value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{label}</button>
+                ))}
+              </div>
+            )}
+            {!live && <button
               type="button"
               onClick={() => setReloadKey((value) => value + 1)}
               className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
               title="Tạo lại bản xem trước"
             >
               <RefreshCw className="h-4 w-4" />
-            </button>
+            </button>}
           </div>
 
           {documents.length > 1 && (
@@ -154,7 +172,9 @@ export function WorkflowDocxPreview({
           )}
         </div>
 
-        <div className="relative min-h-0 flex-1 overflow-hidden">
+        {live ? (
+          <div className="min-h-0 flex-1"><LivePreview key={selected.id} load={loadLive!} dataKey={previewDataKey} labelOf={labelOf} note={selected.note} /></div>
+        ) : <div className="relative min-h-0 flex-1 overflow-hidden">
           {previewUrl && (
             <PdfCanvasViewer
               key={previewUrl}
@@ -189,7 +209,7 @@ export function WorkflowDocxPreview({
               <p className="mt-2 text-sm">Đang chuẩn bị mẫu Word…</p>
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </aside>
   );

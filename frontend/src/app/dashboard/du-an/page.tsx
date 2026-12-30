@@ -11,6 +11,10 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { useAuthStore } from '@/lib/store';
+import { newKey, wf } from '@/lib/workflow-api';
+import { FULL_HOME } from '@/lib/access';
+import { OPEN_TYPES, PROCUREMENT, procurementLabel, SHORT_HOME, type ProcurementType } from '@/lib/procurement';
+import type { Capabilities } from '@/lib/workflow-types';
 
 export default function DuAnPage() {
   const router = useRouter();
@@ -48,6 +52,16 @@ export default function DuAnPage() {
   };
 
   useEffect(() => { loadProjects(); }, []);
+  const [rights, setRights] = useState<Capabilities | null>(null);
+  const [enabling, setEnabling] = useState(false);
+  useEffect(() => { wf.capabilities().then(setRights).catch(() => setRights(null)); }, []);
+  const allowed = (type: ProcurementType) => currentUser?.role === 'ADMIN' || Boolean(currentUser?.permissions?.includes(PROCUREMENT[type].feature));
+  /** Lý do chưa chọn được một luồng, rỗng khi dùng được. */
+  const closedReason = (type: ProcurementType) => (!allowed(type) ? 'Tài khoản của bạn chưa được mở luồng này.' : type === 'DUOI_100TR' && !rights?.short.ready ? 'Quản trị viên chưa bật luồng này.' : '');
+  const enableShort = async () => {
+    setEnabling(true);
+    try { setRights(await wf.enableShortFlow()); toast.success('Đã bật luồng Gói thầu dưới 100 triệu'); } catch (err: any) { toast.error(err.message); } finally { setEnabling(false); }
+  };
 
   // Load users when create dialog opens
   useEffect(() => {
@@ -76,18 +90,21 @@ export default function DuAnPage() {
 
   const handleCreate = async () => {
     if (!createForm.tenDuAn.trim()) { toast.error('Vui lòng nhập tên dự án'); return; }
-    if (!createForm.procurementType) { toast.error('Vui lòng chọn loại thầu'); return; }
+    if (!createForm.procurementType) { toast.error('Vui lòng chọn mức giá gói thầu'); return; }
     setCreating(true);
     try {
       const memberIds = selectedMembers.map(m => m.id);
-      await api.createProject(createForm.tenDuAn, createForm.procurementType, memberIds.length > 0 ? memberIds : undefined);
-      toast.success('Tạo dự án thành công');
+      const project = await api.createProject(createForm.tenDuAn.trim(), createForm.procurementType, memberIds.length > 0 ? memberIds : undefined);
+      toast.success('Đã tạo dự án');
       setShowCreate(false);
-      setCreateForm({ tenDuAn: '', procurementType: '' });
-      setSelectedMembers([]);
-      setMemberSearch('');
-      setShowMemberPicker(false);
-      loadProjects();
+      // Vào thẳng bước đầu của luồng đã chọn.
+      if (createForm.procurementType === 'DUOI_100TR') {
+        const caseId = rights?.short.create ? await wf.openShort(project.id, createForm.tenDuAn.trim(), newKey()).catch((err: any) => { toast.error(err.message); return ''; }) : '';
+        router.push(caseId ? `${SHORT_HOME}/${caseId}` : `${SHORT_HOME}?project=${project.id}`);
+      } else if (rights?.full.types.includes('ESTIMATE')) {
+        const created = await wf.createCase({ workspace: 'INVESTOR', caseType: 'ESTIMATE', projectId: project.id }, newKey()).catch((err: any) => { toast.error(err.message); return null; });
+        router.push(created ? `/dashboard/ho-so-quy-trinh/${created.id}` : `${FULL_HOME}?project=${project.id}`);
+      } else router.push(`${FULL_HOME}?project=${project.id}`);
     } catch (err: any) { toast.error(err.message); }
     finally { setCreating(false); }
   };
@@ -201,29 +218,16 @@ export default function DuAnPage() {
       </div>
 
       {/* Filter */}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button
           onClick={() => setFilterType('')}
           className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
             !filterType ? 'bg-primary-100 text-primary-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
           }`}
         >Tất cả</button>
-        <button
-          onClick={() => setFilterType('THAU_THIET_BI')}
-          className={`px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-colors ${
-            filterType === 'THAU_THIET_BI' ? 'bg-slate-100 text-slate-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          }`}
-        >
-          <span className="w-2 h-2 rounded-full bg-primary-500" />Thầu Thiết Bị
-        </button>
-        <button
-          onClick={() => setFilterType('THAU_SACH')}
-          className={`px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-colors ${
-            filterType === 'THAU_SACH' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          }`}
-        >
-          <span className="w-2 h-2 rounded-full bg-slate-700" />Thầu Sách
-        </button>
+        {(['DUOI_100TR', 'THAU_THIET_BI', 'THAU_SACH'] as ProcurementType[]).filter((type) => type !== 'THAU_SACH' || projects.some((p: any) => p.procurementType === type)).map((type) => (
+          <button key={type} onClick={() => setFilterType(type)} className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${filterType === type ? 'bg-primary-100 text-primary-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>{PROCUREMENT[type].label}</button>
+        ))}
       </div>
 
       {/* Project List */}
@@ -247,7 +251,7 @@ export default function DuAnPage() {
                     <div>
                       <p className="text-sm font-semibold text-gray-900">{p.tenDuAn}</p>
                       <p className="text-sm text-gray-400 mt-0.5">
-                        {p.procurementType === 'THAU_SACH' ? 'Thầu Sách' : 'Thầu Thiết Bị'}
+                        {procurementLabel(p.procurementType)}
                         {' · '}Tạo bởi {p.creator?.name}
                         {' · '}{displayDate(p.createdAt, 'dd/MM/yyyy')}
                       </p>
@@ -351,7 +355,7 @@ export default function DuAnPage() {
                             </div>
 
                             {/* Stats */}
-                            <div className="mt-4 grid grid-cols-4 gap-3">
+                            <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(96px,1fr))] gap-3">
                               <div className="bg-white rounded-lg p-3 text-center">
                                 <p className="text-base font-bold text-gray-700">{summary.stats.totalDocuments}</p>
                                 <p className="text-sm text-gray-400">Tài liệu</p>
@@ -364,10 +368,10 @@ export default function DuAnPage() {
                                 <p className="text-base font-bold text-gray-700">{summary.stats.totalPayments}</p>
                                 <p className="text-sm text-gray-400">Thanh toán</p>
                               </div>
-                              <div className="bg-white rounded-lg p-3 text-center">
+                              {p.procurementType === 'THAU_SACH' && <div className="bg-white rounded-lg p-3 text-center">
                                 <p className="text-base font-bold text-gray-700">{summary.stats.datSachProjects}</p>
                                 <p className="text-sm text-gray-400">Đặt sách</p>
-                              </div>
+                              </div>}
                             </div>
                           </>
                         ) : null}
@@ -383,6 +387,11 @@ export default function DuAnPage() {
                             Đặt sách
                           </button>
                         )}
+                        {p.procurementType === 'DUOI_100TR' ? (
+                          <button onClick={() => router.push(`${SHORT_HOME}?project=${p.id}`)} className="px-3 py-1.5 bg-slate-50 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100">Các gói thầu</button>
+                        ) : p.procurementType === 'THAU_THIET_BI' && rights?.full.open ? (
+                          <button onClick={() => router.push(`${FULL_HOME}?project=${p.id}`)} className="px-3 py-1.5 bg-slate-50 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100">Các bước của gói thầu</button>
+                        ) : <>
                         <button
                           onClick={() => router.push(`/dashboard/mua-sam/${p.procurementType === 'THAU_SACH' ? 'sach' : 'thiet-bi'}/du-toan?project=${p.id}`)}
                           className="px-3 py-1.5 bg-slate-50 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100"
@@ -394,6 +403,13 @@ export default function DuAnPage() {
                           className="px-3 py-1.5 bg-slate-50 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100"
                         >
                           KH LCNT
+                        </button>
+                        </>}
+                        <button
+                          onClick={() => router.push(`/dashboard/kho-van-ban?project=${p.id}`)}
+                          className="px-3 py-1.5 bg-slate-50 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-100"
+                        >
+                          Bộ hồ sơ
                         </button>
                       </div>
                     </motion.div>
@@ -423,7 +439,7 @@ export default function DuAnPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
+            className="!mt-0 fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 py-6 sm:items-center"
             onClick={() => setShowCreate(false)}
           >
             <motion.div
@@ -434,7 +450,7 @@ export default function DuAnPage() {
               onClick={e => e.stopPropagation()}
             >
               <h3 className="text-base font-semibold text-gray-900">Tạo dự án mới</h3>
-              <p className="mb-5 mt-1 text-sm text-gray-500">Nhập thông tin chung, chọn rõ loại thầu và thành viên tham gia.</p>
+              <p className="mb-5 mt-1 text-sm text-gray-500">Tạo xong, hệ thống mở ngay bước đầu tiên của luồng bạn chọn.</p>
               <div className="space-y-5">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Tên dự án</label>
@@ -447,56 +463,25 @@ export default function DuAnPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Loại thầu</label>
-                  <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Loại thầu">
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={createForm.procurementType === 'THAU_THIET_BI'}
-                      onClick={() => setCreateForm({ ...createForm, procurementType: 'THAU_THIET_BI' })}
-                      className={`relative min-h-24 rounded-xl border-2 px-4 py-4 text-left text-sm transition-all ${
-                        createForm.procurementType === 'THAU_THIET_BI'
-                          ? 'border-slate-700 bg-slate-50 font-bold text-slate-900 ring-2 ring-primary-700'
-                          : 'border-gray-200 font-medium text-gray-600 hover:border-slate-300 hover:bg-slate-50/40'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span className="h-3 w-3 rounded-full bg-primary-600" />
-                        <span>Thầu Thiết Bị</span>
-                        {createForm.procurementType === 'THAU_THIET_BI' && (
-                          <Check className="ml-auto h-5 w-5 text-slate-700" />
-                        )}
-                      </span>
-                      <span className="mt-2 block text-sm font-normal leading-5 text-gray-500">Dự toán → KHLCNT → LCNT → Thanh toán</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={createForm.procurementType === 'THAU_SACH'}
-                      onClick={() => setCreateForm({ ...createForm, procurementType: 'THAU_SACH' })}
-                      className={`relative min-h-24 rounded-xl border-2 px-4 py-4 text-left text-sm transition-all ${
-                        createForm.procurementType === 'THAU_SACH'
-                          ? 'border-emerald-700 bg-emerald-50 font-bold text-emerald-900 ring-2 ring-emerald-200'
-                          : 'border-gray-200 font-medium text-gray-600 hover:border-emerald-300 hover:bg-emerald-50/40'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span className="h-3 w-3 rounded-full bg-slate-700" />
-                        <span>Thầu Sách</span>
-                        {createForm.procurementType === 'THAU_SACH' && (
-                          <Check className="ml-auto h-5 w-5 text-emerald-700" />
-                        )}
-                      </span>
-                      <span className="mt-2 block text-sm font-normal leading-5 text-gray-500">Đặt sách → Dự toán → KHLCNT → LCNT</span>
-                    </button>
+                  <p className="block text-sm font-medium text-gray-700 mb-1">Mức giá gói thầu</p>
+                  <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Mức giá gói thầu">
+                    {OPEN_TYPES.map((type) => {
+                      const on = createForm.procurementType === type;
+                      const closed = closedReason(type);
+                      return (
+                        <div key={type}>
+                          <button type="button" role="radio" aria-checked={on} disabled={Boolean(closed)} onClick={() => setCreateForm({ ...createForm, procurementType: type })}
+                            className={`h-full w-full rounded-xl border-2 px-4 py-4 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400 ${on ? 'border-primary-700 bg-primary-50 text-slate-900' : 'border-gray-200 text-gray-700 hover:border-slate-300'}`}>
+                            <span className="flex items-center gap-2 font-semibold">{PROCUREMENT[type].label}{on && <Check className="ml-auto h-5 w-5 text-primary-700" />}</span>
+                            <span className="mt-1 block">{PROCUREMENT[type].range}</span>
+                            <span className="mt-2 block text-gray-500">{closed || PROCUREMENT[type].steps.join(' → ')}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <p className="text-sm text-gray-500 mt-2">
-                    {!createForm.procurementType
-                      ? 'Bạn phải chọn một loại thầu để tạo dự án.'
-                      : createForm.procurementType === 'THAU_SACH'
-                        ? 'Luồng: Đặt sách → Phê duyệt Dự toán → Phê duyệt KHLCNT → LCNT → Thanh toán'
-                        : 'Luồng: Phê duyệt Dự toán → Phê duyệt KHLCNT → LCNT → Thanh toán'}
-                  </p>
+                  {rights?.short.enable && !rights.short.create && <button type="button" disabled={enabling} onClick={enableShort} className="mt-2 text-sm font-semibold text-primary-700 underline disabled:opacity-50">{enabling ? 'Đang bật…' : 'Bật luồng Gói thầu dưới 100 triệu'}</button>}
+                  <p className="mt-2 text-sm text-gray-500">Mức giá quyết định luồng hồ sơ và không đổi được sau khi tạo.</p>
                 </div>
 
                 {/* Member Picker */}
@@ -541,7 +526,7 @@ export default function DuAnPage() {
                   disabled={creating || !createForm.procurementType}
                   className="flex-1 px-4 py-2 bg-primary-600 text-white rounded-lg text-sm hover:bg-primary-700 disabled:opacity-50"
                 >
-                  {creating ? 'Đang tạo...' : 'Tạo dự án'}
+                  {creating ? 'Đang tạo...' : 'Tạo dự án và bắt đầu'}
                 </button>
               </div>
             </motion.div>
@@ -555,7 +540,7 @@ export default function DuAnPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+            className="!mt-0 fixed inset-0 z-50 flex items-center justify-center bg-black/40"
             onClick={() => setEditingProject(null)}
           >
             <motion.div
@@ -568,7 +553,7 @@ export default function DuAnPage() {
               <div className="mb-5">
                 <h3 className="text-base font-semibold text-gray-900">Chỉnh sửa dự án</h3>
                 <p className="mt-1 text-sm text-gray-500">
-                  Có thể đổi tên, trạng thái và thành viên. Loại thầu được khóa sau khi tạo.
+                  Có thể đổi tên, trạng thái và thành viên. Mức giá gói thầu được khóa sau khi tạo.
                 </p>
               </div>
               <div className="space-y-5">
@@ -594,9 +579,9 @@ export default function DuAnPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-sm font-medium text-gray-700">Loại thầu</label>
+                    <label className="mb-1 block text-sm font-medium text-gray-700">Loại gói thầu</label>
                     <div className="rounded-lg border bg-gray-50 px-3 py-2 text-sm font-medium text-gray-600">
-                      {editingProject.procurementType === 'THAU_SACH' ? 'Thầu Sách' : 'Thầu Thiết Bị'}
+                      {procurementLabel(editingProject.procurementType)}
                     </div>
                   </div>
                 </div>
@@ -664,7 +649,7 @@ export default function DuAnPage() {
 
       {/* Member Selection Popup Dialog */}
       {showMemberPicker && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[60]" onClick={() => setShowMemberPicker(false)}>
+        <div className="!mt-0 fixed inset-0 bg-black/40 flex items-center justify-center z-[60]" onClick={() => setShowMemberPicker(false)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm mx-4 p-5 flex flex-col max-h-[70vh]" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4 shrink-0">
               <h4 className="font-semibold text-gray-900 text-base">Thành viên hệ thống</h4>

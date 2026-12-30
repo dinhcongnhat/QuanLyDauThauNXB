@@ -6,6 +6,21 @@ const immutableUploadPath = new RegExp(
   'i',
 );
 
+/**
+ * Cấu hình chung cho mọi chỗ chỉ xem. `embedded` là trình xem nhẹ của OnlyOffice: không tải thanh công cụ soạn thảo,
+ * tiện ích và bình luận nên mở nhanh hơn rõ rệt so với giao diện soạn thảo đầy đủ.
+ */
+export const OFFICE_VIEWER = {
+  type: 'embedded',
+  editorConfig: { mode: 'view', lang: 'vi', customization: {}, embedded: { toolbarDocked: 'top' } },
+} as const;
+/**
+ * Trình xem không có nút tải, in và sao chép: việc tải đi qua nút của ứng dụng để nhật ký ghi được ai lấy tệp.
+ * Chỉ là rào cản ở giao diện, không ngăn được chụp màn hình.
+ */
+export const VIEW_ONLY = { edit: false, review: false, comment: false, download: false, print: false, copy: false } as const;
+export const officeBaseUrl = (): string => process.env.ONLYOFFICE_URL || '/onlyoffice';
+
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '');
 }

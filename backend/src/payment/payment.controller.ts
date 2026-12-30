@@ -11,6 +11,9 @@ import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
 import { PaymentService } from './payment.service';
 import { convertDocxToPdf } from '../utils/docx-to-pdf';
+import { placeholderSources } from '../utils/docx-template-renderer';
+import { withFieldMarks } from '../utils/field-marks';
+import { toLivePreview } from '../workflow-engine/docx/live-preview';
 import * as JSZip from 'jszip';
 
 class CreatePaymentDto {
@@ -153,6 +156,18 @@ export class PaymentController {
       'Content-Length': pdfBuffer.length,
     });
     res.end(pdfBuffer);
+  }
+
+  @Post('step/:stepId/preview-live')
+  async previewStepLive(
+    @Param('stepId') stepId: string,
+    @Body() dto: UpdateStepDto,
+    @Request() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.svc.getPaymentStep(stepId, req.user.sub);
+    res.set('Cache-Control', 'no-store, max-age=0');
+    return toLivePreview(await withFieldMarks(() => this.svc.generateStepDocx(stepId, dto.data)), placeholderSources);
   }
 
   @Post('step/:stepId/preview-pdf')

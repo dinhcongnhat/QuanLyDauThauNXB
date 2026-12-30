@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
+import { accessOf, groupPermissions, menuOf } from '@/lib/access';
 import { DynamicRole, Permission } from '@/lib/types';
-import { Check, Loader2, Plus, Power, Save, Shield, Trash2, Users } from 'lucide-react';
+import { Loader2, Plus, Power, Save, Shield, Trash2, Users } from 'lucide-react';
 
 type DynamicRoleWithCounts = DynamicRole & {
   _count?: { permissions?: number; users?: number };
@@ -27,7 +28,6 @@ export function DynamicRolesPanel({
   // Edit role fields
   const [editDisplayName, setEditDisplayName] = useState('');
   const [editDescription, setEditDescription] = useState('');
-  const [editPriority, setEditPriority] = useState(0);
 
   // Create role modal
   const [showCreate, setShowCreate] = useState(false);
@@ -36,7 +36,6 @@ export function DynamicRolesPanel({
     name: '',
     displayName: '',
     description: '',
-    priority: 10,
   });
 
   const loadData = useCallback(async () => {
@@ -54,7 +53,7 @@ export function DynamicRolesPanel({
         return list.find((r) => r.id === prev.id) || null;
       });
     } catch (err: any) {
-      toast.error(err.message || 'Không thể tải danh sách vai trò động');
+      toast.error(err.message || 'Không thể tải danh sách vai trò');
     } finally {
       setLoading(false);
     }
@@ -68,7 +67,6 @@ export function DynamicRolesPanel({
     setSelectedRole(role);
     setEditDisplayName(role.displayName || '');
     setEditDescription(role.description || '');
-    setEditPriority(role.priority ?? 0);
     setLoadingPerms(true);
     try {
       const perms = await api.getRolePermissions(role.id);
@@ -84,15 +82,7 @@ export function DynamicRolesPanel({
     }
   };
 
-  const permissionsByCategory = useMemo(() => {
-    const groups: Record<string, Permission[]> = {};
-    for (const p of allPermissions) {
-      const cat = p.category || 'Khác';
-      if (!groups[cat]) groups[cat] = [];
-      groups[cat].push(p);
-    }
-    return groups;
-  }, [allPermissions]);
+  const menu = useMemo(() => menuOf(accessOf({ role: 'USER', permissions: allPermissions.filter((item) => rolePermissionIds.includes(item.id)).map((item) => item.key) }), { workflow: null }), [allPermissions, rolePermissionIds]);
 
   const togglePermissionId = (permId: string) => {
     setRolePermissionIds((prev) =>
@@ -104,7 +94,6 @@ export function DynamicRolesPanel({
     selectedRole &&
       (editDisplayName !== (selectedRole.displayName || '') ||
         editDescription !== (selectedRole.description || '') ||
-        editPriority !== (selectedRole.priority ?? 0) ||
         JSON.stringify([...rolePermissionIds].sort()) !==
           JSON.stringify([...originalPermissionIds].sort())),
   );
@@ -120,16 +109,15 @@ export function DynamicRolesPanel({
         name: newRole.name.trim(),
         displayName: newRole.displayName.trim(),
         description: newRole.description.trim() || undefined,
-        priority: Number(newRole.priority) || 0,
       });
       toast.success(`Đã tạo vai trò "${created.displayName}"`);
       setShowCreate(false);
-      setNewRole({ name: '', displayName: '', description: '', priority: 10 });
+      setNewRole({ name: '', displayName: '', description: '' });
       await loadData();
       await handleSelectRole(created);
       onRolesChanged?.();
     } catch (err: any) {
-      toast.error(err.message || 'Không thể tạo vai trò động');
+      toast.error(err.message || 'Không thể tạo vai trò');
     } finally {
       setCreating(false);
     }
@@ -142,15 +130,14 @@ export function DynamicRolesPanel({
       await api.updateRole(selectedRole.id, {
         displayName: editDisplayName.trim() || selectedRole.displayName,
         description: editDescription.trim(),
-        priority: Number(editPriority) || 0,
       });
       await api.setRolePermissions(selectedRole.id, rolePermissionIds);
-      toast.success('Đã lưu cấu hình vai trò động');
+      toast.success('Đã lưu cấu hình vai trò');
       setOriginalPermissionIds([...rolePermissionIds].sort());
       await loadData();
       onRolesChanged?.();
     } catch (err: any) {
-      toast.error(err.message || 'Không thể lưu vai trò động');
+      toast.error(err.message || 'Không thể lưu vai trò');
     } finally {
       setSaving(false);
     }
@@ -195,10 +182,10 @@ export function DynamicRolesPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-gray-900">
-            Quản trị Vai trò động (Dynamic Roles)
+            Vai trò
           </h2>
           <p className="text-sm text-gray-500">
-            Tạo vai trò động, cấu hình quyền chi tiết và bật/tắt hiệu lực theo thời gian thực.
+            Các vai trò ngang hàng nhau, chỉ khác ở bộ quyền bạn cấp. Đổi quyền ở đây thì mọi người có vai trò đó đổi theo.
           </p>
         </div>
         <button
@@ -207,13 +194,13 @@ export function DynamicRolesPanel({
           className="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700"
         >
           <Plus className="h-4 w-4" />
-          Tạo vai trò động
+          Tạo vai trò
         </button>
       </div>
 
       {showCreate && (
         <div className="rounded-xl border border-primary-200 bg-primary-50/40 p-5">
-          <h3 className="text-sm font-semibold text-gray-900 mb-3">Tạo vai trò động mới</h3>
+          <h3 className="text-sm font-semibold text-gray-900 mb-3">Tạo vai trò mới</h3>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -246,15 +233,6 @@ export function DynamicRolesPanel({
                 value={newRole.description}
                 onChange={(e) => setNewRole({ ...newRole, description: e.target.value })}
                 placeholder="Mô tả phạm vi quyền của vai trò"
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-500"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Độ ưu tiên</label>
-              <input
-                type="number"
-                value={newRole.priority}
-                onChange={(e) => setNewRole({ ...newRole, priority: Number(e.target.value) })}
                 className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-500"
               />
             </div>
@@ -296,7 +274,7 @@ export function DynamicRolesPanel({
                 </div>
               ) : roles.length === 0 ? (
                 <div className="px-4 py-8 text-center text-sm text-gray-500">
-                  Chưa có vai trò động nào
+                  Chưa có vai trò nào
                 </div>
               ) : (
                 roles.map((role) => (
@@ -429,15 +407,6 @@ export function DynamicRolesPanel({
                       className="w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-500"
                     />
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Độ ưu tiên</label>
-                    <input
-                      type="number"
-                      value={editPriority}
-                      onChange={(e) => setEditPriority(Number(e.target.value))}
-                      className="w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary-500"
-                    />
-                  </div>
                 </div>
 
                 <div>
@@ -451,46 +420,23 @@ export function DynamicRolesPanel({
                     </div>
                   ) : (
                     <div className="space-y-5">
-                      {Object.entries(permissionsByCategory).map(([category, perms]) => (
-                        <div key={category} className="space-y-2">
-                          <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                            {category}
-                          </p>
+                      <p className="rounded-lg border border-primary-200 bg-primary-50 p-3 text-sm">Người chỉ có vai trò này sẽ thấy: {menu.length ? menu.map((item) => item.label).join(', ') : 'chưa có mục nào'}.</p>
+                      {groupPermissions(allPermissions).map((group) => (
+                        <fieldset key={group.title}>
+                          <legend className="text-sm font-semibold text-gray-900">{group.title}</legend>
+                          <p className="mb-2 text-sm text-gray-500">{group.hint}</p>
                           <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                            {perms.map((perm) => {
+                            {group.items.map((perm) => {
                               const checked = rolePermissionIds.includes(perm.id);
                               return (
-                                <label
-                                  key={perm.id}
-                                  className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${
-                                    checked
-                                      ? 'border-primary-500 bg-primary-50'
-                                      : 'border-gray-200 hover:border-gray-300'
-                                  }`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={() => togglePermissionId(perm.id)}
-                                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                                  />
-                                  <span className="min-w-0 flex-1">
-                                    <span className="block text-sm font-medium text-gray-900">
-                                      {perm.displayName}
-                                    </span>
-                                    <code className="block text-xs text-gray-500">{perm.key}</code>
-                                    {perm.description && (
-                                      <span className="mt-0.5 block text-xs text-gray-500">
-                                        {perm.description}
-                                      </span>
-                                    )}
-                                  </span>
-                                  {checked && <Check className="h-4 w-4 shrink-0 text-primary-600" />}
+                                <label key={perm.id} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${checked ? 'border-primary-500 bg-primary-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                                  <input type="checkbox" checked={checked} onChange={() => togglePermissionId(perm.id)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#8b1e24]" />
+                                  <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-gray-900">{perm.displayName.replace(/^Hiển thị /, '')}</span>{perm.description && <span className="block text-sm text-gray-500">{perm.description}</span>}</span>
                                 </label>
                               );
                             })}
                           </div>
-                        </div>
+                        </fieldset>
                       ))}
                     </div>
                   )}
@@ -502,9 +448,9 @@ export function DynamicRolesPanel({
               <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-gray-100">
                 <Shield className="h-8 w-8 text-gray-400" />
               </div>
-              <h3 className="text-base font-medium text-gray-900 mb-2">Chọn vai trò động</h3>
+              <h3 className="text-base font-medium text-gray-900 mb-2">Chọn vai trò</h3>
               <p className="text-sm text-gray-500">
-                Chọn một vai trò bên trái để gán quyền hoặc bấm &quot;Tạo vai trò động&quot; để thêm mới.
+                Chọn một vai trò bên trái để gán quyền hoặc bấm &quot;Tạo vai trò&quot; để thêm mới.
               </p>
             </div>
           )}

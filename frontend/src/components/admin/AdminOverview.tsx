@@ -114,7 +114,7 @@ export function AdminOverview() {
         <section aria-labelledby="recent-accounts-title" className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-4 sm:px-5">
             <h2 id="recent-accounts-title" className="text-base font-semibold text-slate-950">Tài khoản mới nhất</h2>
-            <Link href={adminNavigation[0].href} className="inline-flex items-center gap-1.5 rounded-sm text-sm font-semibold text-primary-800 hover:underline focus-visible:outline-2">
+            <Link href="/dashboard/quan-ly/nguoi-dung" className="inline-flex items-center gap-1.5 rounded-sm text-sm font-semibold text-primary-800 hover:underline focus-visible:outline-2">
               Xem danh sách <ArrowRight aria-hidden="true" className="size-4" />
             </Link>
           </header>

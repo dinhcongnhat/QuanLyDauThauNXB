@@ -1,0 +1,77 @@
+<!-- Luật Wazuh 4.14 cho nhật ký JSON của QLDT. setup.sh chép vào /var/ossec/etc/rules/ của manager. -->
+<group name="qldt,">
+  <rule id="100200" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="app">^qldt$</field>
+    <description>QLDT: $(event)</description>
+  </rule>
+  <rule id="100201" level="3">
+    <if_sid>100200</if_sid>
+    <field name="file">^VIEW$</field>
+    <description>QLDT: $(user_email) mở xem tệp</description>
+    <group>qldt_file,</group>
+  </rule>
+  <rule id="100202" level="4">
+    <if_sid>100200</if_sid>
+    <field name="file">^DOWNLOAD$</field>
+    <description>QLDT: $(user_email) tải tệp</description>
+    <group>qldt_file,</group>
+  </rule>
+  <rule id="100203" level="5">
+    <if_sid>100200</if_sid>
+    <field name="http_status">^403$</field>
+    <description>QLDT: $(user_email) bị từ chối quyền tại $(path)</description>
+  </rule>
+  <rule id="100204" level="10" frequency="8" timeframe="300">
+    <if_matched_sid>100203</if_matched_sid>
+    <same_field>user_id</same_field>
+    <description>QLDT: $(user_email) bị từ chối quyền nhiều lần trong 5 phút, có thể đang dò hồ sơ</description>
+  </rule>
+  <rule id="100205" level="12">
+    <if_sid>100200</if_sid>
+    <field name="event">^dlp.bulk_files$</field>
+    <description>QLDT: $(user_email) mở hoặc tải $(count) hồ sơ trong một giờ</description>
+  </rule>
+  <rule id="100206" level="5">
+    <if_sid>100200</if_sid>
+    <field name="path">^/auth/login$</field>
+    <field name="http_status">^401$</field>
+    <description>QLDT: đăng nhập sai từ $(srcip)</description>
+    <group>authentication_failed,</group>
+  </rule>
+  <rule id="100207" level="10" frequency="8" timeframe="300">
+    <if_matched_sid>100206</if_matched_sid>
+    <same_source_ip />
+    <description>QLDT: đăng nhập sai nhiều lần từ $(srcip)</description>
+    <group>authentication_failures,</group>
+  </rule>
+  <rule id="100208" level="8">
+    <if_sid>100200</if_sid>
+    <field name="path">^/rbac/|^/users/permissions$</field>
+    <field name="method">^POST$|^PUT$|^PATCH$|^DELETE$</field>
+    <description>QLDT: $(user_email) đổi phân quyền</description>
+  </rule>
+  <rule id="100209" level="10">
+    <if_sid>100200</if_sid>
+    <field name="http_status">^429$</field>
+    <description>QLDT: $(user_email) bị chặn vì vượt ngưỡng lấy tệp</description>
+  </rule>
+  <rule id="100210" level="7">
+    <if_sid>100201,100202</if_sid>
+    <field name="sensitive_level">^2$|^3$</field>
+    <description>QLDT: $(user_email) lấy tệp có dữ liệu nhạy cảm: $(sensitive)</description>
+    <group>qldt_file,qldt_sensitive,</group>
+  </rule>
+  <rule id="100211" level="12" frequency="6" timeframe="600">
+    <if_matched_sid>100210</if_matched_sid>
+    <same_field>user_id</same_field>
+    <description>QLDT: $(user_email) lấy nhiều tệp có dữ liệu nhạy cảm trong 10 phút</description>
+    <group>qldt_sensitive,</group>
+  </rule>
+  <rule id="100212" level="9">
+    <if_sid>100200</if_sid>
+    <field name="event">^dlp.sensitive_found$</field>
+    <description>QLDT: OpenDLP tìm thấy $(sensitive) trong $(count) tệp mới</description>
+    <group>qldt_sensitive,</group>
+  </rule>
+</group>

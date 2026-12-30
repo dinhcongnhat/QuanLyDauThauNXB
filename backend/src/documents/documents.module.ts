@@ -9,5 +9,6 @@ import { ApprovalsModule } from '../approvals/approvals.module';
   imports: [PrismaModule, AuthModule, ApprovalsModule],
   controllers: [DocumentsController],
   providers: [DocumentsService],
+  exports: [DocumentsService],
 })
 export class DocumentsModule {}

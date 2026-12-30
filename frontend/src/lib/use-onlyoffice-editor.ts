@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { loadOnlyOfficeApi } from './onlyoffice-loader';
+import { loadOnlyOfficeApi, prefetchOnlyOffice } from './onlyoffice-loader';
 
 type OfficeConfig = {
   onlyofficeUrl: string;
@@ -59,6 +59,7 @@ export function useOnlyOfficeEditor(loadConfig: () => Promise<OfficeConfig>) {
 
     const initialize = async () => {
       try {
+        prefetchOnlyOffice();
         const { onlyofficeUrl, editorConfig } = await loadConfig();
         if (!active) return;
         const { DocEditor } = await loadOnlyOfficeApi(onlyofficeUrl);

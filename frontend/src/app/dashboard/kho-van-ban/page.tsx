@@ -8,9 +8,7 @@ import { displayDate } from '@/lib/display-date';
 
 import Link from 'next/link';
 import {
-  Archive,
   BookOpen,
-  ChevronLeft,
   ChevronRight,
   ClipboardList,
   FileCheck2,
@@ -22,15 +20,19 @@ import {
   WalletCards,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
+import { Empty, Loading } from '@/components/workflow/ui';
+import { procurementLabel } from '@/lib/procurement';
 import { api } from '@/lib/api';
+import { fetchBlob, saveFile } from '@/lib/workflow-api';
 import {
   OnlyOfficePreview,
   type PreviewType,
 } from '@/components/OnlyOfficePreview';
 
 type WarehouseTag =
+  | 'DUOI_100TR'
   | 'DAT_SACH'
   | 'DU_TOAN'
   | 'KHLCNT'
@@ -45,7 +47,8 @@ type WarehouseSourceType =
   | 'DAT_SACH_QD'
   | 'LCNT_STEP'
   | 'PAYMENT_STEP'
-  | 'ATTACHMENT';
+  | 'ATTACHMENT'
+  | 'WORKFLOW_FILE';
 
 interface WarehouseItem {
   id: string;
@@ -71,6 +74,9 @@ interface WarehouseResponse {
     id: string;
     tenDuAn: string;
     procurementType: string;
+    files: number;
+    pending: number;
+    updatedAt: string;
   }>;
   pagination: {
     page: number;
@@ -80,57 +86,15 @@ interface WarehouseResponse {
   };
 }
 
-const TAGS: Array<{
-  key: WarehouseTag;
-  label: string;
-  icon: typeof FileText;
-  activeClass: string;
-  badgeClass: string;
-}> = [
-  {
-    key: 'DAT_SACH',
-    label: 'Đặt sách',
-    icon: BookOpen,
-    activeClass: 'border-primary-700 bg-primary-50 text-primary-800',
-    badgeClass: 'bg-slate-100 text-slate-700',
-  },
-  {
-    key: 'DU_TOAN',
-    label: 'Dự toán',
-    icon: FileCheck2,
-    activeClass: 'border-primary-700 bg-primary-50 text-primary-800',
-    badgeClass: 'bg-slate-100 text-slate-700',
-  },
-  {
-    key: 'KHLCNT',
-    label: 'Kế hoạch LCNT',
-    icon: ClipboardList,
-    activeClass: 'border-primary-700 bg-primary-50 text-primary-800',
-    badgeClass: 'bg-slate-100 text-slate-700',
-  },
-  {
-    key: 'LCNT',
-    label: 'Lựa chọn nhà thầu',
-    icon: Gavel,
-    activeClass: 'border-primary-700 bg-primary-50 text-primary-800',
-    badgeClass: 'bg-slate-100 text-slate-700',
-  },
-  {
-    key: 'THANH_TOAN',
-    label: 'Thanh toán',
-    icon: WalletCards,
-    activeClass: 'border-primary-700 bg-primary-50 text-primary-800',
-    badgeClass: 'bg-slate-100 text-slate-700',
-  },
+/** Thứ tự làm việc của một dự án, cũng là thứ tự xếp hồ sơ. */
+const STAGES: Array<{ key: WarehouseTag; label: string; icon: typeof FileText }> = [
+  { key: 'DUOI_100TR', label: 'Hồ sơ gói thầu', icon: FileCheck2 },
+  { key: 'DAT_SACH', label: 'Đặt sách', icon: BookOpen },
+  { key: 'DU_TOAN', label: 'Dự toán', icon: FileCheck2 },
+  { key: 'KHLCNT', label: 'Kế hoạch lựa chọn nhà thầu', icon: ClipboardList },
+  { key: 'LCNT', label: 'Lựa chọn nhà thầu', icon: Gavel },
+  { key: 'THANH_TOAN', label: 'Thanh toán', icon: WalletCards },
 ];
-
-const EMPTY_STATS: Record<WarehouseTag, number> = {
-  DAT_SACH: 0,
-  DU_TOAN: 0,
-  KHLCNT: 0,
-  LCNT: 0,
-  THANH_TOAN: 0,
-};
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: 'Bản nháp',
@@ -138,8 +102,8 @@ const STATUS_LABELS: Record<string, string> = {
   IN_PROGRESS: 'Đang thực hiện',
   PENDING_APPROVAL: 'Chờ phê duyệt',
   PENDING_REVIEW: 'Chờ rà soát',
-  PENDING_HEAD: 'Chờ trưởng đơn vị',
-  PENDING_DIRECTOR: 'Chờ giám đốc',
+  PENDING_HEAD: 'Chờ phê duyệt',
+  PENDING_DIRECTOR: 'Chờ phê duyệt',
   APPROVED: 'Đã phê duyệt',
   COMPLETED: 'Hoàn thành',
   REJECTED: 'Bị từ chối',
@@ -147,16 +111,10 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 function statusClass(status: string) {
-  if (status === 'APPROVED' || status === 'COMPLETED') {
-    return 'bg-emerald-50 text-emerald-700 ring-emerald-600/10';
-  }
-  if (status.startsWith('PENDING')) {
-    return 'bg-amber-50 text-amber-700 ring-amber-600/10';
-  }
-  if (status === 'REJECTED' || status === 'REWORK') {
-    return 'bg-rose-50 text-rose-700 ring-rose-600/10';
-  }
-  return 'bg-slate-100 text-slate-600 ring-slate-500/10';
+  if (status === 'APPROVED' || status === 'COMPLETED') return 'status-approved';
+  if (status.startsWith('PENDING')) return 'status-pending';
+  if (status === 'REJECTED' || status === 'REWORK') return 'status-rejected';
+  return status === 'IN_PROGRESS' ? 'status-processing' : 'status-neutral';
 }
 
 function formatDate(value: string) {
@@ -198,6 +156,10 @@ function WarehousePdfPreview({
           response = await api.downloadDocumentPdf(item.sourceId);
         } else if (item.sourceType === 'DOCUMENT_COVER') {
           response = await api.previewDocumentCoverPdf(item.sourceId);
+        } else if (item.sourceType === 'WORKFLOW_FILE') {
+          const blob = await fetchBlob(`/v2/artifacts/${item.sourceId}/download?format=pdf`);
+          if (!/pdf/.test(blob.type)) throw new Error('Loại tệp này không xem trước được. Hãy tải xuống');
+          response = new Response(blob);
         } else if (item.sourceType === 'LCNT_STEP') {
           response = await api.downloadLCNTStepPdf(item.sourceId);
         } else {
@@ -270,60 +232,51 @@ function WarehousePdfPreview({
   );
 }
 
-export default function DocumentWarehousePage() {
+const PAGE = 50;
+
+/** Bộ tài liệu của mọi dự án: chọn dự án, rồi xem theo từng giai đoạn. Có từ khóa thì tìm trên tất cả. */
+export default function RecordsPage() {
   const [searchInput, setSearchInput] = useState('');
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState<WarehouseTag | ''>('');
-  const [projectId, setProjectId] = useState('');
+  const [projectId, setProjectId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<WarehouseResponse>({
-    items: [],
-    stats: EMPTY_STATS,
-    projects: [],
-    pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
-  });
+  const [projectPage, setProjectPage] = useState(1);
+  const [data, setData] = useState<WarehouseResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [previewItem, setPreviewItem] = useState<WarehouseItem | null>(null);
 
+  useEffect(() => { setProjectId(new URLSearchParams(window.location.search).get('project') || ''); }, []);
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setQuery(searchInput.trim());
-      setPage(1);
-    }, 350);
+    const timer = window.setTimeout(() => { setQuery(searchInput.trim()); setPage(1); setProjectPage(1); }, 350);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
+  // Xem một dự án thì lấy trọn bộ để xếp theo giai đoạn; tìm kiếm chung thì phân trang.
+  const whole = !!projectId;
   useEffect(() => {
+    if (projectId === null) return;
     let cancelled = false;
-    setLoading(true);
+    setLoading(true); setError('');
     api
-      .getDocumentWarehouse({
-        q: query,
-        tag: tag || undefined,
-        projectId: projectId || undefined,
-        page,
-        limit: 20,
-      })
-      .then((response: WarehouseResponse) => {
-        if (!cancelled) setData(response);
-      })
-      .catch((reason: any) => {
-        if (!cancelled) {
-          toast.error(reason?.message || 'Không thể tải kho văn bản');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [query, tag, projectId, page]);
+      .getDocumentWarehouse({ q: query, tag: tag || undefined, projectId: projectId || undefined, page: whole ? 1 : page, limit: whole ? 500 : PAGE })
+      .then((response: WarehouseResponse) => { if (!cancelled) setData(response); })
+      .catch((reason: any) => { if (!cancelled) setError(reason?.message || 'Không tải được hồ sơ'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [query, tag, projectId, page, whole, attempt]);
 
-  const totalAcrossTags = useMemo(
-    () => Object.values(data.stats).reduce((sum, count) => sum + count, 0),
-    [data.stats],
-  );
+  const open = (id: string) => {
+    setProjectId(id); setTag(''); setPage(1); setData(null);
+    window.history.pushState(null, '', id ? `?project=${id}` : window.location.pathname);
+  };
+  useEffect(() => {
+    const back = () => { setProjectId(new URLSearchParams(window.location.search).get('project') || ''); setTag(''); setData(null); };
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, []);
 
   const handleDownload = async (item: WarehouseItem) => {
     try {
@@ -336,6 +289,11 @@ export default function DocumentWarehousePage() {
         anchor.download = item.fileName || item.title;
         anchor.target = '_blank';
         anchor.click();
+        return;
+      }
+
+      if (item.sourceType === 'WORKFLOW_FILE') {
+        await saveFile(`/v2/artifacts/${item.sourceId}/download`);
         return;
       }
 
@@ -372,259 +330,66 @@ export default function DocumentWarehousePage() {
   const selectedOnlyOfficeType = previewItem
     ? onlyOfficeType(previewItem)
     : null;
+  const project = data?.projects.find((item) => item.id === projectId);
+  const stages = STAGES.map((stage) => ({ ...stage, items: (data?.items || []).filter((item) => item.tag === stage.key) })).filter((stage) => stage.items.length);
+  const table = (items: WarehouseItem[]) => <FileTable items={items} showProject={!projectId} onPreview={setPreviewItem} onDownload={handleDownload} />;
+  const pager = (current: number, total: number, set: (page: number) => void) => total > 1 && (
+    <div className="flex items-center justify-between px-5 py-3 text-sm text-[#667085]"><span>Trang {current}/{total}</span><span className="flex gap-2">
+      <button type="button" className="btn-neutral disabled:opacity-50" disabled={current <= 1} onClick={() => set(current - 1)}>Trước</button>
+      <button type="button" className="btn-neutral disabled:opacity-50" disabled={current >= total} onClick={() => set(current + 1)}>Sau</button></span></div>
+  );
 
   return (
-    <div className="min-h-full w-full">
-      <div className="w-full">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-[0.12em] text-slate-600">
-              <Archive className="h-4 w-4" />
-              Không gian làm việc · Chủ đầu tư
-            </div>
-            <h1 className="mt-2 text-heading font-bold tracking-tight text-slate-950">
-              Kho văn bản
-            </h1>
-            <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500">
-              Tra cứu tập trung toàn bộ văn bản theo dự án, số văn bản, tên
-              gói thầu hoặc bất kỳ nội dung đã nhập trong hồ sơ.
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-            <p className="text-sm font-medium text-slate-500">Kết quả đang quản lý</p>
-            <p className="mt-0.5 text-heading font-bold text-slate-950">
-              {totalAcrossTags.toLocaleString('vi-VN')}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]">
-            <label className="relative block">
-              <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-              <input
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Tìm theo keyword, số văn bản, tên gói thầu…"
-                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-12 pr-10 text-sm text-slate-900 outline-none transition focus:border-slate-400 focus:bg-white focus:ring-4 focus:ring-primary-700"
-              />
-              {searchInput && (
-                <button
-                  type="button"
-                  onClick={() => setSearchInput('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-200"
-                  aria-label="Xóa từ khóa"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </label>
-            <label className="relative">
-              <FolderKanban className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <select
-                value={projectId}
-                onChange={(event) => {
-                  setProjectId(event.target.value);
-                  setPage(1);
-                }}
-                className="h-12 w-full appearance-none rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm font-medium text-slate-700 outline-none focus:border-slate-400 focus:ring-4 focus:ring-primary-700"
-              >
-                <option value="">Tất cả dự án</option>
-                {data.projects.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.tenDuAn}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
-            {TAGS.map((item) => {
-              const Icon = item.icon;
-              const active = tag === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    setTag(active ? '' : item.key);
-                    setPage(1);
-                  }}
-                  className={`flex items-center justify-between rounded-xl border px-3.5 py-3 text-left transition ${
-                    active
-                      ? item.activeClass
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate text-sm font-semibold">
-                      {item.label}
-                    </span>
-                  </span>
-                  <span className={`ml-2 rounded-full px-2 py-0.5 text-sm font-bold ${item.badgeClass}`}>
-                    {data.stats[item.key] || 0}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-2.5">
-            <div>
-              <h2 className="font-semibold text-slate-900">Danh sách văn bản</h2>
-              <p className="mt-0.5 text-sm text-slate-500">
-                {data.pagination.total.toLocaleString('vi-VN')} kết quả
-                {query ? ` cho “${query}”` : ''}
-              </p>
-            </div>
-            {loading && (
-              <span className="flex items-center gap-2 text-sm font-medium text-slate-600">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Đang cập nhật
-              </span>
-            )}
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left">
-              <thead className="bg-slate-50 text-sm font-bold uppercase tracking-[0.08em] text-slate-500">
-                <tr>
-                  <th className="px-5 py-3">Văn bản</th>
-                  <th className="px-4 py-3">Phân loại</th>
-                  <th className="px-4 py-3">Dự án / Gói thầu</th>
-                  <th className="px-4 py-3">Số văn bản</th>
-                  <th className="px-4 py-3">Trạng thái</th>
-                  <th className="px-4 py-3">Cập nhật</th>
-                  <th className="px-5 py-3 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {!loading && data.items.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-6 py-16 text-center">
-                      <Archive className="mx-auto h-9 w-9 text-slate-300" />
-                      <p className="mt-3 font-semibold text-slate-700">
-                        Không tìm thấy văn bản phù hợp
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        Thử bỏ bớt bộ lọc hoặc tìm bằng một phần số văn bản.
-                      </p>
-                    </td>
-                  </tr>
-                )}
-                {data.items.map((item) => {
-                  const tagMeta = TAGS.find((entry) => entry.key === item.tag) ?? TAGS[0];
-                  const TagIcon = tagMeta.icon;
-                  return (
-                    <tr key={item.id} className="group hover:bg-slate-50/80">
-                      <td className="max-w-[320px] px-5 py-2.5">
-                        <div className="flex items-start gap-3">
-                          <span className="mt-0.5 rounded-lg bg-slate-50 p-2 text-slate-600">
-                            <FileText className="h-4 w-4" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="line-clamp-2 text-sm font-semibold leading-5 text-slate-900">
-                              {item.title}
-                            </p>
-                            {item.sourceType === 'ATTACHMENT' && (
-                              <p className="mt-1 text-sm text-slate-400">Tệp đính kèm</p>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold ${tagMeta.badgeClass}`}>
-                          <TagIcon className="h-3.5 w-3.5" />
-                          {tagMeta.label}
-                        </span>
-                      </td>
-                      <td className="max-w-[280px] px-4 py-2.5">
-                        <p className="truncate text-sm font-medium text-slate-700">
-                          {item.projectName}
-                        </p>
-                        <p className="mt-1 truncate text-sm text-slate-500">
-                          {item.packageName || 'Chưa gắn tên gói thầu'}
-                        </p>
-                      </td>
-                      <td className="px-4 py-2.5 text-sm font-medium text-slate-700">
-                        {item.documentNumber || '—'}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <span className={`inline-flex rounded-full px-2.5 py-1 text-sm font-semibold ring-1 ring-inset ${statusClass(item.status || '')}`}>
-                          {STATUS_LABELS[item.status] || item.status}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-sm text-slate-500">
-                        {formatDate(item.updatedAt)}
-                      </td>
-                      <td className="px-5 py-2.5">
-                        <RowActions label={item.title} items={[
-                          { label: 'Xem trước', run: () => setPreviewItem(item) },
-                          { label: 'Tải xuống', run: () => handleDownload(item) },
-                          { label: 'Mở hồ sơ', href: item.openHref },
-                        ]} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {data.pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3">
-              <p className="text-sm text-slate-500">
-                Trang {data.pagination.page}/{data.pagination.totalPages}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((value) => Math.max(1, value - 1))}
-                  className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={page >= data.pagination.totalPages}
-                  onClick={() => setPage((value) => value + 1)}
-                  className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+    <div className="space-y-5">
+      <div>
+        {projectId && <button type="button" className="text-sm font-semibold text-primary-800 hover:underline" onClick={() => { setSearchInput(''); open(''); }}>← Mọi dự án</button>}
+        <h1 className="text-heading font-bold">{project?.tenDuAn || 'Quản lý hồ sơ'}</h1>
+        <p className="mt-1 text-sm text-[#667085]">{project ? `${procurementLabel(project.procurementType)} · ${project.files} tài liệu${project.pending ? ` · ${project.pending} đang chờ hoặc cần sửa` : ''}` : 'Hồ sơ bạn lập, được giao duyệt hoặc được cấp quyền theo dõi, gồm cả hồ sơ đang làm.'}</p>
       </div>
 
-      {previewItem && selectedOnlyOfficeType && (
-        <OnlyOfficePreview
-          documentId={previewItem.sourceId}
-          type={selectedOnlyOfficeType}
-          onClose={() => setPreviewItem(null)}
-        />
-      )}
-      {previewItem?.sourceType === 'ATTACHMENT' && previewItem.objectPath && (
-        <AttachmentPreview
-          path={previewItem.objectPath}
-          source={previewItem.tag === 'THANH_TOAN' ? 'payment' : 'lcnt'}
-          onClose={() => setPreviewItem(null)}
-        />
-      )}
-      {previewItem &&
-        !selectedOnlyOfficeType &&
-        previewItem.sourceType !== 'ATTACHMENT' && (
-          <WarehousePdfPreview
-            item={previewItem}
-            onClose={() => setPreviewItem(null)}
-          />
-        )}
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="relative min-w-0 flex-1 basis-72"><span className="sr-only">Tìm hồ sơ</span><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#98A2B3]" />
+          <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder={projectId ? 'Tìm trong dự án này' : 'Tìm theo tên, số văn bản, gói thầu hoặc nội dung đã nhập'} className="input-field !pl-9" /></label>
+        {(projectId || query) && data && <select aria-label="Lọc giai đoạn" className="input-field sm:!w-72" value={tag} onChange={(event) => { setTag(event.target.value as WarehouseTag | ''); setPage(1); }}><option value="">Mọi giai đoạn</option>{STAGES.filter((stage) => data.stats[stage.key] || tag === stage.key).map((stage) => <option key={stage.key} value={stage.key}>{stage.label} ({data.stats[stage.key] || 0})</option>)}</select>}
+        {loading && data && <Loader2 className="h-4 w-4 animate-spin text-[#667085]" aria-label="Đang cập nhật" />}
+      </div>
+
+      {error ? <div role="alert" className="surface-card p-6 text-center text-sm text-[#B42318]"><p>{error}</p><button type="button" className="btn-secondary mt-3" onClick={() => setAttempt(attempt + 1)}>Thử lại</button></div>
+        : !data ? <Loading />
+        : projectId ? (stages.length ? <>{stages.map(({ key, label, icon: Icon, items }) => (
+            <section key={key} aria-label={label} className="surface-card overflow-hidden"><h2 className="flex items-center gap-2 border-b px-5 py-3 text-base font-semibold"><Icon className="h-4 w-4 text-[#667085]" />{label}<span className="font-normal text-[#667085]">({items.length})</span></h2>{table(items)}</section>
+          ))}{data.pagination.total > data.items.length && <p className="text-sm text-[#9A6700]">Đang hiện {data.items.length} tài liệu mới nhất trên {data.pagination.total}. Lọc theo giai đoạn hoặc tìm để thấy phần còn lại.</p>}</> : <Empty>{query || tag ? 'Không có tài liệu nào khớp.' : 'Dự án chưa có tài liệu nào.'}</Empty>)
+        : query ? (data.items.length ? <section aria-label="Kết quả tìm" className="surface-card overflow-hidden"><h2 className="border-b px-5 py-3 text-base font-semibold">{data.pagination.total.toLocaleString('vi-VN')} tài liệu khớp “{query}”</h2>{table(data.items)}{pager(data.pagination.page, data.pagination.totalPages, setPage)}</section> : <Empty>Không có tài liệu nào khớp “{query}”.</Empty>)
+        : data.projects.length ? <section aria-label="Danh sách dự án" className="surface-card"><ul className="divide-y">{data.projects.slice((projectPage - 1) * PAGE, projectPage * PAGE).map((item) => (
+            <li key={item.id}><button type="button" onClick={() => open(item.id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-left hover:bg-[#F7F7F8]">
+              <FolderKanban className="h-5 w-5 shrink-0 text-[#667085]" />
+              <span className="min-w-0 flex-1 basis-64"><span className="block font-semibold text-primary-800">{item.tenDuAn}</span><span className="block text-sm text-[#667085]">{procurementLabel(item.procurementType)}{item.updatedAt ? ` · cập nhật ${formatDate(item.updatedAt)}` : ''}</span></span>
+              {item.pending > 0 && <span className="status-pending">{item.pending} chờ hoặc cần sửa</span>}
+              <span className="text-sm tabular-nums">{item.files ? `${item.files} tài liệu` : 'Chưa có tài liệu'}</span><ChevronRight className="h-4 w-4 text-[#98A2B3]" />
+            </button></li>))}</ul>{pager(projectPage, Math.ceil(data.projects.length / PAGE), setProjectPage)}</section>
+        : <Empty>Bạn chưa tham gia dự án nào.</Empty>}
+
+      {previewItem && selectedOnlyOfficeType && <OnlyOfficePreview documentId={previewItem.sourceId} type={selectedOnlyOfficeType} onClose={() => setPreviewItem(null)} />}
+      {previewItem?.sourceType === 'ATTACHMENT' && previewItem.objectPath && <AttachmentPreview path={previewItem.objectPath} source={previewItem.tag === 'THANH_TOAN' ? 'payment' : 'lcnt'} onClose={() => setPreviewItem(null)} />}
+      {previewItem && !selectedOnlyOfficeType && previewItem.sourceType !== 'ATTACHMENT' && <WarehousePdfPreview item={previewItem} onClose={() => setPreviewItem(null)} />}
     </div>
+  );
+}
+
+function FileTable({ items, showProject, onPreview, onDownload }: { items: WarehouseItem[]; showProject: boolean; onPreview: (item: WarehouseItem) => void; onDownload: (item: WarehouseItem) => void }) {
+  return (
+    <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm">
+      <thead><tr>{['Tài liệu', showProject ? 'Dự án, gói thầu' : 'Gói thầu', 'Số văn bản', 'Trạng thái', 'Cập nhật', ''].map((label, index) => <th key={index} className="px-5 py-2.5 text-left">{label || <span className="sr-only">Thao tác</span>}</th>)}</tr></thead>
+      <tbody>{items.map((item) => (
+        <tr key={item.id}>
+          <td className="max-w-[320px] px-5 py-2.5"><Link href={item.openHref} className="font-medium text-primary-800 hover:underline">{item.title}</Link>{item.sourceType === 'ATTACHMENT' && <span className="block text-xs text-[#667085]">Tệp đính kèm</span>}</td>
+          <td className="max-w-[260px] px-5 py-2.5">{showProject && <span className="block truncate">{item.projectName}</span>}<span className={showProject ? 'block truncate text-[#667085]' : ''}>{item.packageName || '—'}</span></td>
+          <td className="px-5 py-2.5">{item.documentNumber || '—'}</td>
+          <td className="px-5 py-2.5"><span className={statusClass(item.status || '')}>{STATUS_LABELS[item.status] || item.status}</span></td>
+          <td className="whitespace-nowrap px-5 py-2.5 text-[#667085]">{formatDate(item.updatedAt)}</td>
+          <td className="px-5 py-2.5"><RowActions label={item.title} items={[{ label: 'Xem trước', run: () => onPreview(item) }, { label: 'Tải xuống', run: () => onDownload(item) }, { label: 'Mở hồ sơ', href: item.openHref }]} /></td>
+        </tr>
+      ))}</tbody>
+    </table></div>
   );
 }

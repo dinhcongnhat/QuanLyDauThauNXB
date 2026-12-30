@@ -12,11 +12,6 @@ export default function DatSachListPage() {
   const [approvedDuToan, setApprovedDuToan] = useState<Doc[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [selectedParentId, setSelectedParentId] = useState('');
-  const [tenDuAn, setTenDuAn] = useState('');
-  const [procurementType, setProcurementType] = useState('THAU_SACH');
-  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -35,21 +30,6 @@ export default function DatSachListPage() {
     })();
   }, []);
 
-  const handleCreate = async () => {
-    if (!selectedParentId) { toast.error('Chọn QĐ dự toán'); return; }
-    if (!tenDuAn.trim()) { toast.error('Nhập tên dự án'); return; }
-    setCreating(true);
-    try {
-      const project = await api.createDatSachProject(selectedParentId, tenDuAn, procurementType);
-      toast.success('Tạo dự án Thầu Sách thành công');
-      setShowCreateModal(false);
-      setTenDuAn('');
-      setSelectedParentId('');
-      window.location.href = `/dashboard/mua-sam/dat-sach/${project.id}`;
-    } catch (err: any) { toast.error(err.message); }
-    finally { setCreating(false); }
-  };
-
   const filteredDocs = approvedDuToan.filter(doc => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
@@ -66,17 +46,8 @@ export default function DatSachListPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-heading font-bold text-gray-900">Thầu Sách - Đặt sách</h1>
-        <p className="text-gray-500 mt-1">Tạo và quản lý hồ sơ đặt sách cho Nhà xuất bản</p>
-      </div>
-
-      <div className="flex gap-2 flex-wrap">
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm"
-        >
-          + Tạo dự án Đặt sách
-        </button>
+        <h1 className="text-heading font-bold text-gray-900">Thầu sách (dự án cũ)</h1>
+        <p className="text-gray-500 mt-1">Luồng này đã ngừng nhận dự án mới. Các quyết định dự toán cũ vẫn tra cứu được ở đây.</p>
       </div>
 
       {approvedDuToan.length === 0 ? (
@@ -116,72 +87,11 @@ export default function DatSachListPage() {
                       Người tạo: {doc.creator?.name} • {displayDate(doc.createdAt, 'dd/MM/yyyy')}
                     </p>
                   </div>
-                  <div className="flex flex-col gap-2 items-end">
-                    <button
-                      onClick={() => { setSelectedParentId(doc.id); setShowCreateModal(true); }}
-                      className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm"
-                    >
-                      + Tạo Đặt sách
-                    </button>
-                  </div>
                 </div>
               </div>
             ))}
           </div>
         </>
-      )}
-
-      {/* Create Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => setShowCreateModal(false)}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md mx-4 p-6" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-semibold mb-4">Tạo dự án Thầu Sách</h3>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">QĐ Dự toán</label>
-                <select
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                  value={selectedParentId}
-                  onChange={e => setSelectedParentId(e.target.value)}
-                >
-                  <option value="">-- Chọn QĐ Dự toán --</option>
-                  {approvedDuToan.map(d => (
-                    <option key={d.id} value={d.id}>
-                      {d.data?.soQuyetDinh} - {d.data?.tenChuDauTu || d.data?.tenDuAn}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Tên dự án</label>
-                <input
-                  type="text"
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                  value={tenDuAn}
-                  onChange={e => setTenDuAn(e.target.value)}
-                  placeholder="VD: Dự án xuất bản sách Q2/2026"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Loại thầu</label>
-                <select
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                  value={procurementType}
-                  onChange={e => setProcurementType(e.target.value)}
-                >
-                  <option value="THAU_SACH">Thầu Sách</option>
-                  <option value="THAU_THIET_BI">Thầu Thiết Bị</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex gap-2 mt-6 justify-end">
-              <button onClick={() => setShowCreateModal(false)} className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm">Hủy</button>
-              <button onClick={handleCreate} disabled={creating} className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm disabled:opacity-50">
-                {creating ? 'Đang tạo...' : 'Tạo dự án'}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );

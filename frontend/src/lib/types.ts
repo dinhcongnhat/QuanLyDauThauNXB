@@ -187,7 +187,6 @@ export interface DynamicRole {
   name: string;
   displayName: string;
   description?: string;
-  priority: number;
   isActive: boolean;
   createdAt?: string;
   permissions?: Permission[];
@@ -265,4 +264,11 @@ export interface ApprovalDossier {
     canReject: boolean;
     canReturn: boolean;
   };
+}
+
+/** Hồ sơ lập bằng biểu mẫu có sẵn của một dự án, máy chủ đã gom theo giai đoạn. */
+export interface ProjectRecord {
+  kind: 'document' | 'selection' | 'payment'; id: string; stage: 'ESTIMATE' | 'PLAN' | 'SELECTION' | 'PAYMENT'; type: string;
+  title: string; number: string; status: string; progress?: { done: number; total: number }; authorName: string; updatedAt: string; href: string;
+  caseId?: string; canEdit: boolean; canDelete: boolean;
 }

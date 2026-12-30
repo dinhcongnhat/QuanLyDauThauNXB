@@ -74,7 +74,7 @@ export function numberToVietnameseWords(num: number | string): string {
   for (let i = groups.length - 1; i >= 0; i--) {
     const g = groups[i];
     if (g === 0 && groups.length > 1) continue;
-    const text = i === groups.length - 1 ? readGroup3(g).replace(/^không trăm /, '') : readGroup3(g);
+    const text = i === groups.length - 1 ? readGroup3(g).replace(/^không trăm (lẻ )?/, '') : readGroup3(g);
     if (!text) continue;
     const unit = UNITS[i] || '';
     parts.push(text + (unit ? ' ' + unit : ''));

@@ -1,5 +1,6 @@
 import { isBrowserPushEndpoint } from './browser-push-endpoint';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { WorkflowAccess } from '../workflow-engine/services/access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationType } from '@prisma/client';
 import { Namespace } from 'socket.io';
@@ -13,7 +14,10 @@ export class NotificationService {
     this.server = server;
   }
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private readonly workflowAccess?: WorkflowAccess,
+  ) {}
 
   private async authorizedRecipients(userId: string) {
     const server = this.server;
@@ -178,9 +182,10 @@ export class NotificationService {
   }
 
   async emitApprovalCount(userId: string) {
-    const count = await this.prisma.approvalRequest.count({
+    const dossiers = await this.prisma.approvalRequest.count({
       where: { approverId: userId, status: 'PENDING' },
     });
+    const count = dossiers + ((await this.workflowAccess?.pendingTasks(userId))?.length ?? 0);
     (await this.authorizedRecipients(userId))?.emit('approval:count', count);
     return count;
   }

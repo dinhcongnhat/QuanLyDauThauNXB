@@ -14,6 +14,7 @@ import {
 } from '@/components/LegalBasisField';
 import { OnlyOfficePreview } from '@/components/OnlyOfficePreview';
 import { ApproverSelect } from '@/components/ApproverSelect';
+import { fill } from '@/components/LivePreview';
 import {
   WorkflowDocxPreview,
   WorkflowDocxPreviewDocument,
@@ -22,9 +23,10 @@ import {
   WorkflowFormSection,
   WorkflowStageStepper,
 } from '@/components/WorkflowDocumentUI';
+import { useUnsavedInput } from '@/lib/use-unsaved-input';
 import { api } from '@/lib/api';
 import { isPendingDocument, useRecallApproval } from '@/lib/use-recall-approval';
-import { getDocumentTemplateMetadata, humanizeTemplateKey } from '@/lib/workflow-template-api';
+import { getDocumentTemplateMetadata, humanizeTemplateKey, templateFieldLabel } from '@/lib/workflow-template-api';
 import { formatMoney } from '@/lib/format-utils';
 import { useAuthStore } from '@/lib/store';
 import {
@@ -364,7 +366,7 @@ function duToanDocxPreviewDocuments(
   const payload = cleanPayload(data);
   const cover: WorkflowDocxPreviewDocument = {
     id: 'cover',
-    label: '0. Phiếu trình ký',
+    label: '1. Phiếu trình ký',
     type: 'COVER_DUTOAN',
     data: payload,
   };
@@ -375,7 +377,7 @@ function duToanDocxPreviewDocuments(
       cover,
       {
         id: 'proposal',
-        label: '1. Tờ trình',
+        label: '2. Tờ trình',
         type: 'TT_DUTOAN',
         data: payload,
       },
@@ -385,7 +387,7 @@ function duToanDocxPreviewDocuments(
     cover,
     {
       id: 'decision',
-      label: '2. Quyết định',
+      label: '3. Quyết định',
       type: 'QD_DUTOAN',
       data: payload,
     },
@@ -402,6 +404,7 @@ function ThietBiDuToanPageInner() {
     searchParams.get('project') || '',
   );
   const [loading, setLoading] = useState(true);
+  const unsaved = useUnsavedInput();
   const [showForm, setShowForm] = useState<FormType | null>(null);
   const [draftStep, setDraftStep] = useState<DuToanDraftStep>('COVER');
   const [ttData, setTtData] = useState<DuToanFormData>(emptyForm);
@@ -500,6 +503,7 @@ function ThietBiDuToanPageInner() {
   const canApprove = user?.canApprove === true;
 
   const resetForm = () => {
+    unsaved.clear();
     setShowForm(null);
     setDraftStep('COVER');
     setEditingDoc(null);
@@ -513,7 +517,7 @@ function ThietBiDuToanPageInner() {
 
   const openCreate = (type: FormType) => {
     if (!selectedProject || !selectedProjectName) {
-      toast.error('Vui lòng chọn dự án Thầu Thiết Bị trước');
+      toast.error('Vui lòng chọn dự án trước');
       return;
     }
     resetForm();
@@ -528,9 +532,29 @@ function ThietBiDuToanPageInner() {
     } else {
       setQdData(initial);
       setDraftStep('DOCUMENT');
+      if (approvedTTs.length === 1) selectApprovedTT(approvedTTs[0].id);
     }
     setShowForm(type);
   };
+
+  // Vừa tạo dự án xong thì mở luôn phiếu trình đầu tiên.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || loading || !selectedProjectName || searchParams.get('start') !== '1') return;
+    started.current = true;
+    if (!docs.length) openCreate('TT_DUTOAN');
+  });
+  // Mở từ trang luồng: bản còn sửa được thì vào biểu mẫu, bản đã khóa thì xem văn bản.
+  const opened = useRef(false);
+  useEffect(() => {
+    const wanted = searchParams.get('open');
+    if (opened.current || loading || !wanted) return;
+    const target = docs.find((document) => document.id === wanted);
+    if (!target) return;
+    opened.current = true;
+    if (['DRAFT', 'REJECTED'].includes(target.status)) api.getDocument(target.id).then(startEditing).catch((error) => toast.error(error.message));
+    else setPreviewDocId(target.id);
+  });
 
   const selectApprovedTT = (ttId: string) => {
     setSelectedTTId(ttId);
@@ -592,29 +616,12 @@ function ThietBiDuToanPageInner() {
       );
       return false;
     }
-    if (
-      data.canCuMoDau.length !== 1
-      || data.canCuMoDau[0].source !== 'LIBRARY'
-      || !data.canCuMoDau[0].legalDocumentId
-      || !data.canCuMoDau[0].citationSnapshot.trim()
-    ) {
-      toast.error(
-        'Vui lòng chọn Căn cứ mở đầu từ Thư viện văn bản',
-      );
+    if (!data.canCuMoDau[0]?.citationSnapshot.trim()) {
+      toast.error('Vui lòng nhập hoặc chọn Căn cứ mở đầu');
       return false;
     }
-    if (
-      data.canCu.length === 0
-      || data.canCu.some(
-        (item) =>
-          item.source !== 'LIBRARY'
-          || !item.legalDocumentId
-          || !item.citationSnapshot.trim(),
-      )
-    ) {
-      toast.error(
-        'Các căn cứ tại Mục I phải được chọn từ Thư viện văn bản',
-      );
+    if (!data.canCu.some((item) => item.citationSnapshot.trim())) {
+      toast.error('Mục I cần ít nhất một căn cứ. Bạn có thể gõ tay hoặc chọn từ thư viện');
       return false;
     }
     if (type === 'QD_DUTOAN' && !selectedTTId && !editingDoc) {
@@ -867,8 +874,7 @@ function ThietBiDuToanPageInner() {
             Phê duyệt dự toán
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Thầu Thiết Bị — dữ liệu nhiều gói thầu được dùng xuyên suốt
-            Dự toán → KHLCNT.
+            Gói thầu trên 100 triệu. Dữ liệu gói thầu nhập ở đây được dùng tiếp cho KHLCNT.
           </p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -905,7 +911,7 @@ function ThietBiDuToanPageInner() {
 
       <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
         <label className="mb-2 block text-sm font-medium text-slate-900">
-          Dự án Thầu Thiết Bị
+          Dự án
         </label>
         <select
           value={selectedProject}
@@ -926,7 +932,7 @@ function ThietBiDuToanPageInner() {
         stages={[
           {
             number: 1,
-            label: 'Mẫu phiếu trình ký phê duyệt dự toán',
+            label: 'Phiếu trình ký',
             description:
               'Nhập tên các gói thầu; tên dự án được lấy từ Quản lý dự án.',
             status:
@@ -974,7 +980,7 @@ function ThietBiDuToanPageInner() {
           >
             <h2 className="font-semibold text-gray-900">
               {showForm === 'TT_DUTOAN' && draftStep === 'COVER'
-                ? '0. Mẫu phiếu trình ký phê duyệt dự toán'
+                ? '1. Phiếu trình ký phê duyệt dự toán'
                 : `${
                     editingDoc
                       ? editingDoc.status === 'REJECTED'
@@ -1076,6 +1082,7 @@ function ThietBiDuToanPageInner() {
               </div>
 
               <WorkflowDocxPreview
+                labelOf={templateFieldLabel}
                 documents={duToanDocxPreviewDocuments(
                   showForm,
                   showForm === 'TT_DUTOAN' ? ttData : qdData,
@@ -1092,6 +1099,7 @@ function ThietBiDuToanPageInner() {
                   }
                   return {
                     ...document,
+                    note: 'Phụ lục khái toán được ghép vào cuối, xem ở "Bản in".',
                     loadPreview: () =>
                       api.previewDocumentPdfWithAttachment(
                         document.type!,
@@ -1120,12 +1128,12 @@ function ThietBiDuToanPageInner() {
                     disabled={submitting}
                     className="min-h-10 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:mr-auto"
                   >
-                    ← Quay lại bước 0
+                    ← Quay lại phiếu trình ký
                   </button>
                 )}
               <button
                 type="button"
-                onClick={resetForm}
+                onClick={() => { if (unsaved.leave()) resetForm(); }}
                 disabled={submitting}
                 className="min-h-10 rounded-xl bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200"
               >
@@ -1146,7 +1154,7 @@ function ThietBiDuToanPageInner() {
                 }`}
               >
                 {showForm === 'TT_DUTOAN' && draftStep === 'COVER'
-                  ? 'Tiếp tục: 1. Tờ trình dự toán'
+                  ? 'Tiếp tục: 2. Tờ trình dự toán'
                   : submitting
                   ? 'Đang lưu...'
                   : editingDoc
@@ -1362,10 +1370,10 @@ function DuToanCoverForm({
 
   return (
     <WorkflowFormSection
-      title="0. Mẫu phiếu trình ký phê duyệt dự toán"
+      title="Thông tin phiếu trình"
     >
       <div className="space-y-5">
-        <Field label="Tên dự án (liên kết từ Quản lý dự án)">
+        <Field label="Tên dự án (liên kết từ Quản lý dự án)" name="TenDuAn">
           <input
             value={projectName}
             readOnly
@@ -1373,7 +1381,7 @@ function DuToanCoverForm({
           />
         </Field>
 
-        <Field label="Ngày ký Phiếu trình">
+        <Field label="Ngày ký Phiếu trình" name="NgayKy">
           <input
             type="date"
             value={value.NgayKy}
@@ -1389,7 +1397,7 @@ function DuToanCoverForm({
         </Field>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Field label="Người soạn văn bản">
+          <Field label="Người soạn văn bản" name="NguoiSoanVanBan">
             <input
               value={value.NguoiSoanVanBan}
               onChange={(event) =>
@@ -1403,7 +1411,7 @@ function DuToanCoverForm({
               className={INPUT_CLASS}
             />
           </Field>
-          <Field label="Thủ trưởng đơn vị">
+          <Field label="Thủ trưởng đơn vị" name="ThuTruongDonVi">
             <input
               value={value.ThuTruongDonVi}
               onChange={(event) =>
@@ -1451,7 +1459,7 @@ function DuToanCoverForm({
                 className="flex items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3"
               >
                 <div className="min-w-0 flex-1">
-                  <Field label={`Tên gói thầu ${index + 1}`}>
+                  <Field label={`Tên gói thầu ${index + 1}`} name="TenGoiThau" row={index}>
                     <input
                       value={item.tenGoiThau}
                       onChange={(event) =>
@@ -1630,7 +1638,7 @@ function DuToanForm({
         title="Thông tin chung của văn bản"
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Field label="Số văn bản">
+          <Field label="Số văn bản" name="SoVanBan">
             <input
               value={value.SoVanBan}
               onChange={(event) =>
@@ -1640,7 +1648,7 @@ function DuToanForm({
               className={INPUT_CLASS}
             />
           </Field>
-          <Field label="Ngày ban hành">
+          <Field label="Ngày ban hành" name="NgayBanHanh">
             <input
               type="date"
               value={value.NgayBanHanh}
@@ -1651,7 +1659,7 @@ function DuToanForm({
             />
           </Field>
           <div className="md:col-span-2">
-            <Field label="Tên dự án (liên kết từ Quản lý dự án)">
+            <Field label="Tên dự án (liên kết từ Quản lý dự án)" name="TenDuAn">
               <input
                 value={projectName || value.TenDuAn}
                 readOnly
@@ -1666,7 +1674,7 @@ function DuToanForm({
         <WorkflowFormSection title="Thông tin bổ sung theo mẫu Word">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {extraFields.map((key) => (
-              <Field key={key} label={humanizeTemplateKey(key)}>
+              <Field key={key} label={humanizeTemplateKey(key)} name={key}>
                 <input value={typeof value[key] === 'string' || typeof value[key] === 'number' ? String(value[key]) : ''}
                   onChange={(event) => onChange({ ...value, [key]: event.target.value })}
                   className={INPUT_CLASS} />
@@ -1680,17 +1688,16 @@ function DuToanForm({
         title="Phần mở đầu Tờ trình"
       >
         <div className="space-y-4">
-          <LegalBasisField
+          <div {...fill('CanCuMoDau')}><LegalBasisField
             value={value.canCuMoDau as LegalBasisSelection[]}
             onChange={(canCuMoDau) =>
               onChange({ ...value, canCuMoDau })
             }
             label="Căn cứ pháp lý mở đầu"
-            description="Chọn một văn bản từ Thư viện văn bản. Câu viện dẫn chuẩn sẽ được đưa vào phần mở đầu Tờ trình."
-            allowManual={false}
+            description="Gõ tay hoặc chọn một văn bản từ thư viện. Câu này nằm ở phần mở đầu Tờ trình."
             maxItems={1}
-          />
-          <Field label="Nội dung thuyết minh/đề nghị sau căn cứ mở đầu">
+          /></div>
+          <Field label="Nội dung thuyết minh/đề nghị sau căn cứ mở đầu" name="ThuyetMinh">
             <textarea
               rows={4}
               value={value.ThuyetMinh}
@@ -1705,13 +1712,11 @@ function DuToanForm({
       </WorkflowFormSection>
 
       <WorkflowFormSection title="I. Căn cứ xây dựng dự toán">
-        <LegalBasisField
+        <div {...fill('CanCu')}><LegalBasisField
           value={value.canCu as LegalBasisSelection[]}
           onChange={(canCu) => onChange({ ...value, canCu })}
           label="Danh sách căn cứ pháp lý tại Mục I"
-          description="Chọn các văn bản từ Thư viện văn bản theo đúng thứ tự cần hiển thị tại Mục I."
-          allowManual={false}
-        />
+        /></div>
       </WorkflowFormSection>
 
       <WorkflowFormSection
@@ -1762,7 +1767,7 @@ function DuToanForm({
                 )}
               </div>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <Field label="Tên gói thầu">
+                <Field label="Tên gói thầu" name="TenGoiThau" row={index}>
                   <input
                     value={item.tenGoiThau}
                     disabled={packagesReadOnly}
@@ -1774,7 +1779,7 @@ function DuToanForm({
                     className={`${INPUT_CLASS} disabled:bg-gray-100 disabled:text-gray-600`}
                   />
                 </Field>
-                <Field label="Giá dự toán gói thầu">
+                <Field label="Giá dự toán gói thầu" name="GiaDuToanGoiThau" row={index}>
                   <input
                     inputMode="decimal"
                     value={item.giaDuToanGoiThau}
@@ -1789,7 +1794,7 @@ function DuToanForm({
                   />
                 </Field>
                 <div className="md:col-span-2">
-                  <Field label="Công việc / nội dung">
+                  <Field label="Công việc / nội dung" name="CongViec" row={index}>
                     <textarea
                       rows={2}
                       value={item.congViec}
@@ -1804,7 +1809,7 @@ function DuToanForm({
                   </Field>
                 </div>
                 <div className="md:col-span-2">
-                  <Field label="Ghi chú">
+                  <Field label="Ghi chú" name="GhiChu" row={index}>
                     <input
                       value={item.ghiChu}
                       disabled={packagesReadOnly}
@@ -1821,6 +1826,11 @@ function DuToanForm({
             </div>
           ))}
         </div>
+        {isUnderLimit(value.packages) && (
+          <p role="status" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Tổng giá các gói dưới 100 triệu đồng. Nếu đúng vậy, bạn có thể tạo dự án loại “Gói thầu dưới 100 triệu” để làm ít bước hơn.
+          </p>
+        )}
       </WorkflowFormSection>
 
       <WorkflowFormSection
@@ -1828,7 +1838,7 @@ function DuToanForm({
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="md:col-span-2">
-            <Field label="Mục tiêu, quy mô">
+            <Field label="Mục tiêu, quy mô" name="MucTieuQuyMo">
               <textarea
                 rows={3}
                 value={value.MucTieuQuyMo}
@@ -1839,7 +1849,7 @@ function DuToanForm({
               />
             </Field>
           </div>
-          <Field label="Nguồn vốn">
+          <Field label="Nguồn vốn" name="NguonVon">
             <input
               value={value.NguonVon}
               onChange={(event) =>
@@ -1848,7 +1858,7 @@ function DuToanForm({
               className={INPUT_CLASS}
             />
           </Field>
-          <Field label="Năm thực hiện">
+          <Field label="Năm thực hiện" name="NamThucHien">
             <input
               value={value.NamThucHien}
               onChange={(event) =>
@@ -1901,15 +1911,26 @@ function DuToanForm({
   );
 }
 
+/** Đã nhập giá cho mọi gói mà tổng vẫn dưới mốc phân luồng. */
+function isUnderLimit(packages: Array<{ giaDuToanGoiThau: string }>): boolean {
+  const prices = packages.map((item) => Number(String(item.giaDuToanGoiThau).replace(/\D/g, '')));
+  return prices.length > 0 && prices.every((price) => price > 0) && prices.reduce((sum, price) => sum + price, 0) < 100_000_000;
+}
+
 function Field({
   label,
+  name,
+  row,
   children,
 }: {
   label: string;
+  /** Tên trường trên mẫu Word, để tô sáng chỗ in ra ở khung xem trước. */
+  name?: string;
+  row?: number;
   children: React.ReactNode;
 }) {
   return (
-    <label className="block">
+    <label className="block" {...(name ? fill(name, row) : {})}>
       <span className="mb-1 block text-sm font-medium text-gray-600">
         {label}
       </span>

@@ -5,3 +5,6 @@ RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get autoremove -y --purge \
     && dpkg-query --show onlyoffice-documentserver gpgv \
     && rm -rf /var/lib/apt/lists/*
+# Dựng sẵn danh mục phông và bộ đệm khi tạo ảnh. Nếu để lúc khởi động thì mất khoảng 3 phút, xong lại khởi động lại dịch vụ
+# làm tệp đang mở bị treo. Đi cùng GENERATE_FONTS=false trong docker-compose.yml.
+RUN documentserver-generate-allfonts.sh true

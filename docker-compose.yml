@@ -112,6 +112,8 @@ services:
       WOPI_ENABLED: "false"
       EXAMPLE_ENABLED: "false"
       WELCOME_PAGE_ENABLED: "false"
+      # Phông đã dựng sẵn trong ảnh, xem deploy/Dockerfile.onlyoffice.
+      GENERATE_FONTS: "false"
     ports:
       - "127.0.0.1:8080:80"
     logging:

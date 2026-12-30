@@ -14,6 +14,9 @@ import { ContractorSelectionService } from './contractor-selection.service';
 import { ApprovalGuard } from '../approvals/approval.guard';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { convertDocxToPdf } from '../utils/docx-to-pdf';
+import { placeholderSources } from '../utils/docx-template-renderer';
+import { withFieldMarks } from '../utils/field-marks';
+import { toLivePreview } from '../workflow-engine/docx/live-preview';
 import * as JSZip from 'jszip';
 
 class CreateSelectionDto {
@@ -249,6 +252,17 @@ export class ContractorSelectionController {
       'Content-Length': pdfBuffer.length,
     });
     res.end(pdfBuffer);
+  }
+
+  @Post('step/:stepId/preview-live')
+  async previewStepLive(
+    @Param('stepId') stepId: string,
+    @Body() dto: UpdateStepDto,
+    @Request() req: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.set('Cache-Control', 'no-store, max-age=0');
+    return toLivePreview(await withFieldMarks(() => this.svc.generateStepDocx(stepId, dto.data, req.user.sub)), placeholderSources);
   }
 
   @Post('step/:stepId/preview-pdf')

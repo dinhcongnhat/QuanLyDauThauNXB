@@ -5,6 +5,7 @@ import { OnlyOfficePreview } from '@/components/OnlyOfficePreview';
 import { ApprovalDossierWorkspace } from '@/components/ApprovalDossierWorkspace';
 import { ApproverSelect } from '@/components/ApproverSelect';
 import { api } from '@/lib/api';
+import { WorkflowTasks } from '@/components/workflow/WorkflowTasks';
 import { useAuthStore } from '@/lib/store';
 import {
   CheckCircle2,
@@ -256,7 +257,8 @@ export default function ApprovalPage() {
         return;
       }
       const detail = await api.getApprovalRequest(request.id);
-      setSelected(detail);
+      // Mở thẳng từ liên kết thì chưa biết đây là hồ sơ mình gửi; thiếu dấu này người lập không thấy nút thu hồi.
+      setSelected({ ...detail, isOutgoing: request.isOutgoing || (!!user?.id && detail.requester?.id === user.id) });
       if (detail.dossierId) {
         setDossier(await api.getApprovalDossier(detail.dossierId));
       }
@@ -409,25 +411,25 @@ export default function ApprovalPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-950">
             <FileCheck2 className="h-7 w-7 text-blue-600" />
-            Danh sách Phê duyệt
+            {canUseApproval ? 'Danh sách Phê duyệt' : 'Hồ sơ đã gửi duyệt'}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Xử lý trọn bộ hồ sơ được giao, xem chuỗi chuyển tiếp và lịch sử phiên bản.
+            {canUseApproval ? 'Xử lý trọn bộ hồ sơ được giao, xem chuỗi chuyển tiếp và lịch sử phiên bản.' : 'Sửa hồ sơ bị trả lại, theo dõi hoặc thu hồi hồ sơ bạn đã gửi.'}
           </p>
         </div>
-        <div className="rounded-2xl border border-blue-100 bg-blue-50 px-5 py-3 text-sm font-semibold text-blue-700">
+        {canUseApproval && <div className="rounded-2xl border border-blue-100 bg-blue-50 px-5 py-3 text-sm font-semibold text-blue-700">
           {pendingCount} chờ duyệt
-        </div>
+        </div>}
       </div>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="inline-flex w-fit rounded-xl bg-slate-100 p-1">
             {([
-              ['PENDING', 'Cần xử lý'],
+              ['PENDING', canUseApproval ? 'Cần xử lý' : 'Cần sửa lại'],
               ['OUTGOING', 'Đã gửi'],
               ['PROCESSED', 'Đã xử lý'],
-            ] as const).map(([value, label]) => (
+            ] as Array<[Mode, string]>).map(([value, label]) => (
               <button
                 key={value}
                 onClick={() => setMode(value)}
@@ -466,6 +468,8 @@ export default function ApprovalPage() {
           ))}
         </div>
       </section>
+
+      {canUseApproval && mode === 'PENDING' && <WorkflowTasks query={query} />}
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {loading ? (

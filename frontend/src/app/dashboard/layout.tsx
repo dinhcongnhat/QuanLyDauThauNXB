@@ -9,14 +9,16 @@ import { api } from '@/lib/api';
 import { Sidebar } from '@/components/Sidebar';
 import NotificationPanel from '@/components/NotificationPanel';
 import { ProjectChat } from '@/components/ProjectChat';
-import { User } from '@/lib/types';
+import { accessOf, canOpenRoute, FULL_HOME, FULL_ROOTS, firstRoute } from '@/lib/access';
+import { warmOnlyOffice } from '@/lib/onlyoffice-loader';
 
 const routeLabels: Record<string, string> = {
   dashboard: 'Tổng quan',
   'du-an': 'Quản lý dự án',
   'mua-sam': 'Mua sắm',
-  sach: 'Thầu sách',
-  'thiet-bi': 'Thầu thiết bị',
+  sach: 'Thầu sách (dự án cũ)',
+  'thiet-bi': 'Gói thầu trên 100 triệu',
+  'duoi-100tr': 'Gói thầu dưới 100 triệu',
   'dat-sach': 'Đặt sách',
   'du-toan': 'Phê duyệt dự toán',
   khlcnt: 'Phê duyệt KHLCNT',
@@ -25,7 +27,8 @@ const routeLabels: Record<string, string> = {
   'hop-dong': 'Quản lý hợp đồng',
   'nha-thau': 'Không gian nhà thầu',
   'tham-du-dau-thau': 'Tham dự đấu thầu',
-  'kho-van-ban': 'Kho văn bản',
+  'kho-van-ban': 'Quản lý hồ sơ',
+  'tren-100tr': 'Gói thầu trên 100 triệu',
   'phe-duyet': 'Phê duyệt',
   'quan-ly': 'Quản lý hệ thống',
   admin: 'Quản trị',
@@ -33,9 +36,13 @@ const routeLabels: Record<string, string> = {
   'nhat-ky-bao-mat': 'Nhật ký bảo mật',
   'bao-mat': 'Bảo mật tài khoản',
   'phan-quyen': 'Phân quyền',
-  'vai-tro': 'Vai trò động',
-  roles: 'Vai trò động',
+  'vai-tro': 'Vai trò',
+  roles: 'Vai trò',
   'thu-vien-van-ban': 'Thư viện văn bản',
+  'quy-trinh': 'Mẫu và quy trình',
+  'ho-so-quy-trinh': 'Theo dõi hồ sơ',
+  'nhat-ky-van-hanh': 'Nhật ký vận hành',
+  'giam-sat-an-ninh': 'Giám sát an ninh',
   approvals: 'Phê duyệt',
   documents: 'Văn bản',
   step: 'Bước nghiệp vụ',
@@ -47,105 +54,9 @@ function getBreadcrumbs(pathname: string) {
     const isDynamicId = !routeLabels[segment] && index > 0;
     return {
       key: `${segment}-${index}`,
-      label: routeLabels[segment] || (isDynamicId ? 'Chi tiết hồ sơ' : segment),
+      label: routeLabels[segment] || (isDynamicId ? (segments[index - 1] === 'quy-trinh' ? 'Thiết kế quy trình' : 'Chi tiết hồ sơ') : segment),
     };
   });
-}
-
-function hasPermission(user: User, permission: string) {
-  return !!user.permissions?.includes(permission);
-}
-
-function hasAnyBusinessAccess(user: User) {
-  if (user.role === 'ADMIN') return true;
-  if (
-    hasPermission(user, 'approval:review') ||
-    hasPermission(user, 'approval:final') ||
-    user.canApprove
-  ) {
-    return true;
-  }
-  if (
-    hasPermission(user, 'feature:projects') ||
-    hasPermission(user, 'feature:book-procurement') ||
-    hasPermission(user, 'feature:equipment-procurement') ||
-    user.isInvestor ||
-    user.isContractor
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function firstAllowedRoute(user: User) {
-  if (user.role === 'ADMIN') return '/dashboard';
-  if (
-    hasPermission(user, 'approval:review') ||
-    hasPermission(user, 'approval:final') ||
-    user.canApprove
-  ) {
-    return '/dashboard/phe-duyet';
-  }
-  if (hasPermission(user, 'feature:projects') || user.isInvestor) {
-    return '/dashboard/du-an';
-  }
-  if (hasPermission(user, 'feature:book-procurement')) {
-    return '/dashboard/mua-sam/sach/dat-sach';
-  }
-  if (hasPermission(user, 'feature:equipment-procurement')) {
-    return '/dashboard/mua-sam/thiet-bi/du-toan';
-  }
-  if (user.isContractor) return '/dashboard/nha-thau/tham-du-dau-thau';
-  return '/dashboard';
-}
-
-function canOpenRoute(user: User, pathname: string) {
-  if (pathname === '/dashboard/bao-mat' || pathname.startsWith('/dashboard/bao-mat/')) return true;
-  const isManagementRoute = /^\/dashboard\/(admin|quan-ly)(\/|$)/.test(pathname);
-  if (user.role === 'ADMIN') return pathname === '/dashboard' || isManagementRoute;
-  if (isManagementRoute) return false;
-  if (!hasAnyBusinessAccess(user)) return pathname === '/dashboard';
-  const canApprove =
-    !!user.canApprove ||
-    hasPermission(user, 'approval:review') ||
-    hasPermission(user, 'approval:final');
-  const canProjects =
-    hasPermission(user, 'feature:projects') ||
-    ((user.permissions?.length || 0) === 0 && !!user.isInvestor);
-  const canBook =
-    hasPermission(user, 'feature:book-procurement') ||
-    ((user.permissions?.length || 0) === 0 && !!user.isInvestor);
-  const canEquipment =
-    hasPermission(user, 'feature:equipment-procurement') ||
-    ((user.permissions?.length || 0) === 0 && !!user.isInvestor);
-
-  if (
-    pathname.startsWith('/dashboard/phe-duyet') ||
-    pathname.startsWith('/dashboard/approvals')
-  ) {
-    // Người tạo không cần quyền duyệt nhưng vẫn phải vào được hồ sơ đang bị
-    // trả lại để sửa, gửi lại hoặc trả tiếp về người gửi trước đó.
-    return canApprove || canProjects || canBook || canEquipment;
-  }
-  if (pathname.startsWith('/dashboard/du-an')) return canProjects;
-  if (pathname.startsWith('/dashboard/mua-sam/sach')) return canBook;
-  if (pathname.startsWith('/dashboard/mua-sam/dat-sach')) return canBook;
-  if (pathname.startsWith('/dashboard/mua-sam/thiet-bi')) return canEquipment;
-  if (pathname.startsWith('/dashboard/mua-sam/du-toan')) return canEquipment;
-  if (
-    pathname.startsWith('/dashboard/mua-sam/khlcnt') ||
-    pathname.startsWith('/dashboard/lua-chon-nha-thau') ||
-    pathname.startsWith('/dashboard/thanh-toan')
-  ) {
-    return canBook || canEquipment;
-  }
-  if (pathname.startsWith('/dashboard/nha-thau') || pathname.startsWith('/dashboard/hop-dong')) {
-    return !!user.isContractor;
-  }
-  if (pathname === '/dashboard') {
-    return canProjects || canBook || canEquipment || !!user.isContractor;
-  }
-  return canProjects || canBook || canEquipment;
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -158,7 +69,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [profileError, setProfileError] = useState(false);
   const [profileAttempt, setProfileAttempt] = useState(0);
   const breadcrumbs = useMemo(() => getBreadcrumbs(pathname), [pathname]);
-  const routeAllowed = !!user && canOpenRoute(user, pathname);
+  const access = useMemo(() => (user ? accessOf(user) : null), [user]);
+  // Các màn hình của từng giai đoạn quay về đúng dự án đang làm.
+  const [fullHome, setFullHome] = useState(FULL_HOME);
+  useEffect(() => { const project = sessionStorage.getItem('du-an-tren-100tr'); setFullHome(project ? `${FULL_HOME}?project=${project}` : FULL_HOME); }, [pathname]);
+  const routeAllowed = !!access && canOpenRoute(access, pathname);
 
   useEffect(() => {
     hydrate();
@@ -196,16 +111,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [isLoading, user?.id, logout, router, setUser, profileAttempt]);
 
   useEffect(() => {
-    if (!profileReady || !user) return;
-    const target = firstAllowedRoute(user);
-    if (pathname === '/dashboard' && target === '/dashboard/phe-duyet') {
-      router.replace(target);
-      return;
-    }
-    if (!routeAllowed) {
-      router.replace(target);
-    }
-  }, [pathname, profileReady, routeAllowed, router, user]);
+    if (!profileReady || !access || routeAllowed) return;
+    router.replace(firstRoute(access));
+  }, [access, profileReady, routeAllowed, router]);
+
+  // Bộ xem tài liệu nặng hơn 10 MB: nạp sẵn lúc rảnh để lần mở tệp đầu tiên không phải chờ.
+  const opensFiles = !!access && (access.maker || access.approve || access.contractor || access.admin);
+  useEffect(() => (profileReady && opensFiles ? warmOnlyOffice() : undefined), [profileReady, opensFiles]);
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -256,7 +168,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (!user) return null;
 
-  if (!hasAnyBusinessAccess(user) && !pathname.startsWith('/dashboard/bao-mat')) {
+  if (!access?.any && !pathname.startsWith('/dashboard/bao-mat')) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F7F7F8] p-4">
         <div className="w-full max-w-md rounded-2xl border border-[#E4E7EC] bg-white p-8 text-center shadow-sm">
@@ -354,7 +266,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 overflow-y-auto bg-[#F7F7F8]">
+        <main className="min-w-0 flex-1 scroll-pb-28 overflow-y-auto bg-[#F7F7F8]">
           {(user.mustChangePassword || user.passwordExpired) && !pathname.startsWith('/dashboard/bao-mat') && (
             <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 sm:px-6">
               <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
@@ -374,6 +286,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
           )}
           <div className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-6 xl:px-7 xl:py-7 pb-24 sm:pb-24 xl:pb-24">
+            {access?.full && !access.admin && FULL_ROOTS.some((root) => pathname.startsWith(root)) && <Link href={fullHome} className="mb-3 inline-block text-sm font-semibold text-primary-800 hover:underline">← Gói thầu trên 100 triệu</Link>}
             {children}
           </div>
         </main>

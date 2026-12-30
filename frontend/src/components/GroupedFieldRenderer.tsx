@@ -2,8 +2,9 @@
 
 import { SmartFormField, FieldDef } from './SmartFormField';
 import { LegalBasisField } from './LegalBasisField';
+import { fill } from './LivePreview';
 import { WorkflowFormSection } from './WorkflowDocumentUI';
-import { normalizeLegalBasisValue } from '@/lib/workflow-template-api';
+import { editableLegalBasis } from '@/lib/workflow-template-api';
 
 // Auto-detect group for a field based on its key name
 const CDT_PATTERNS = [
@@ -115,12 +116,12 @@ export function GroupedFieldRenderer({
           title={legalTitle}
           description="Chọn hoặc nhập căn cứ pháp lý cho văn bản."
         >
-          <LegalBasisField
+          <div {...fill('CanCu')}><LegalBasisField
             label="Danh sách căn cứ"
-            value={normalizeLegalBasisValue(formData.CanCu)}
+            value={editableLegalBasis(formData.CanCu)}
             onChange={(value) => onChange('CanCu', value)}
             disabled={!canEdit}
-          />
+          /></div>
         </WorkflowFormSection>
       )}
       {cdtFields.length > 0 && (

@@ -1,17 +1,21 @@
+import { templateLabels } from '../workflow-engine/core/suggest';
 import { requiredEnv } from '../utils/required-env';
 import {
   Injectable,
   BadRequestException,
   ForbiddenException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { WorkflowLegacyBridge } from '../workflow-engine/services/legacy.service';
 import { MinioService } from '../minio/minio.service';
 import { JwtService } from '@nestjs/jwt';
 import {
   ProcurementMethod,
   NotificationType,
   Role,
+  Prisma,
 } from '@prisma/client';
 import { NotificationService } from '../notifications/notification.service';
 import {
@@ -20,7 +24,8 @@ import {
   isAttachmentOnlyStep,
 } from './lcnt-docx-generator';
 import { prepareWorkflowTemplateData } from '../utils/docx-template-renderer';
-import { getOnlyOfficeAppUrl, getOnlyOfficeFileKey } from '../utils/onlyoffice-url';
+import { DocumentAccess } from '../auth/document-access';
+import { getOnlyOfficeAppUrl, getOnlyOfficeFileKey, OFFICE_VIEWER, VIEW_ONLY } from '../utils/onlyoffice-url';
 import { randomUUID } from 'crypto';
 
 // Steps requiring approval (they have DOCX templates)
@@ -537,78 +542,10 @@ export class ContractorSelectionService {
     private minio: MinioService,
     private jwtService: JwtService,
     private notificationService: NotificationService,
+    @Optional() private readonly workflow?: WorkflowLegacyBridge,
   ) { }
 
-  async assertProjectAccess(
-    userId: string,
-    projectId?: string | null,
-    options?: { allowApproverForSelectionId?: string; allowApproverForStepId?: string },
-  ): Promise<void> {
-    if (!projectId) {
-      throw new BadRequestException(
-        'Không xác định được dự án của quy trình LCNT',
-      );
-    }
-    const actor = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-    if (!actor) {
-      throw new ForbiddenException('Tài khoản không còn tồn tại');
-    }
-    if (actor.role === Role.ADMIN) return;
-
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
-      select: { createdBy: true },
-    });
-    if (project?.createdBy === userId) return;
-
-    const membership = await this.prisma.projectMember.findUnique({
-      where: {
-        projectId_userId: {
-          projectId,
-          userId,
-        },
-      },
-      select: { userId: true },
-    });
-    if (membership) return;
-
-    if (options?.allowApproverForStepId) {
-      const assignedApproval = await this.prisma.approvalRequest.findFirst({
-        where: {
-          procurementStepId: options.allowApproverForStepId,
-          approverId: userId,
-        },
-        select: { id: true },
-      });
-      if (assignedApproval) return;
-    }
-
-    if (options?.allowApproverForSelectionId) {
-      const assignedApproval = await this.prisma.approvalRequest.findFirst({
-        where: {
-          approverId: userId,
-          procurementStep: { contractorSelectionId: options.allowApproverForSelectionId },
-        },
-        select: { id: true },
-      });
-      if (assignedApproval) return;
-    }
-
-    throw new ForbiddenException(
-      'Bạn không phải thành viên của dự án này',
-    );
-  }
-
-  private async isAdmin(userId: string): Promise<boolean> {
-    const actor = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-    return actor?.role === Role.ADMIN;
-  }
+  private readonly reads = new DocumentAccess(this.prisma);
 
   // ====================== AUTO FILL LOGIC ======================
 
@@ -786,10 +723,7 @@ export class ContractorSelectionService {
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
     if (userId) {
-      await this.assertProjectAccess(userId, step.contractorSelection.projectId, {
-        allowApproverForStepId: step.id,
-        allowApproverForSelectionId: step.contractorSelectionId,
-      });
+      await this.reads.requireSelection(userId, step.contractorSelectionId);
     }
     return this.getAutoFillData(
       step.contractorSelectionId,
@@ -805,10 +739,7 @@ export class ContractorSelectionService {
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
     if (userId) {
-      await this.assertProjectAccess(userId, step.contractorSelection.projectId, {
-        allowApproverForStepId: step.id,
-        allowApproverForSelectionId: step.contractorSelection.id,
-      });
+      await this.reads.requireSelection(userId, step.contractorSelectionId);
     }
 
     if (isAttachmentOnlyStep(step.stepKey)) {
@@ -851,33 +782,24 @@ export class ContractorSelectionService {
       procurementMethod: step.contractorSelection.procurementMethod,
       ...template,
       fields,
+      labels: templateLabels(fields),
     };
   }
 
   // ====================== LIST / GET ======================
 
   async getApprovedQDKHLCNT(userId: string, projectId?: string) {
-    const admin = await this.isAdmin(userId);
-    if (projectId && !admin) {
-      await this.assertProjectAccess(userId, projectId);
-    }
-    const where: any = { type: 'QD_KHLCNT', status: 'APPROVED' };
-    if (projectId) {
-      where.projectId = projectId;
-    } else if (!admin) {
-      where.project = {
-        OR: [
-          { createdBy: userId },
-          { members: { some: { userId } } },
-        ],
-      };
-    }
+    const who = await this.reads.reader(userId);
+    const where: Prisma.DocumentWhereInput = {
+      type: 'QD_KHLCNT', status: 'APPROVED', AND: [this.reads.documents(who)], ...(projectId ? { projectId } : {}),
+    };
     return this.prisma.document.findMany({
       where,
       include: {
         creator: { select: { id: true, name: true, email: true, role: true } },
         project: { select: { id: true, tenDuAn: true, procurementType: true } },
         contractorSelections: {
+          where: this.reads.selections(who),
           include: { steps: { orderBy: { stepOrder: 'asc' } } },
         },
       },
@@ -886,21 +808,7 @@ export class ContractorSelectionService {
   }
 
   async getAllSelections(userId: string, projectId?: string) {
-    const admin = await this.isAdmin(userId);
-    if (projectId && !admin) {
-      await this.assertProjectAccess(userId, projectId);
-    }
-    const where: any = {};
-    if (projectId) {
-      where.projectId = projectId;
-    } else if (!admin) {
-      where.project = {
-        OR: [
-          { createdBy: userId },
-          { members: { some: { userId } } },
-        ],
-      };
-    }
+    const where: Prisma.ContractorSelectionWhereInput = { AND: [this.reads.selections(await this.reads.reader(userId))], ...(projectId ? { projectId } : {}) };
     return this.prisma.contractorSelection.findMany({
       where,
       include: {
@@ -914,26 +822,7 @@ export class ContractorSelectionService {
   }
 
   async getSelectionsByQD(userId: string, qdKhlcntId: string, projectId?: string) {
-    const admin = await this.isAdmin(userId);
-    const qd = await this.prisma.document.findUnique({
-      where: { id: qdKhlcntId },
-      select: { projectId: true },
-    });
-    const targetProjectId = projectId || qd?.projectId;
-    if (!admin && targetProjectId) {
-      await this.assertProjectAccess(userId, targetProjectId);
-    }
-    const where: any = { qdKhlcntId };
-    if (projectId) {
-      where.projectId = projectId;
-    } else if (!admin) {
-      where.project = {
-        OR: [
-          { createdBy: userId },
-          { members: { some: { userId } } },
-        ],
-      };
-    }
+    const where: Prisma.ContractorSelectionWhereInput = { AND: [this.reads.selections(await this.reads.reader(userId))], qdKhlcntId, ...(projectId ? { projectId } : {}) };
     return this.prisma.contractorSelection.findMany({
       where,
       include: {
@@ -968,9 +857,7 @@ export class ContractorSelectionService {
     });
     if (!selection) throw new NotFoundException('Không tìm thấy quy trình LCNT');
     if (userId) {
-      await this.assertProjectAccess(userId, selection.projectId, {
-        allowApproverForSelectionId: selection.id,
-      });
+      await this.reads.requireSelection(userId, selection.id);
     }
     return selection;
   }
@@ -996,10 +883,7 @@ export class ContractorSelectionService {
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
     if (userId) {
-      await this.assertProjectAccess(userId, step.contractorSelection.projectId, {
-        allowApproverForStepId: step.id,
-        allowApproverForSelectionId: step.contractorSelectionId,
-      });
+      await this.reads.requireSelection(userId, step.contractorSelectionId);
     }
     return step;
   }
@@ -1030,29 +914,8 @@ export class ContractorSelectionService {
       );
     }
 
-    const actor = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-    if (!actor) {
-      throw new ForbiddenException('Tài khoản không còn tồn tại');
-    }
-    if (actor.role !== Role.ADMIN) {
-      const membership = await this.prisma.projectMember.findUnique({
-        where: {
-          projectId_userId: {
-            projectId: resolvedProjectId,
-            userId,
-          },
-        },
-        select: { userId: true },
-      });
-      if (!membership) {
-        throw new ForbiddenException(
-          'Bạn không phải thành viên của dự án này',
-        );
-      }
-    }
+    await this.reads.requireMember(userId, resolvedProjectId);
+    await this.reads.requireDocument(userId, doc.id);
 
     const data = asRecord(doc.data);
     const packages = Array.isArray(data.goiThau)
@@ -1115,7 +978,7 @@ export class ContractorSelectionService {
 
     const steps = getSteps(method);
 
-    const selection = await this.prisma.contractorSelection.create({
+    const createdSelection = (tx: Prisma.TransactionClient) => tx.contractorSelection.create({
       data: {
         qdKhlcntId,
         goiThauIndex: resolvedIndex,
@@ -1141,6 +1004,13 @@ export class ContractorSelectionService {
         creator: { select: { id: true, name: true, role: true } },
       },
     });
+    // Khóa chung với quy trình động: một gói chỉ được mở ở một bên.
+    const selection = this.workflow
+      ? await this.prisma.$transaction(async (tx) => {
+        await this.workflow!.assertNoDynamic(tx, 'LCNT', qdKhlcntId, resolvedPackageId || `package-${resolvedIndex + 1}`);
+        return createdSelection(tx);
+      })
+      : await createdSelection(this.prisma);
 
     await this.prisma.projectLog.create({
       data: {
@@ -1161,14 +1031,11 @@ export class ContractorSelectionService {
     const step = await this.prisma.procurementStep.findUnique({
       where: { id: stepId },
       include: {
-        contractorSelection: { select: { projectId: true } },
+        contractorSelection: { select: { projectId: true, createdBy: true } },
       },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(
-      userId,
-      step.contractorSelection.projectId,
-    );
+    await this.reads.requireAuthor(userId, step.contractorSelection.createdBy);
 
     // Cannot edit completed steps (unless approval is rejected)
     if (step.status === 'COMPLETED') {
@@ -1250,12 +1117,12 @@ export class ContractorSelectionService {
     }
     const selection = await this.prisma.contractorSelection.findUnique({
       where: { id: selectionId },
-      select: { projectId: true },
+      select: { createdBy: true },
     });
     if (!selection) {
       throw new NotFoundException('Không tìm thấy quy trình LCNT');
     }
-    await this.assertProjectAccess(userId, selection.projectId);
+    await this.reads.requireAuthor(userId, selection.createdBy);
     return this.prisma.contractorSelection.update({
       where: { id: selectionId },
       data: { contractPackageType: packageType as any },
@@ -1270,10 +1137,7 @@ export class ContractorSelectionService {
       include: { contractorSelection: true },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(
-      userId,
-      step.contractorSelection.projectId,
-    );
+    await this.reads.requireAuthor(userId, step.contractorSelection.createdBy);
 
     // Verify previous steps are completed
     const allSteps = await this.prisma.procurementStep.findMany({
@@ -1290,10 +1154,10 @@ export class ContractorSelectionService {
     // If step requires approval, must be approved first
     if (step.requiresApproval && step.approvalStatus !== 'APPROVED') {
       if (step.approvalStatus === 'PENDING_APPROVAL') {
-        throw new BadRequestException('Bước đang chờ phê duyệt. Vui lòng đợi Giám đốc/Trưởng phòng phê duyệt.');
+        throw new BadRequestException('Bước đang chờ phê duyệt. Vui lòng đợi người phê duyệt xử lý.');
       }
       if (step.approvalStatus === 'NO_APPROVAL_REQUIRED') {
-        throw new BadRequestException('Bước cần được trình lên Giám đốc/Trưởng phòng trước khi hoàn thành.');
+        throw new BadRequestException('Bước cần được trình duyệt trước khi hoàn thành.');
       }
       throw new BadRequestException('Bước đang bị từ chối. Vui lòng chỉnh sửa và trình lại.');
     }
@@ -1368,14 +1232,11 @@ export class ContractorSelectionService {
     const step = await this.prisma.procurementStep.findUnique({
       where: { id: stepId },
       include: {
-        contractorSelection: { select: { projectId: true } },
+        contractorSelection: { select: { projectId: true, createdBy: true } },
       },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(
-      userId,
-      step.contractorSelection.projectId,
-    );
+    await this.reads.requireAuthor(userId, step.contractorSelection.createdBy);
     if (step.status !== 'COMPLETED' && step.approvalStatus !== 'APPROVED') {
       throw new BadRequestException('Bước này chưa hoàn thành hoặc chưa được duyệt, không cần mở lại');
     }
@@ -1418,10 +1279,7 @@ export class ContractorSelectionService {
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
     if (userId) {
-      await this.assertProjectAccess(userId, step.contractorSelection.projectId, {
-        allowApproverForStepId: step.id,
-        allowApproverForSelectionId: step.contractorSelectionId,
-      });
+      await this.reads.requireSelection(userId, step.contractorSelectionId);
     }
     if (isAttachmentOnlyStep(step.stepKey)) {
       throw new BadRequestException('Bước này chỉ hỗ trợ đính kèm file, không có mẫu DOCX');
@@ -1462,10 +1320,7 @@ export class ContractorSelectionService {
       include: { contractorSelection: true },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(
-      userId,
-      step.contractorSelection.projectId,
-    );
+    await this.reads.requireAuthor(userId, step.contractorSelection.createdBy);
 
     const buffer = await this.generateStepDocx(stepId);
     // Keep the object key short and ASCII-safe. The human-readable filename is
@@ -1515,10 +1370,7 @@ export class ContractorSelectionService {
       include: { contractorSelection: true },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(
-      userId,
-      step.contractorSelection.projectId,
-    );
+    await this.reads.requireAuthor(userId, step.contractorSelection.createdBy);
     if (step.status === 'COMPLETED' || step.approvalStatus === 'PENDING_APPROVAL') {
       throw new BadRequestException(
         'Bước đã hoàn thành hoặc đang chờ phê duyệt và không thể thay đổi tệp đính kèm',
@@ -1554,14 +1406,11 @@ export class ContractorSelectionService {
     const step = await this.prisma.procurementStep.findUnique({
       where: { id: stepId },
       include: {
-        contractorSelection: { select: { projectId: true } },
+        contractorSelection: { select: { projectId: true, createdBy: true } },
       },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(
-      userId,
-      step.contractorSelection.projectId,
-    );
+    await this.reads.requireAuthor(userId, step.contractorSelection.createdBy);
     if (step.status === 'COMPLETED' || step.approvalStatus === 'PENDING_APPROVAL') {
       throw new BadRequestException(
         'Bước đã hoàn thành hoặc đang chờ phê duyệt và không thể thay đổi tệp đính kèm',
@@ -1592,8 +1441,7 @@ export class ContractorSelectionService {
   async assertAttachmentAccess(path: string, userId: string) {
     const [source, id] = (path || '').split('/');
     if (source !== 'lcnt' || !id) throw new NotFoundException('Không tìm thấy tệp');
-    const selection = await this.getSelection(id);
-    await this.assertProjectAccess(userId, selection.projectId);
+    const selection = await this.getSelection(id, userId);
     const attached = selection.steps.some(step => {
       const data = step.data as { _attachments?: unknown } | null;
       return step.attachmentPath === path || asAttachmentArray(data?._attachments).some(
@@ -1632,13 +1480,10 @@ export class ContractorSelectionService {
         key: docKey,
         title: filename,
         url: `${appUrl}/api/contractor-selection/file/download-public?token=${downloadToken}`,
+        permissions: VIEW_ONLY,
       },
       documentType: fileType,
-      editorConfig: {
-        mode: 'view',
-        lang: 'vi',
-        customization: {},
-      },
+      ...OFFICE_VIEWER,
     };
 
     const token = this.jwtService.sign(editorConfig, {
@@ -1665,23 +1510,8 @@ export class ContractorSelectionService {
   // ====================== COMPLETED CONTRACTS ======================
 
   async getCompletedContracts(userId: string, projectId?: string) {
-    const admin = await this.isAdmin(userId);
-    if (projectId && !admin) {
-      await this.assertProjectAccess(userId, projectId);
-    }
-    const where: any = { stepKey: 'hop_dong', status: 'COMPLETED' };
-    if (projectId) {
-      where.contractorSelection = { projectId };
-    } else if (!admin) {
-      where.contractorSelection = {
-        project: {
-          OR: [
-            { createdBy: userId },
-            { members: { some: { userId } } },
-          ],
-        },
-      };
-    }
+    const mine = this.reads.selections(await this.reads.reader(userId));
+    const where: Prisma.ProcurementStepWhereInput = { stepKey: 'hop_dong', status: 'COMPLETED', contractorSelection: { AND: [mine], ...(projectId ? { projectId } : {}) } };
     const steps = await this.prisma.procurementStep.findMany({
       where,
       include: {
@@ -1730,9 +1560,7 @@ export class ContractorSelectionService {
     });
     if (!selection) throw new NotFoundException('Không tìm thấy quy trình LCNT');
     if (userId) {
-      await this.assertProjectAccess(userId, selection.projectId, {
-        allowApproverForSelectionId: selection.id,
-      });
+      await this.reads.requireSelection(userId, selection.id);
     }
 
     const files: { stepId: string; stepTitle: string; filename: string; type: string; source: 'generate' | 'minio'; objectPath?: string }[] = [];
@@ -1770,7 +1598,7 @@ export class ContractorSelectionService {
             action,
             message,
             userId,
-            data: data || {},
+            data: { ...data, selectionId },
           }
         });
       }

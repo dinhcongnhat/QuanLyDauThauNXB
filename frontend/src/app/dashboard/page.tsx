@@ -5,9 +5,11 @@ import { displayDate } from '@/lib/display-date';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  Archive,
   ArrowRight,
   Ban,
   BookOpen,
+  FileCheck2,
   CheckCircle2,
   Clock3,
   FolderKanban,
@@ -15,9 +17,12 @@ import {
   History,
   Monitor,
 } from 'lucide-react';
+import { procurementLabel } from '@/lib/procurement';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/store';
+import { accessOf, FULL_HOME, RECORDS_HOME } from '@/lib/access';
+import { MyWork } from '@/components/MyWork';
 import { AdminOverview } from '@/components/admin/AdminOverview';
 
 const roleLabels: Record<string, string> = {
@@ -58,13 +63,8 @@ function reviewStatus(action: string) {
 export default function DashboardPage() {
   const { user, activeView } = useAuthStore();
   if (user?.role === 'ADMIN') return <AdminOverview />;
-  const permissionSet = new Set(user?.permissions || []);
-  const hasCDT =
-    permissionSet.has('feature:projects') ||
-    permissionSet.has('feature:book-procurement') ||
-    permissionSet.has('feature:equipment-procurement') ||
-    ((user?.permissions?.length || 0) === 0 && !!user?.isInvestor);
-  const isContractorView = Boolean(user?.isContractor && (!hasCDT || activeView === 'nha-thau'));
+  const access = accessOf(user || { role: 'USER' });
+  const isContractorView = access.contractor && (!access.maker || activeView === 'nha-thau');
   if (isContractorView) return <ContractorOverview />;
   return <OperationsOverview />;
 }
@@ -273,12 +273,13 @@ function OperationsOverview() {
     { label: 'Đã hủy', value: cancelled, icon: Ban },
   ];
 
+  const access = accessOf(user || { role: 'USER' });
   const quickActions = [
-    { href: '/dashboard/du-an', label: 'Quản lý dự án', description: 'Danh sách và tiến độ dự án', icon: FolderKanban },
-    { href: '/dashboard/mua-sam/thiet-bi/du-toan', label: 'Thầu thiết bị', description: 'Hồ sơ dự toán thiết bị', icon: Monitor },
-    { href: '/dashboard/mua-sam/sach/dat-sach', label: 'Thầu sách', description: 'Đặt sách và lập dự toán', icon: BookOpen },
-    { href: '/dashboard/lua-chon-nha-thau', label: 'Lựa chọn nhà thầu', description: 'Theo dõi quy trình LCNT', icon: Gavel },
-  ];
+    { show: access.projects, href: '/dashboard/du-an', label: 'Quản lý dự án', description: 'Danh sách và tiến độ dự án', icon: FolderKanban },
+    { show: access.short, href: '/dashboard/mua-sam/duoi-100tr', label: 'Gói thầu dưới 100 triệu', description: 'Tờ trình, quyết định, hợp đồng', icon: FileCheck2 },
+    { show: access.full, href: FULL_HOME, label: 'Gói thầu trên 100 triệu', description: 'Dự toán, KHLCNT, chọn nhà thầu', icon: Monitor },
+    { show: true, href: RECORDS_HOME, label: 'Quản lý hồ sơ', description: 'Bộ tài liệu của từng dự án', icon: Archive },
+  ].filter((item) => item.show);
 
   return (
     <div className="space-y-6">
@@ -293,6 +294,8 @@ function OperationsOverview() {
         </div>
         <p className="text-sm text-[#667085]">Dữ liệu được tổng hợp theo quyền truy cập của tài khoản</p>
       </section>
+
+      <MyWork />
 
       <section aria-label="Thống kê dự án" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {statistics.map(({ label, value, icon: Icon }) => (
@@ -327,7 +330,7 @@ function OperationsOverview() {
             <div className="divide-y divide-[#E4E7EC]">
               {recentProjects.map((project: any) => {
                 const status = projectStatus(project.status);
-                const ProjectIcon = project.procurementType === 'THAU_SACH' ? BookOpen : Monitor;
+                const ProjectIcon = project.procurementType === 'THAU_SACH' ? BookOpen : project.procurementType === 'DUOI_100TR' ? FileCheck2 : Monitor;
                 return (
                   <div key={project.id} className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-primary-50 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 items-start gap-3">
@@ -337,7 +340,7 @@ function OperationsOverview() {
                       <div className="min-w-0">
                         <p className="line-clamp-2 text-sm font-semibold text-[#1F2328]">{project.tenDuAn}</p>
                         <p className="mt-1 text-sm text-[#667085]">
-                          {project.procurementType === 'THAU_SACH' ? 'Thầu sách' : 'Thầu thiết bị'}
+                          {procurementLabel(project.procurementType)}
                           {project.creator?.name ? ` · ${project.creator.name}` : ''}
                         </p>
                       </div>

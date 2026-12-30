@@ -467,7 +467,7 @@ function DossierOnlyOfficeEditor({
         <div className="flex items-center justify-between border-b px-5 py-3">
           <div>
             <p className="font-semibold text-slate-900">Sửa Word · {item.label}</p>
-            <p className="text-sm text-slate-500">OnlyOffice lưu bằng callback có chữ ký và tạo revision mới.</p>
+            <p className="text-sm text-slate-500">Mỗi lần lưu tạo một phiên bản mới, bản trước vẫn giữ.</p>
           </div>
           <button type="button" aria-label="Đóng" onClick={onClose} className="rounded-lg p-2 hover:bg-slate-100">
             <X className="h-5 w-5" />

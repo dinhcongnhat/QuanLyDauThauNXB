@@ -44,21 +44,32 @@ const permissionData = [
   { key: 'lcnt:reject', displayName: 'Từ chối LCNT', description: 'Từ chối các bước LCNT', category: 'lcnt' },
   // Feature visibility and dossier approval
   { key: 'feature:projects', displayName: 'Hiển thị Quản lý dự án', description: 'Mở module Quản lý dự án', category: 'features' },
-  { key: 'feature:book-procurement', displayName: 'Hiển thị Thầu sách', description: 'Mở các nghiệp vụ Thầu sách', category: 'features' },
-  { key: 'feature:equipment-procurement', displayName: 'Hiển thị Thầu thiết bị', description: 'Mở các nghiệp vụ Thầu thiết bị', category: 'features' },
+  { key: 'feature:book-procurement', displayName: 'Hiển thị Gói thầu dưới 100 triệu', description: 'Mở luồng gói thầu dưới 100 triệu và các dự án Thầu sách cũ', category: 'features' },
+  { key: 'feature:equipment-procurement', displayName: 'Hiển thị Gói thầu trên 100 triệu', description: 'Mở luồng gói thầu trên 100 triệu', category: 'features' },
   { key: 'approval:review', displayName: 'Phê duyệt trung gian', description: 'Nhận, sửa, trả lại và chuyển tiếp bộ hồ sơ', category: 'approval' },
   { key: 'approval:final', displayName: 'Phê duyệt cuối', description: 'Phê duyệt cuối cùng bộ hồ sơ', category: 'approval' },
+  // Dynamic Word workflow configuration. Never implies approval rights.
+  { key: 'template:manage', displayName: 'Quản lý mẫu Word', description: 'Tải lên và phân tích phiên bản mẫu Word', category: 'workflow' },
+  { key: 'workflow:design', displayName: 'Thiết kế quy trình', description: 'Soạn trường, bước và quy trình ở bản nháp', category: 'workflow' },
+  { key: 'workflow:design-project', displayName: 'Thiết kế quy trình của dự án', description: 'Soạn biến thể quy trình cho dự án mình làm chủ', category: 'workflow' },
+  { key: 'workflow:publish', displayName: 'Phát hành quy trình', description: 'Phát hành, gán hiệu lực, quay lui, đổi cờ và nâng cấp hồ sơ', category: 'workflow' },
+  { key: 'dossier:monitor', displayName: 'Theo dõi hồ sơ gói thầu', description: 'Đọc văn bản do người khác lập trong các dự án mình tham gia. Không có quyền này thì chỉ đọc được văn bản của mình', category: 'workflow' },
+  { key: 'log:read', displayName: 'Xem nhật ký vận hành', description: 'Đọc toàn bộ nhật ký thao tác, phê duyệt, cấu hình và bảo mật', category: 'admin' },
+  { key: 'security:monitor', displayName: 'Giám sát an ninh dữ liệu', description: 'Xem cảnh báo Wazuh và kết quả dò dữ liệu nhạy cảm, đánh dấu báo nhầm, chỉnh mẫu dò', category: 'admin' },
 ];
 
 const roleData = [
-  // Dynamic roles - Super Admin được cấp quyền tự do
-  { name: 'admin', displayName: 'Quản trị viên', description: 'Quản trị hệ thống - toàn quyền', priority: 100 },
-  { name: 'ke_toan', displayName: 'Kế toán', description: 'Nhân viên kế toán', priority: 50 },
-  { name: 'du_toan', displayName: 'Dự toán', description: 'Phụ trách dự toán', priority: 50 },
-  { name: 'nhan_vien', displayName: 'Nhân viên', description: 'Nhân viên thường', priority: 20 },
-  { name: 'quan_ly_du_an', displayName: 'Quản lý dự án', description: 'Quản lý dự án mua sắm', priority: 30 },
-  { name: 'thau_thiet_bi', displayName: 'Thầu thiết bị', description: 'Phụ trách thầu thiết bị', priority: 40 },
-  { name: 'thau_sach', displayName: 'Thầu sách', description: 'Phụ trách thầu sách', priority: 40 },
+  // Mọi vai trò ngang hàng nhau; khác nhau ở bộ quyền quản trị viên cấp. Chức vụ là chữ nhập tay, không kéo theo quyền.
+  { name: 'admin', displayName: 'Quản trị viên', description: 'Quản trị hệ thống - toàn quyền' },
+  { name: 'ke_toan', displayName: 'Kế toán', description: 'Nhân viên kế toán' },
+  { name: 'du_toan', displayName: 'Dự toán', description: 'Phụ trách dự toán' },
+  { name: 'nhan_vien', displayName: 'Nhân viên', description: 'Nhân viên thường' },
+  { name: 'quan_ly_du_an', displayName: 'Quản lý dự án', description: 'Quản lý dự án mua sắm' },
+  { name: 'thau_thiet_bi', displayName: 'Gói thầu trên 100 triệu', description: 'Phụ trách gói thầu trên 100 triệu' },
+  { name: 'thau_sach', displayName: 'Gói thầu dưới 100 triệu', description: 'Phụ trách gói thầu dưới 100 triệu' },
+  { name: 'nguoi_tham_dinh', displayName: 'Người thẩm định', description: 'Xem và thẩm định bộ hồ sơ được chuyển tới, không lập hồ sơ' },
+  { name: 'nguoi_phe_duyet', displayName: 'Người phê duyệt', description: 'Phê duyệt cuối bộ hồ sơ được chuyển tới, không lập hồ sơ' },
+  { name: 'quan_tri_quy_trinh', displayName: 'Quản trị mẫu và quy trình', description: 'Sửa mẫu Word và quy trình của hai luồng gói thầu, không có quyền duyệt' },
 ];
 
 const rolePermissions: Record<string, string[]> = {
@@ -74,7 +85,11 @@ const rolePermissions: Record<string, string[]> = {
     'lcnt:create', 'lcnt:read', 'lcnt:approve', 'lcnt:reject',
     'feature:projects', 'feature:book-procurement', 'feature:equipment-procurement',
     'approval:review', 'approval:final',
+    'template:manage', 'workflow:design', 'workflow:design-project', 'workflow:publish', 'dossier:monitor', 'log:read',
   ],
+  nguoi_tham_dinh: ['doc:read', 'budget:read', 'plan:read', 'lcnt:read', 'payment:read', 'datsach:read', 'approval:review'],
+  nguoi_phe_duyet: ['doc:read', 'budget:read', 'plan:read', 'lcnt:read', 'payment:read', 'datsach:read', 'approval:final'],
+  quan_tri_quy_trinh: ['template:manage', 'workflow:design', 'workflow:publish', 'dossier:monitor'],
   ke_toan: [
     'doc:read', 'budget:read', 'budget:create', 'payment:read', 'payment:create', 'payment:approve',
     'datsach:read',
@@ -126,11 +141,14 @@ export async function seedRbac(prisma: PrismaClient, adminId?: string) {
   console.log('[RBAC] Seeding permissions...');
 
   const createdPermissions: Record<string, string> = {};
+  // Chỉ gán quyền mặc định cho vai trò hoặc quyền vừa tạo, để chạy lại seed không trả lại quyền Admin đã gỡ.
+  const fresh = new Set<string>();
   for (const perm of permissionData) {
     const existing = await prisma.permission.findUnique({ where: { key: perm.key } });
     if (!existing) {
       const created = await prisma.permission.create({ data: perm });
       createdPermissions[perm.key] = created.id;
+      fresh.add(perm.key);
     } else {
       createdPermissions[perm.key] = existing.id;
     }
@@ -144,6 +162,7 @@ export async function seedRbac(prisma: PrismaClient, adminId?: string) {
     if (!existing) {
       const created = await prisma.dynamicRole.create({ data: role });
       createdRoles[role.name] = created.id;
+      fresh.add(role.name);
     } else {
       createdRoles[role.name] = existing.id;
     }
@@ -157,7 +176,7 @@ export async function seedRbac(prisma: PrismaClient, adminId?: string) {
 
     for (const permKey of permKeys) {
       const permId = createdPermissions[permKey];
-      if (!permId) continue;
+      if (!permId || !(fresh.has(roleName) || fresh.has(permKey))) continue;
 
       await prisma.dynamicRolePermission.upsert({
         where: { roleId_permId: { roleId, permId } },

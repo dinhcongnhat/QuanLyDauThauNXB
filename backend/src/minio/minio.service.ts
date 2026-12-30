@@ -4,6 +4,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -56,6 +57,18 @@ export class MinioService implements OnModuleInit {
       return `${url.pathname}${url.search}`;
     }
     return signed;
+  }
+
+  /** Mọi tệp trong kho, kèm dấu phiên bản để biết tệp nào đã đổi. */
+  async list(): Promise<Array<{ key: string; version: string; size: number }>> {
+    const items: Array<{ key: string; version: string; size: number }> = [];
+    let token: string | undefined;
+    do {
+      const page = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, ContinuationToken: token }));
+      for (const item of page.Contents || []) if (item.Key) items.push({ key: item.Key, version: `${item.ETag || ''}:${item.Size || 0}`, size: item.Size || 0 });
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return items;
   }
 
   async delete(objectName: string): Promise<void> {

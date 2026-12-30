@@ -1,6 +1,6 @@
 import { JwtService } from '@nestjs/jwt';
 import { createHash } from 'node:crypto';
-import { getOnlyOfficeAppUrl } from '../utils/onlyoffice-url';
+import { getOnlyOfficeAppUrl, OFFICE_VIEWER, VIEW_ONLY } from '../utils/onlyoffice-url';
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MinioService } from '../minio/minio.service';
@@ -355,10 +355,10 @@ export class BidParticipationService {
         fileType,
         key: createHash('sha256').update(objectPath).digest('hex'),
         url: `${getOnlyOfficeAppUrl()}/api/bid-participation/file/preview-content?token=${encodeURIComponent(contentToken)}`,
-        permissions: { edit: false },
+        permissions: VIEW_ONLY,
       },
       documentType: fileType.startsWith('xls') ? 'cell' : 'word',
-      editorConfig: { mode: 'view', lang: 'vi', customization: {} },
+      ...OFFICE_VIEWER,
     };
     return {
       onlyofficeUrl: process.env.ONLYOFFICE_URL || '/onlyoffice',

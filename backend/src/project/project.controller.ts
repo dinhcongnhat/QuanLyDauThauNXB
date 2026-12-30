@@ -5,6 +5,7 @@ import { IsString, IsEnum, IsOptional, IsInt, Min, IsArray } from 'class-validat
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
+import { ProjectRecordsService } from './project-records.service';
 import { ProjectService } from './project.service';
 import { ProjectStatus, ProcurementType } from '@prisma/client';
 
@@ -37,7 +38,7 @@ class PaginationDto {
   'feature:equipment-procurement',
 )
 export class ProjectController {
-  constructor(private readonly svc: ProjectService) {}
+  constructor(private readonly svc: ProjectService, private readonly records: ProjectRecordsService) {}
 
   @Get('stats')
   async getStats(@Request() req: any) {
@@ -66,6 +67,22 @@ export class ProjectController {
   @Get(':id/logs')
   async getLogs(@Param('id') id: string, @Request() req: any, @Query('stepKey') stepKey?: string) {
     return this.svc.getLogs(id, req.user.sub, req.user.role, stepKey);
+  }
+
+  /** Mọi hồ sơ của dự án theo giai đoạn. */
+  @Get(':id/records/hidden')
+  async hiddenRecords(@Param('id') id: string, @Request() req: any) {
+    return this.records.hidden(id, req.user.sub, req.user.role);
+  }
+
+  @Get(':id/records')
+  async listRecords(@Param('id') id: string, @Request() req: any) {
+    return this.records.list(id, req.user.sub, req.user.role);
+  }
+
+  @Delete(':id/records/:kind/:recordId')
+  async removeRecord(@Param('id') id: string, @Param('kind') kind: string, @Param('recordId') recordId: string, @Request() req: any) {
+    return this.records.remove(id, kind, recordId, req.user.sub, req.user.role);
   }
 
   @Post()

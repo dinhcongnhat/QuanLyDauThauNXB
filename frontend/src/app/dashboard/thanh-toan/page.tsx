@@ -314,9 +314,11 @@ function ThanhToanPageInner() {
                     const summary = getContractSummary(contract);
 
                     return (
-                      <div key={contract.id}
-                        className={'border rounded-lg p-3 ' + (hasPayment ? 'bg-gray-50 border-gray-200' : 'hover:bg-slate-50 border-gray-200 cursor-pointer hover:border-slate-300')}
-                        onClick={() => !hasPayment && !creating && handleCreate(contract.id)}
+                      <button key={contract.id} type="button"
+                        disabled={hasPayment || creating}
+                        aria-label={`${hasPayment ? 'Đã tạo thanh toán cho' : 'Chọn'} hợp đồng ${summary.soHopDong || 'chưa có số'}, ${summary.tenGoiThau || 'chưa có tên gói thầu'}`}
+                        className={'block w-full border rounded-lg p-3 text-left ' + (hasPayment ? 'bg-gray-50 border-gray-200' : 'hover:bg-slate-50 border-gray-200 hover:border-slate-300')}
+                        onClick={() => handleCreate(contract.id)}
                       >
                         <div className="flex items-center justify-between">
                           <div className="min-w-0 flex-1">
@@ -346,7 +348,7 @@ function ThanhToanPageInner() {
                             </span>
                           )}
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>

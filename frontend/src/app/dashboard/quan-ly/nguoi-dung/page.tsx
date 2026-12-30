@@ -348,6 +348,7 @@ export default function UserManagementPage() {
                           value={form.position}
                           onChange={e => setForm({ ...form, position: e.target.value })}
                         />
+                        <span className="mt-1 block text-sm text-gray-500">Nhập tay, chỉ để in trên văn bản.</span>
                       </div>
                     </div>
                     <div>
@@ -434,6 +435,7 @@ export default function UserManagementPage() {
                           value={editForm.position}
                           onChange={e => setEditForm({ ...editForm, position: e.target.value })}
                         />
+                        <span className="mt-1 block text-sm text-gray-500">Nhập tay, chỉ để in trên văn bản.</span>
                       </div>
                     </div>
                     <div>

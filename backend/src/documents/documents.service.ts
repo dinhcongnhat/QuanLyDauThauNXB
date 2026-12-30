@@ -1,8 +1,10 @@
+import { templateLabels } from '../workflow-engine/core/suggest';
 import { requiredEnv } from '../utils/required-env';
-import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException, ForbiddenException, Optional } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtService } from '@nestjs/jwt';
-import { DocType, DocStatus, Role, ProcurementType } from '@prisma/client';
+import { DocType, DocStatus, Prisma, Role, ProcurementType } from '@prisma/client';
 import { generateBaoCaoKHLCNT } from './docx-generator';
 import {
   generateDuToanCoverDocx,
@@ -23,9 +25,11 @@ import {
   prepareWorkflowTemplateData,
   validateDocxAttachmentForMerge,
 } from '../utils/docx-template-renderer';
-import { getOnlyOfficeAppUrl } from '../utils/onlyoffice-url';
+import { DocumentAccess } from '../auth/document-access';
+import { getOnlyOfficeAppUrl, OFFICE_VIEWER, VIEW_ONLY } from '../utils/onlyoffice-url';
 import * as path from 'path';
 import * as JSZip from 'jszip';
+import { WorkflowLegacyBridge } from '../workflow-engine/services/legacy.service';
 
 function mergeDocumentSourceData(
   source: Record<string, any>,
@@ -48,7 +52,21 @@ export class DocumentsService {
     private prisma: PrismaService,
     private jwtService: JwtService,
     private minio: MinioService,
+    @Optional() private readonly workflow?: WorkflowLegacyBridge,
   ) { }
+
+  readonly reads = new DocumentAccess(this.prisma);
+
+  /** Văn bản thuộc hồ sơ quy trình động luôn trả đúng tệp đã duyệt, kèm kiểm tra mã băm. */
+  private async approvedFile(id: string, part: 'DOCUMENT' | 'COVER'): Promise<Buffer | null> {
+    const file = await this.workflow?.storedFile(id, part);
+    if (!file) return null;
+    const buffer = await this.minio.download(file.objectPath);
+    if (createHash('sha256').update(buffer).digest('hex') !== file.sha256) {
+      throw new ConflictException('Tệp trong kho không khớp mã băm đã duyệt');
+    }
+    return buffer;
+  }
 
   private getInitialStatus(type: DocType): DocStatus {
     const supportingTypes: DocType[] = [
@@ -76,14 +94,24 @@ export class DocumentsService {
     if (procurementType === ProcurementType.THAU_SACH) {
       const datSachCompleted = await this.prisma.datSachProject.findFirst({
         where: { projectId, status: 'COMPLETED' },
-      });
+      }) || await this.workflow?.completedBook(projectId);
       if (!datSachCompleted) {
         throw new BadRequestException(
           'Phải hoàn thành bước Đặt sách trước khi tạo Phê duyệt Dự toán (Thầu Sách).',
         );
       }
     }
+    this.requireFullFlow(procurementType);
     // THAU_THIET_BI: no restriction, can create directly
+  }
+
+  /** Dự án dưới 100 triệu có luồng hồ sơ riêng, không đi qua dự toán và KHLCNT. */
+  private requireFullFlow(procurementType: ProcurementType | null) {
+    if (procurementType === ProcurementType.DUOI_100TR) {
+      throw new BadRequestException(
+        'Dự án gói thầu dưới 100 triệu không lập dự toán hoặc KHLCNT. Mở mục "Gói thầu dưới 100 triệu" để làm tiếp.',
+      );
+    }
   }
 
   async create(
@@ -107,6 +135,8 @@ export class DocumentsService {
     if (parentId && !parentDocument) {
       throw new NotFoundException('Không tìm thấy văn bản cha');
     }
+    // Văn bản mới chép nội dung của văn bản nguồn, nên phải đọc được nguồn mới được lập.
+    for (const source of [sourceDocument, parentDocument]) if (source) await this.reads.requireDocument(userId, source.id);
     if (!projectId && sourceDocument?.projectId) {
       projectId = sourceDocument.projectId;
     }
@@ -131,8 +161,10 @@ export class DocumentsService {
     if (projectId) {
       const project = await this.prisma.project.findUnique({ where: { id: projectId } });
       if (!project) throw new NotFoundException('Không tìm thấy dự án');
+      this.requireFullFlow(project.procurementType);
       projectType = project.procurementType;
       projectName = project.tenDuAn;
+      await this.reads.requireMember(userId, projectId);
     }
 
     // `parentId` anchors a stage (for example KHLCNT → QĐ Dự toán).
@@ -261,6 +293,7 @@ export class DocumentsService {
       const project = await this.prisma.project.findUnique({ where: { id: projectId } });
       if (!project) throw new NotFoundException('Không tìm thấy dự án');
       projectType = project.procurementType;
+      await this.reads.requireMember(userId, projectId);
     }
 
     // Workflow validation: Thầu Sách must complete Đặt sách first
@@ -308,37 +341,19 @@ export class DocumentsService {
 
   async findByType(
     types: DocType[],
-    userId?: string,
-    role?: string,
+    userId: string,
     projectId?: string,
     page: number = 1,
     limit: number = 20,
     procurementType?: ProcurementType,
   ) {
-    const where: any = { type: { in: types } };
-
-    // Filter by project
-    if (projectId) {
-      where.projectId = projectId;
-    }
-    // Document types such as TT_DUTOAN/QD_DUTOAN are shared by both
-    // procurement flows. Always constrain the project relation when a
-    // module requests one flow so records can never leak across modules.
-    if (procurementType) {
-      where.project = { procurementType };
-    }
-
-    if (role === 'USER') {
-      const currentUser = userId
-        ? await this.prisma.user.findUnique({
-          where: { id: userId },
-          select: { canApprove: true },
-        })
-        : null;
-      if (!currentUser?.canApprove) {
-        where.createdBy = userId;
-      }
-    }
+    const where: Prisma.DocumentWhereInput = {
+      type: { in: types },
+      AND: [this.reads.documents(await this.reads.reader(userId))],
+      ...(projectId ? { projectId } : {}),
+      // Hai luồng dùng chung loại văn bản nên phải lọc theo loại dự án.
+      ...(procurementType ? { project: { procurementType } } : {}),
+    };
 
     const skip = (page - 1) * limit;
 
@@ -370,9 +385,9 @@ export class DocumentsService {
     };
   }
 
-  async findByProject(projectId: string) {
+  async findByProject(projectId: string, userId: string) {
     return this.prisma.document.findMany({
-      where: { projectId },
+      where: { projectId, AND: [this.reads.documents(await this.reads.reader(userId))] },
       include: {
         creator: { select: { id: true, name: true, email: true, role: true } },
         assignee: { select: { id: true, name: true, role: true } },
@@ -388,7 +403,9 @@ export class DocumentsService {
     });
   }
 
-  async findOne(id: string) {
+  /** Có `userId` thì kiểm tra quyền đọc; không có là lời gọi nội bộ đã kiểm tra trước. */
+  async findOne(id: string, userId?: string) {
+    if (userId) await this.reads.requireDocument(userId, id);
     const doc = await this.prisma.document.findUnique({
       where: { id },
       include: {
@@ -397,6 +414,7 @@ export class DocumentsService {
         sourceDocument: { select: { id: true, type: true, data: true, status: true } },
         project: { select: { id: true, tenDuAn: true, procurementType: true, status: true } },
         children: {
+          ...(userId ? { where: this.reads.documents(await this.reads.reader(userId)) } : {}),
           include: {
             creator: { select: { id: true, name: true, role: true } },
             reviews: {
@@ -417,9 +435,9 @@ export class DocumentsService {
     return doc;
   }
 
-  async findByParent(parentId: string) {
+  async findByParent(parentId: string, userId: string) {
     return this.prisma.document.findMany({
-      where: { parentId },
+      where: { parentId, AND: [this.reads.documents(await this.reads.reader(userId))] },
       include: {
         creator: { select: { id: true, name: true, email: true, role: true } },
         reviews: {
@@ -432,6 +450,7 @@ export class DocumentsService {
   }
 
   async resubmit(id: string, userId: string, data?: any) {
+    await this.workflow?.assertEditable(id);
     const doc = await this.prisma.document.findUnique({ where: { id } });
     if (!doc) throw new NotFoundException('Không tìm thấy tài liệu');
     const editableStatuses: DocStatus[] = [
@@ -532,6 +551,7 @@ export class DocumentsService {
   }
 
   async reopen(id: string, userId: string) {
+    await this.workflow?.assertEditable(id);
     const doc = await this.prisma.document.findUnique({ where: { id } });
     if (!doc) throw new NotFoundException('Không tìm thấy tài liệu');
     const actor = await this.prisma.user.findUnique({
@@ -596,8 +616,9 @@ export class DocumentsService {
     return { delegated: true, employeeId, employeeName: employee.name };
   }
 
-  async getApprovedDecisions(projectId?: string) {
-    const where: any = {
+  async getApprovedDecisions(userId: string, projectId?: string) {
+    const where: Prisma.DocumentWhereInput = {
+      AND: [this.reads.documents(await this.reads.reader(userId))],
       type: { in: [DocType.QD_DUTOAN, DocType.QD_KHLCNT] },
       status: DocStatus.APPROVED,
     };
@@ -620,12 +641,15 @@ export class DocumentsService {
     });
   }
 
-  async getStats() {
+  async getStats(userId: string) {
+    const mine = this.reads.documents(await this.reads.reader(userId));
     const docStats = await this.prisma.document.groupBy({
+      where: mine,
       by: ['type', 'status'],
       _count: { id: true },
     });
     const recentReviews = await this.prisma.review.findMany({
+      where: { document: mine },
       take: 15,
       orderBy: { createdAt: 'desc' },
       include: {
@@ -637,6 +661,11 @@ export class DocumentsService {
   }
 
   async getTemplateFields(type: DocType) {
+    const result = await this.templateFields(type);
+    return { ...result, labels: templateLabels(result.fields) };
+  }
+
+  private async templateFields(type: DocType) {
     switch (type) {
       case DocType.TT_DUTOAN:
       case DocType.QD_DUTOAN:
@@ -654,6 +683,8 @@ export class DocumentsService {
   }
 
   async generateDocx(id: string): Promise<Buffer> {
+    const approved = await this.approvedFile(id, 'DOCUMENT');
+    if (approved) return approved;
     const doc = await this.prisma.document.findUniqueOrThrow({
       where: { id },
       include: {
@@ -776,10 +807,11 @@ export class DocumentsService {
           : document.sourceDocument?.id
             ? await this.generateDocx(document.sourceDocument.id)
             : await generateDuToanDocx('TT_DUTOAN', sourceData);
-      if (hasDuToanCoverTemplate()) {
+      const approvedCover = await this.approvedFile(id, 'COVER');
+      if (approvedCover || hasDuToanCoverTemplate()) {
         files.push({
           filename: '0. Phiếu trình ký phê duyệt dự toán.docx',
-          buffer: await generateDuToanCoverDocx(sourceData),
+          buffer: approvedCover ?? await generateDuToanCoverDocx(sourceData),
         });
       } else {
         files.push({ filename: 'Luu-y.txt', buffer: Buffer.from('Chưa có file mẫu Phiếu trình ký Dự toán trong FileMau. Bộ hồ sơ này gồm các văn bản hiện có.', 'utf8') });
@@ -801,17 +833,21 @@ export class DocumentsService {
     }
 
     if ([DocType.TT_KHLCNT, DocType.QD_KHLCNT].includes(document.type as any)) {
-      if (hasKhlcntCoverTemplate()) {
+      const approvedCover = await this.approvedFile(id, 'COVER');
+      const approvedProposal = approvedCover
+        ? await this.approvedFile(document.sourceDocument?.id ?? id, 'DOCUMENT')
+        : null;
+      if (approvedCover || hasKhlcntCoverTemplate()) {
         files.push({
           filename: '1. Phiếu trình ký phê duyệt KHLCNT.docx',
-          buffer: await generateKhlcntCoverDocx(sourceData),
+          buffer: approvedCover ?? await generateKhlcntCoverDocx(sourceData),
         });
       } else {
         files.push({ filename: 'Luu-y.txt', buffer: Buffer.from('Chưa có mẫu Phiếu trình ký KHLCNT trong FileMau. Tờ trình và Quyết định dùng biểu mẫu dựng sẵn của hệ thống khi chưa có bản gốc KHLCNT.', 'utf8') });
       }
       files.push({
         filename: '2. Tờ trình phê duyệt KHLCNT.docx',
-        buffer: await generateKhlcntDocx('TT_KHLCNT', sourceData),
+        buffer: approvedProposal ?? await generateKhlcntDocx('TT_KHLCNT', sourceData),
       });
       if (document.type === DocType.QD_KHLCNT) {
         files.push({
@@ -847,6 +883,8 @@ export class DocumentsService {
     const currentData = (document.data as Record<string, any>) || {};
     const sourceData =
       (document.sourceDocument?.data as Record<string, any>) || currentData;
+    const approvedCover = await this.approvedFile(id, 'COVER');
+    if (approvedCover) return { filename: 'Phiếu trình ký.docx', buffer: approvedCover };
 
     if (
       [DocType.TT_DUTOAN, DocType.QD_DUTOAN].includes(document.type as any)
@@ -874,6 +912,7 @@ export class DocumentsService {
     userId: string,
     file: { buffer: Buffer; originalname: string; mimetype: string; size: number },
   ) {
+    await this.workflow?.assertEditable(id);
     const document = await this.prisma.document.findUnique({
       where: { id },
       include: {
@@ -972,6 +1011,7 @@ export class DocumentsService {
   }
 
   private async resolveKhaiToanAttachment(id: string, userId: string) {
+    await this.reads.requireDocument(userId, id);
     const document = await this.prisma.document.findUnique({
       where: { id },
       include: {
@@ -997,18 +1037,6 @@ export class DocumentsService {
         ? sourceAttachment ?? ownAttachment
         : ownAttachment ?? sourceAttachment;
     if (!attachment?.objectPath) throw new NotFoundException('Chưa có file khái toán');
-    if (
-      document.createdBy !== userId
-      && document.assignedTo !== userId
-    ) {
-      const user = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: { role: true, canApprove: true },
-      });
-      if (user?.role !== Role.ADMIN && user?.canApprove !== true) {
-        throw new ForbiddenException('Bạn không có quyền xem file này');
-      }
-    }
     return attachment;
   }
 
@@ -1037,7 +1065,8 @@ export class DocumentsService {
     }
   }
 
-  async getOnlyofficeConfig(id: string) {
+  async getOnlyofficeConfig(id: string, userId: string) {
+    await this.reads.requireDocument(userId, id);
     const doc = await this.prisma.document.findUniqueOrThrow({ where: { id } });
     const data = doc.data as any;
 
@@ -1059,12 +1088,10 @@ export class DocumentsService {
         key: docKey,
         title: `${filename}.docx`,
         url: `${appUrl}/api/documents/${id}/download-public?token=${downloadToken}`,
+        permissions: VIEW_ONLY,
       },
       documentType: 'word',
-      editorConfig: {
-        mode: 'view',
-        lang: 'vi',
-      },
+      ...OFFICE_VIEWER,
     };
 
     const token = this.jwtService.sign(editorConfig, {

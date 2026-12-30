@@ -16,13 +16,14 @@ import { LegalBasisField } from '@/components/LegalBasisField';
 import {
   WorkflowFormSection,
 } from '@/components/WorkflowDocumentUI';
+import { fill } from '@/components/LivePreview';
 import { WorkflowDocxPreview } from '@/components/WorkflowDocxPreview';
 import { ATTACHMENT_ONLY, getFieldsForStep } from '@/lib/lcnt-field-defs';
 import {
   getLCNTTemplateFieldKeys,
   isBlankWorkflowValue,
   mergeTemplateFields,
-  normalizeLegalBasisValue,
+  editableLegalBasis,
   normalizeWorkflowAttachments,
   pickWorkflowFormData,
 } from '@/lib/workflow-template-api';
@@ -506,9 +507,9 @@ export default function LCNTStepDetailPage() {
               const isAutoFilled = !!autoFillData[field.key];
               if (field.key === 'CanCu') {
                 return (
-                  <div key={field.key} className="md:col-span-2">
+                  <div key={field.key} {...fill('CanCu')} className="md:col-span-2">
                     <LegalBasisField
-                      value={normalizeLegalBasisValue(formData.CanCu)}
+                      value={editableLegalBasis(formData.CanCu)}
                       onChange={(value) =>
                         setFormData({ ...formData, CanCu: value })
                       }
@@ -560,6 +561,7 @@ export default function LCNTStepDetailPage() {
               )}
             </div>
             <WorkflowDocxPreview
+              labelOf={(key) => fields.find((field) => field.key.toLowerCase() === key.toLowerCase())?.label}
               debounceMs={800}
               documents={[
                 {
@@ -567,6 +569,7 @@ export default function LCNTStepDetailPage() {
                   label: step.title,
                   previewData: formData,
                   loadPreview: () => api.previewLCNTStepPdf(stepId, formData),
+                  loadLive: () => api.previewLCNTStepLive(stepId, formData),
                 },
               ]}
             />
@@ -590,6 +593,7 @@ export default function LCNTStepDetailPage() {
                 label: step.title,
                 previewData: formData,
                 loadPreview: () => api.previewLCNTStepPdf(stepId, formData),
+                  loadLive: () => api.previewLCNTStepLive(stepId, formData),
               },
             ]}
           />
@@ -688,7 +692,7 @@ export default function LCNTStepDetailPage() {
         {canRequestApproval && fields.length > 0 && (
           <button onClick={() => { setApprovalMode('request'); setShowApprovalModal(true); }}
             className="min-h-10 w-full rounded-xl bg-primary-500 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-600 sm:w-auto">
-            📤 Trình lên Giám đốc/Trưởng phòng
+            Trình duyệt
           </button>
         )}
 

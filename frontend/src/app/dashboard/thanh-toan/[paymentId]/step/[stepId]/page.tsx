@@ -6,6 +6,7 @@ import { displayDate } from '@/lib/display-date';
 
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useUnsavedInput } from '@/lib/use-unsaved-input';
 import { api } from '@/lib/api';
 import toast from 'react-hot-toast';
 import { FieldDef } from '@/components/SmartFormField';
@@ -646,6 +647,7 @@ export default function PaymentStepPage() {
   const paymentId = params.paymentId as string;
   const stepId = params.stepId as string;
 
+  const unsaved = useUnsavedInput();
   const [payment, setPayment] = useState<any>(null);
   const [step, setStep] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -741,10 +743,18 @@ export default function PaymentStepPage() {
   const canEdit = step && step.status !== 'COMPLETED';
   const canComplete = step && step.status !== 'COMPLETED';
 
+  /** Tải tệp sẽ nạp lại trang, nên lưu phần đang gõ trước. */
+  const keepTyped = async () => {
+    if (!unsaved.dirty || !canEdit) return;
+    await api.updatePaymentStep(stepId, formData);
+    unsaved.clear();
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
       await api.updatePaymentStep(stepId, formData);
+      unsaved.clear();
       // Auto-generate DOCX after saving so user can download immediately
       if (!isAttachment) {
         try {
@@ -762,12 +772,16 @@ export default function PaymentStepPage() {
     try {
       // Save form data before completing
       await api.updatePaymentStep(stepId, formData);
+      unsaved.clear();
       if (!isAttachment) {
         await api.generatePaymentDocx(stepId);
       }
       await api.completePaymentStep(stepId);
-      toast.success('Đã hoàn thành bước');
-      await loadData();
+      const next = await api.getPayment(paymentId)
+        .then((data: any) => (data.steps || []).find((item: any) => item.status !== 'COMPLETED'))
+        .catch(() => undefined);
+      toast.success(next ? `Đã hoàn thành bước. Tiếp theo: ${next.title}` : 'Đã hoàn thành mọi bước thanh toán');
+      router.push(next ? `/dashboard/thanh-toan/${paymentId}/step/${next.id}` : `/dashboard/thanh-toan/${paymentId}`);
     } catch (err: any) { toast.error(err.message); }
     finally { setSaving(false); }
   };
@@ -785,6 +799,7 @@ export default function PaymentStepPage() {
     try {
       // Always save current form data before generating DOCX
       await api.updatePaymentStep(stepId, formData);
+      unsaved.clear();
       await api.generatePaymentDocx(stepId);
       toast.success('Đã tạo file DOCX');
       await loadData();
@@ -817,6 +832,7 @@ export default function PaymentStepPage() {
     if (!file) return;
     setUploading(true);
     try {
+      await keepTyped();
       await api.uploadPaymentAttachment(stepId, file);
       toast.success('Đã tải lên: ' + file.name);
       setUploadGhiChu('');
@@ -827,6 +843,7 @@ export default function PaymentStepPage() {
 
   const handleDeleteAttachment = async (path: string) => {
     try {
+      await keepTyped();
       await api.deletePaymentAttachment(stepId, path);
       toast.success('Đã xóa file');
       await loadData();
@@ -849,7 +866,7 @@ export default function PaymentStepPage() {
     return (
       <div className="text-center py-12">
         <p className="text-gray-500">Không tìm thấy bước thanh toán</p>
-        <button onClick={() => router.push('/dashboard/thanh-toan')}
+        <button onClick={() => unsaved.leave() && router.push('/dashboard/thanh-toan')}
           className="mt-3 text-primary-600 hover:text-primary-700">← Quay lại</button>
       </div>
     );
@@ -865,7 +882,7 @@ export default function PaymentStepPage() {
       {/* Header */}
       <div>
         <div className="flex items-center gap-3 mb-2">
-          <button onClick={() => router.push(`/dashboard/thanh-toan/${paymentId}`)}
+          <button onClick={() => unsaved.leave() && router.push(`/dashboard/thanh-toan/${paymentId}`)}
             className="text-sm text-primary-600 hover:text-primary-700 flex items-center gap-1">
             ← Quay lại
           </button>
@@ -934,6 +951,7 @@ export default function PaymentStepPage() {
               onFormDataChange={setFormData}
             />
             <WorkflowDocxPreview
+              labelOf={(key) => stepFields.find((field) => field.key.toLowerCase() === key.toLowerCase())?.label}
               debounceMs={800}
               documents={[
                 {
@@ -941,6 +959,7 @@ export default function PaymentStepPage() {
                   label: step.title,
                   previewData: formData,
                   loadPreview: () => api.previewPaymentStepPdf(stepId, formData),
+                  loadLive: () => api.previewPaymentStepLive(stepId, formData),
                 },
               ]}
             />
@@ -991,6 +1010,14 @@ export default function PaymentStepPage() {
 
       {/* Action buttons */}
       <div className="sticky bottom-3 z-20 flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:flex-wrap sm:items-center">
+        {/* Complete */}
+        {canComplete && (
+          <button onClick={handleComplete} disabled={saving}
+            className="min-h-10 w-full rounded-xl bg-primary-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-900 disabled:opacity-50 sm:w-auto">
+            {saving ? '⏳ Đang lưu và hoàn thành...' : '✓ Hoàn thành bước'}
+          </button>
+        )}
+
         {/* Save */}
         {canEdit && stepFields.length > 0 && (
           <button onClick={handleSave} disabled={saving}
@@ -1004,14 +1031,6 @@ export default function PaymentStepPage() {
           <button onClick={handleDownloadDocx}
             className="min-h-10 w-full rounded-xl bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 sm:w-auto">
             📥 Tải DOCX
-          </button>
-        )}
-
-        {/* Complete */}
-        {canComplete && (
-          <button onClick={handleComplete} disabled={saving}
-            className="min-h-10 w-full rounded-xl bg-slate-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 sm:w-auto">
-            {saving ? '⏳ Đang lưu và hoàn thành...' : '✅ Hoàn thành bước'}
           </button>
         )}
 

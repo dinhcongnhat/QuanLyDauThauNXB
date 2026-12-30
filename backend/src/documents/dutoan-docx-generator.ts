@@ -4,6 +4,7 @@ import {
   renderDocxTemplate,
   resolveFileMauPath,
 } from '../utils/docx-template-renderer';
+import { markingFields } from '../utils/field-marks';
 import { NotFoundException } from '@nestjs/common';
 
 /**
@@ -48,7 +49,7 @@ function prepareBudgetXml(xml: string, data: Record<string, any>, docType: Budge
     ['TenDuAn', 'Dự án'],
     ['MucTieuQuyMo', 'Mục tiêu, quy mô'],
     ['NamThucHien', 'Năm thực hiện'],
-  ].filter(([key]) => data[key] && !xml.includes(`{{${key}}}`))
+  ].filter(([key]) => (data[key] || markingFields()) && !xml.includes(`{{${key}}}`))
     .map(([key, label]) => paragraph(`${label}: {{${key}}}`));
 
   const paragraphs = /<w:p\b[^>]*>[\s\S]*?<\/w:p>/g;
@@ -58,7 +59,7 @@ function prepareBudgetXml(xml: string, data: Record<string, any>, docType: Budge
   }
   if (docType === 'TT_DUTOAN') {
     const introduction = ['CanCuMoDau', 'ThuyetMinh']
-      .filter((key) => data[key] && !xml.includes(`{{${key}}}`))
+      .filter((key) => (data[key] || markingFields()) && !xml.includes(`{{${key}}}`))
       .map((key) => paragraph(`{{${key}}}`));
     if (introduction.length) {
       const firstSection = Array.from(xml.matchAll(paragraphs)).find(([entry]) =>
@@ -110,7 +111,8 @@ export async function generateDuToanDocx(
   const templatePath = resolveFileMauPath('DuToan', TEMPLATES[docType]);
   const attachment = data?.khaiToanAttachment ?? data?._khaiToanAttachment;
   const packageData = getProcurementPackages(data);
-  const hasPackages = packageData.some((item) => item.TenGoiThau && (
+  // Bản xem khi gõ giữ chỗ cho mọi ô, kể cả ô còn trống.
+  const hasPackages = markingFields() || packageData.some((item) => item.TenGoiThau && (
     item.GiaDuToanGoiThau !== undefined || item.CongViec || item.GhiChu
   ));
   const packages = packageData.map((item) => ({

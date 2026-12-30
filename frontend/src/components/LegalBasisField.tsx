@@ -41,12 +41,6 @@ const EMPTY_MANUAL_BASIS: LegalBasisSelection = {
   citationSnapshot: '',
 };
 
-const EMPTY_LIBRARY_BASIS: LegalBasisSelection = {
-  legalDocumentId: null,
-  source: 'LIBRARY',
-  citationSnapshot: '',
-};
-
 export function LegalBasisField({
   value,
   onChange,
@@ -139,6 +133,7 @@ export function LegalBasisField({
 
   const selectDocument = (document: LegalDocument) => {
     if (pickerIndex === null) return;
+    const chosen: LegalBasisSelection = { legalDocumentId: document.id, source: 'LIBRARY', citationSnapshot: document.citation };
 
     const isDuplicate = value.some(
       (item, index) =>
@@ -151,24 +146,25 @@ export function LegalBasisField({
       return;
     }
 
-    updateAt(pickerIndex, {
-      legalDocumentId: document.id,
-      source: 'LIBRARY',
-      citationSnapshot: document.citation,
-    });
+    if (pickerIndex >= value.length) onChange([...value, chosen]);
+    else updateAt(pickerIndex, chosen);
     closePicker();
   };
 
   const addBasis = () => {
     if (maxItems !== undefined && value.length >= maxItems) return;
-    if (allowManual) {
-      onChange([...value, { ...EMPTY_MANUAL_BASIS }]);
-      return;
-    }
+    if (allowManual) onChange([...value, { ...EMPTY_MANUAL_BASIS }]);
+    else openPicker(value.length);
+  };
 
-    const nextIndex = value.length;
-    onChange([...value, { ...EMPTY_LIBRARY_BASIS }]);
-    openPicker(nextIndex);
+  /** Dán nhiều dòng một lúc thì tách thành từng căn cứ. */
+  const pasteLines = (index: number, text: string): boolean => {
+    const lines = text.split(/\r?\n/).map((line) => line.replace(/^\s*[-•+]\s*/, '').trim()).filter(Boolean);
+    const room = maxItems === undefined ? lines.length : maxItems - value.length + 1;
+    if (lines.length < 2 || room < 2 || value[index].citationSnapshot.trim()) return false;
+    const added = lines.slice(0, room).map((line) => ({ ...EMPTY_MANUAL_BASIS, citationSnapshot: normalizeManualCitation(line) }));
+    onChange([...value.slice(0, index), ...added, ...value.slice(index + 1)]);
+    return true;
   };
 
   return (
@@ -180,7 +176,7 @@ export function LegalBasisField({
         <p className="mt-0.5 text-sm text-gray-500">
           {description
             || (allowManual
-              ? 'Có thể chọn từ thư viện hoặc nhập căn cứ chưa có trong thư viện.'
+              ? 'Gõ tay hoặc chọn từ Thư viện văn bản. Dán nhiều dòng sẽ tự tách thành từng căn cứ.'
               : 'Căn cứ bắt buộc được chọn từ Thư viện văn bản.')}
         </p>
       </div>
@@ -194,6 +190,7 @@ export function LegalBasisField({
       {value.map((item, index) => (
         <div
           key={`${item.legalDocumentId || 'manual'}-${index}`}
+          data-row={index}
           className="rounded-xl border border-gray-200 bg-white p-4"
         >
           <div className="mb-3 flex items-center justify-between gap-3">
@@ -208,7 +205,7 @@ export function LegalBasisField({
                     : 'bg-amber-50 text-amber-700'
                 }`}
               >
-                {item.source === 'LIBRARY' ? 'Thư viện' : 'Nhập tạm'}
+                {item.source === 'LIBRARY' ? 'Thư viện' : 'Nhập tay'}
               </span>
             </div>
 
@@ -273,10 +270,10 @@ export function LegalBasisField({
                 {!disabled && allowManual && (
                     <button
                       type="button"
-                      onClick={() => updateAt(index, { ...EMPTY_MANUAL_BASIS })}
+                      onClick={() => updateAt(index, { ...EMPTY_MANUAL_BASIS, citationSnapshot: item.citationSnapshot })}
                       className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
                     >
-                      Chuyển sang nhập tạm
+                      Sửa câu chữ bằng tay
                     </button>
                 )}
               </div>
@@ -286,8 +283,10 @@ export function LegalBasisField({
               {allowManual ? (
                 <textarea
                   rows={3}
+                  aria-label={`${label}, căn cứ ${index + 1}`}
                   value={item.citationSnapshot}
                   disabled={disabled}
+                  onPaste={(event) => { if (pasteLines(index, event.clipboardData.getData('text'))) event.preventDefault(); }}
                   onChange={(event) =>
                     updateAt(index, {
                       legalDocumentId: null,
@@ -329,16 +328,17 @@ export function LegalBasisField({
         </div>
       ))}
 
-      {!disabled
-        && (maxItems === undefined || value.length < maxItems) && (
-        <button
-          type="button"
-          onClick={addBasis}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-primary-300 px-3 py-2 text-sm font-medium text-primary-700 hover:bg-primary-50"
-        >
-          <Plus className="h-4 w-4" />
-          {allowManual ? 'Thêm căn cứ' : 'Chọn văn bản từ thư viện'}
-        </button>
+      {!disabled && (maxItems === undefined || value.length < maxItems) && (
+        <div className="flex flex-wrap gap-2">
+          {allowManual && (
+            <button type="button" onClick={addBasis} className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-primary-300 px-3 py-2 text-sm font-medium text-primary-700 hover:bg-primary-50">
+              <Plus className="h-4 w-4" />Nhập tay
+            </button>
+          )}
+          <button type="button" onClick={() => openPicker(value.length)} className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <BookOpen className="h-4 w-4" />Chọn từ thư viện
+          </button>
+        </div>
       )}
 
       {pickerIndex !== null && (
@@ -400,7 +400,7 @@ export function LegalBasisField({
                 {!searching && !searchError && results.length === 0 && (
                   <div className="rounded-lg border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-500">
                     {allowManual
-                      ? 'Không tìm thấy văn bản phù hợp. Bạn có thể đóng cửa sổ và nhập tạm căn cứ.'
+                      ? 'Không tìm thấy văn bản phù hợp. Đóng cửa sổ rồi bấm "Nhập tay" để gõ căn cứ.'
                       : 'Không tìm thấy văn bản phù hợp trong thư viện.'}
                   </div>
                 )}

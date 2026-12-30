@@ -15,6 +15,9 @@ import { ChatModule } from './chat/chat.module';
 import { LegalDocumentsModule } from './legal-documents/legal-documents.module';
 import { DocumentWarehouseModule } from './document-warehouse/document-warehouse.module';
 import { ApprovalsModule } from './approvals/approvals.module';
+import { WorkflowModule } from './workflow-engine/workflow.module';
+import { OperationLogsModule } from './operation-logs/operation-logs.module';
+import { DataProtectionModule } from './data-protection/data-protection.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -36,6 +39,9 @@ import { HealthController } from './health.controller';
     LegalDocumentsModule,
     DocumentWarehouseModule,
     ApprovalsModule,
+    WorkflowModule,
+    OperationLogsModule,
+    DataProtectionModule,
   ],
 })
 export class AppModule implements NestModule {

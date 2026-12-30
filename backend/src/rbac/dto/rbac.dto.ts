@@ -5,12 +5,14 @@ export class CreateRoleDto {
   @IsString() name: string;
   @IsString() displayName: string;
   @IsOptional() @IsString() description?: string;
+  /** Các vai trò ngang hàng nhau. Vẫn nhận để máy khách cũ không lỗi, nhưng không dùng. */
   @IsOptional() @IsNumber() priority?: number;
 }
 
 export class UpdateRoleDto {
   @IsOptional() @IsString() displayName?: string;
   @IsOptional() @IsString() description?: string;
+  /** Các vai trò ngang hàng nhau. Vẫn nhận để máy khách cũ không lỗi, nhưng không dùng. */
   @IsOptional() @IsNumber() priority?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
 }

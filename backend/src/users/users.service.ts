@@ -304,6 +304,7 @@ export class UsersService {
       paymentCount,
       bidCount,
       datSachCount,
+      workflowCount,
     ] = await Promise.all([
       this.prisma.project.count({ where: { createdBy: id } }),
       this.prisma.approvalRequest.count({ where: { OR: [{ requesterId: id }, { approverId: id }] } }),
@@ -312,6 +313,12 @@ export class UsersService {
       this.prisma.payment.count({ where: { createdBy: id } }),
       this.prisma.bidParticipation.count({ where: { createdBy: id } }),
       this.prisma.datSachProject.count({ where: { createdBy: id } }),
+      Promise.all([
+        this.prisma.wfCase.count({ where: { createdBy: id } }),
+        this.prisma.wfTask.count({ where: { OR: [{ assigneeId: id }, { senderId: id }] } }),
+        this.prisma.wfEvent.count({ where: { actorId: id } }),
+        this.prisma.wfConfigEvent.count({ where: { actorId: id } }),
+      ]).then((counts) => counts.reduce((total, count) => total + count, 0)),
     ]);
 
     const blockers: string[] = [];
@@ -321,6 +328,7 @@ export class UsersService {
     if (paymentCount > 0) blockers.push(`${paymentCount} hồ sơ thanh toán`);
     if (bidCount > 0) blockers.push(`${bidCount} hồ sơ dự thầu`);
     if (datSachCount > 0) blockers.push(`${datSachCount} hồ sơ đặt sách`);
+    if (workflowCount > 0) blockers.push('hồ sơ hoặc cấu hình quy trình động');
 
     if (blockers.length > 0) {
       throw new ConflictException(

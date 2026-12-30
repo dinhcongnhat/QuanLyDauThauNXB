@@ -6,9 +6,10 @@ import { displayDate } from '@/lib/display-date';
 
 import { useCallback, useEffect, useState, Suspense } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
+import { useUnsavedInput } from '@/lib/use-unsaved-input';
 import { api } from '@/lib/api';
 import { isPendingDocument, useRecallApproval } from '@/lib/use-recall-approval';
-import { getDocumentTemplateMetadata } from '@/lib/workflow-template-api';
+import { getDocumentTemplateMetadata, templateFieldLabel } from '@/lib/workflow-template-api';
 import { useAuthStore } from '@/lib/store';
 import {
   Document as Doc,
@@ -29,6 +30,7 @@ import {
   WorkflowFormSection,
   WorkflowStageStepper,
 } from '@/components/WorkflowDocumentUI';
+import { fill } from '@/components/LivePreview';
 import {
   WorkflowDocxPreview,
   type WorkflowDocxPreviewDocument,
@@ -1054,6 +1056,7 @@ function EquipmentKHLCNTDetail({
   const [showForm, setShowForm] = useState<FormType | null>(null);
   const [draftStep, setDraftStep] =
     useState<KhlcntDraftStep>('COVER');
+  const unsaved = useUnsavedInput();
   const [ttData, setTtData] = useState<EquipmentKhlcntData>(() =>
     normalizeEquipmentKhlcntData(initialParent.data || {}),
   );
@@ -1125,6 +1128,7 @@ function EquipmentKHLCNTDetail({
   const canApprove = user?.role === 'ADMIN' || user?.canApprove === true;
 
   const resetForms = () => {
+    unsaved.clear();
     const inherited = normalizeEquipmentKhlcntData(
       initialParent.data || {},
     );
@@ -1142,6 +1146,7 @@ function EquipmentKHLCNTDetail({
   const openCreate = (type: FormType) => {
     resetForms();
     setDraftStep(type === 'TT_KHLCNT' ? 'COVER' : 'DOCUMENT');
+    if (type === 'QD_KHLCNT' && completedTTs.length === 1) selectTTForDecision(completedTTs[0].id);
     setShowForm(type);
   };
 
@@ -1193,6 +1198,11 @@ function EquipmentKHLCNTDetail({
       data.packages.some((item) => !item.tenGoiThau.trim())
     ) {
       toast.error('Vui lòng nhập tên cho tất cả gói thầu');
+      return false;
+    }
+    const missing = data.packages.findIndex((item) => !isSelectionMethod(item.hinhThucLuaChonNhaThau));
+    if (missing >= 0) {
+      toast.error(`Gói thầu ${missing + 1} chưa chọn Hình thức lựa chọn nhà thầu${type === 'QD_KHLCNT' ? '. Mở lại Tờ trình KHLCNT để bổ sung' : ''}`);
       return false;
     }
     if (type === 'QD_KHLCNT' && !selectedTTRef && !editingDoc) {
@@ -1650,7 +1660,7 @@ function EquipmentKHLCNTDetail({
                   )}
                 <button
                   type="button"
-                  onClick={resetForms}
+                  onClick={() => { if (unsaved.leave()) resetForms(); }}
                   disabled={submitting}
                   className="min-h-10 rounded-xl bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200"
                 >
@@ -1680,7 +1690,7 @@ function EquipmentKHLCNTDetail({
                       ? editingDoc.status === 'REJECTED'
                         ? 'Lưu và gửi lại'
                         : 'Lưu chỉnh sửa'
-                      : 'Tạo và gửi duyệt'}
+                      : showForm === 'TT_KHLCNT' ? 'Hoàn thành Tờ trình' : 'Tạo và gửi duyệt'}
                 </button>
               </div>
             </div>
@@ -1690,6 +1700,8 @@ function EquipmentKHLCNTDetail({
                 showForm === 'TT_KHLCNT' ? ttData : qdData,
                 draftStep,
               ).filter((document) => coverAvailable || document.id !== 'cover')}
+              activeDocumentId={showForm === 'QD_KHLCNT' ? 'decision' : draftStep === 'COVER' ? 'cover' : 'proposal'}
+              labelOf={templateFieldLabel}
             />
           </div>
         </div>
@@ -1862,7 +1874,7 @@ function KhlcntCoverForm({
 
         <div className="grid gap-4 md:grid-cols-2">
           <div className="md:col-span-2">
-            <WorkflowField label="Ngày ký Phiếu trình">
+            <WorkflowField label="Ngày ký Phiếu trình" name="NgayKy">
               <input
                 type="date"
                 value={value.NgayKy}
@@ -1877,7 +1889,7 @@ function KhlcntCoverForm({
               />
             </WorkflowField>
           </div>
-          <WorkflowField label="Người soạn văn bản">
+          <WorkflowField label="Người soạn văn bản" name="NguoiSoanVanBan">
             <input
               value={value.NguoiSoanVanBan}
               onChange={(event) =>
@@ -1890,7 +1902,7 @@ function KhlcntCoverForm({
               className={WORKFLOW_INPUT_CLASS}
             />
           </WorkflowField>
-          <WorkflowField label="Thủ trưởng đơn vị">
+          <WorkflowField label="Thủ trưởng đơn vị" name="ThuTruongDonVi">
             <input
               value={value.ThuTruongDonVi}
               onChange={(event) =>
@@ -1978,7 +1990,7 @@ function EquipmentKhlcntForm({
         title="I. Mô tả tóm tắt dự án/Kế hoạch lựa chọn nhà thầu"
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <WorkflowField label="Số văn bản">
+          <WorkflowField label="Số văn bản" name="SoVanBan">
             <input
               value={value.SoVanBan}
               onChange={(event) =>
@@ -1988,7 +2000,7 @@ function EquipmentKhlcntForm({
               className={WORKFLOW_INPUT_CLASS}
             />
           </WorkflowField>
-          <WorkflowField label="Ngày ban hành">
+          <WorkflowField label="Ngày ban hành" name="NgayBanHanh">
             <input
               type="date"
               value={value.NgayBanHanh}
@@ -1999,7 +2011,7 @@ function EquipmentKhlcntForm({
             />
           </WorkflowField>
           <div className="md:col-span-2">
-            <WorkflowField label="Tên dự án (liên kết từ Quản lý dự án)">
+            <WorkflowField label="Tên dự án (liên kết từ Quản lý dự án)" name="TenDuAn">
               <input
                 value={projectName || value.TenDuAn}
                 readOnly
@@ -2007,7 +2019,7 @@ function EquipmentKhlcntForm({
               />
             </WorkflowField>
           </div>
-          <WorkflowField label="Tổng mức đầu tư">
+          <WorkflowField label="Tổng mức đầu tư" name="TongMucDauTu">
             <input
               inputMode="decimal"
               value={value.TongMucDauTu}
@@ -2031,7 +2043,7 @@ function EquipmentKhlcntForm({
               className={`${WORKFLOW_INPUT_CLASS} cursor-not-allowed bg-slate-100 text-slate-700`}
             />
           </WorkflowField>
-          <WorkflowField label="Nguồn vốn">
+          <WorkflowField label="Nguồn vốn" name="NguonVon">
             <input
               value={value.NguonVon}
               onChange={(event) =>
@@ -2040,7 +2052,7 @@ function EquipmentKhlcntForm({
               className={WORKFLOW_INPUT_CLASS}
             />
           </WorkflowField>
-          <WorkflowField label="Năm thực hiện">
+          <WorkflowField label="Năm thực hiện" name="NamThucHien">
             <input
               value={value.NamThucHien}
               onChange={(event) =>
@@ -2050,7 +2062,7 @@ function EquipmentKhlcntForm({
             />
           </WorkflowField>
           <div className="md:col-span-2">
-            <WorkflowField label="Địa điểm đầu tư">
+            <WorkflowField label="Địa điểm đầu tư" name="DiaDiemDauTu">
               <input
                 value={value.DiaDiemDauTu}
                 onChange={(event) =>
@@ -2066,11 +2078,11 @@ function EquipmentKhlcntForm({
       <WorkflowFormSection
         title="II. Căn cứ pháp lý"
       >
-        <LegalBasisField
+        <div {...fill('CanCu')}><LegalBasisField
           label="Danh sách căn cứ"
           value={value.canCu as LegalBasisSelection[]}
           onChange={(canCu) => onChange({ ...value, canCu })}
-        />
+        /></div>
       </WorkflowFormSection>
 
       <WorkflowFormSection
@@ -2122,6 +2134,8 @@ function EquipmentKhlcntForm({
               </div>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                 <PackageInput
+                  name="TenGoiThau"
+                  row={index}
                   label="Tên gói thầu"
                   value={item.tenGoiThau}
                   disabled={packagesReadOnly}
@@ -2130,6 +2144,8 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="GiaDuToanGoiThau"
+                  row={index}
                   label="Giá dự toán gói thầu"
                   value={item.giaDuToanGoiThau}
                   disabled={packagesReadOnly}
@@ -2141,6 +2157,8 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="NguonVon"
+                  row={index}
                   label="Nguồn vốn"
                   value={item.nguonVon}
                   disabled={packagesReadOnly}
@@ -2149,6 +2167,8 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="CongViec"
+                  row={index}
                   label="Công việc"
                   value={item.congViec}
                   disabled={packagesReadOnly}
@@ -2157,8 +2177,11 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="HinhThucLuaChonNhaThau"
+                  row={index}
                   label="Hình thức lựa chọn nhà thầu"
                   value={item.hinhThucLuaChonNhaThau}
+                  options={SELECTION_METHODS}
                   disabled={packagesReadOnly}
                   onChange={(fieldValue) =>
                     updatePackage(index, {
@@ -2167,6 +2190,8 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="PhuongThucLuaChonNhaThau"
+                  row={index}
                   label="Phương thức lựa chọn"
                   value={item.phuongThucLuaChonNhaThau}
                   disabled={packagesReadOnly}
@@ -2177,6 +2202,8 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="ThoiGianToChucLuaChonNhaThau"
+                  row={index}
                   label="Thời gian tổ chức lựa chọn"
                   value={item.thoiGianToChucLuaChonNhaThau}
                   disabled={packagesReadOnly}
@@ -2187,6 +2214,8 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="ThoiGianBatDauToChucLuaChonNhaThau"
+                  row={index}
                   label="Thời gian bắt đầu tổ chức"
                   value={item.thoiGianBatDauToChucLuaChonNhaThau}
                   disabled={packagesReadOnly}
@@ -2197,6 +2226,8 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="LoaiHopDong"
+                  row={index}
                   label="Loại hợp đồng"
                   value={item.loaiHopDong}
                   disabled={packagesReadOnly}
@@ -2205,6 +2236,8 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="ThoiGianThucHienGoiThau"
+                  row={index}
                   label="Thời gian thực hiện gói thầu"
                   value={item.thoiGianThucHienGoiThau}
                   disabled={packagesReadOnly}
@@ -2215,6 +2248,8 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="TuyChonMuaThem"
+                  row={index}
                   label="Tùy chọn mua thêm"
                   value={item.tuyChonMuaThem}
                   disabled={packagesReadOnly}
@@ -2225,6 +2260,8 @@ function EquipmentKhlcntForm({
                   }
                 />
                 <PackageInput
+                  name="GhiChu"
+                  row={index}
                   label="Ghi chú"
                   value={item.ghiChu}
                   disabled={packagesReadOnly}
@@ -2241,27 +2278,48 @@ function EquipmentKhlcntForm({
   );
 }
 
+/** Bước Lựa chọn nhà thầu chỉ mở được khi nhận ra một trong ba hình thức này. */
+const SELECTION_METHODS = ['Chỉ định thầu', 'Chào hàng cạnh tranh', 'Đấu thầu rộng rãi'];
+const isSelectionMethod = (value: string) => /chỉ định|chi dinh|chào hàng|chao hang|đấu thầu rộng|dau thau/i.test(value.replace(/_/g, ' '));
+
 function PackageInput({
   label,
+  name,
+  row,
   value,
   onChange,
   disabled,
   inputMode,
+  options,
 }: {
   label: string;
+  name: string;
+  row: number;
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
   inputMode?: 'decimal';
+  options?: string[];
 }) {
+  const className = `${WORKFLOW_INPUT_CLASS} disabled:bg-gray-100 disabled:text-gray-600`;
+  if (options) {
+    return (
+      <WorkflowField label={label} name={name} row={row}>
+        <select value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className={className}>
+          <option value="">— Chọn —</option>
+          {(value && !options.includes(value) ? [value, ...options] : options).map((option) => <option key={option} value={option}>{option}</option>)}
+        </select>
+      </WorkflowField>
+    );
+  }
   return (
-    <WorkflowField label={label}>
+    <WorkflowField label={label} name={name} row={row}>
       <input
         value={value}
         disabled={disabled}
         inputMode={inputMode}
         onChange={(event) => onChange(event.target.value)}
-        className={`${WORKFLOW_INPUT_CLASS} disabled:bg-gray-100 disabled:text-gray-600`}
+        className={className}
       />
     </WorkflowField>
   );
@@ -2269,13 +2327,17 @@ function PackageInput({
 
 function WorkflowField({
   label,
+  name,
+  row,
   children,
 }: {
   label: string;
+  name?: string;
+  row?: number;
   children: React.ReactNode;
 }) {
   return (
-    <label className="block">
+    <label className="block" {...(name ? fill(name, row) : {})}>
       <span className="mb-1 block text-sm font-medium text-gray-600">
         {label}
       </span>

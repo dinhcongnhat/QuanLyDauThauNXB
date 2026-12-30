@@ -1,16 +1,20 @@
+import { templateLabels } from '../workflow-engine/core/suggest';
 import { requiredEnv } from '../utils/required-env';
 import {
   Injectable,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { WorkflowLegacyBridge } from '../workflow-engine/services/legacy.service';
 import { MinioService } from '../minio/minio.service';
 import {
   ContractPackageType,
   NotificationType,
   Role,
+  Prisma,
 } from '@prisma/client';
 import { NotificationService } from '../notifications/notification.service';
 import {
@@ -22,7 +26,8 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'crypto';
 import { prepareWorkflowTemplateData } from '../utils/docx-template-renderer';
-import { getOnlyOfficeAppUrl, getOnlyOfficeFileKey } from '../utils/onlyoffice-url';
+import { DocumentAccess } from '../auth/document-access';
+import { getOnlyOfficeAppUrl, getOnlyOfficeFileKey, OFFICE_VIEWER, VIEW_ONLY } from '../utils/onlyoffice-url';
 
 function asRecord(value: unknown): Record<string, any> {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -178,66 +183,16 @@ export class PaymentService {
     private minio: MinioService,
     private notificationService: NotificationService,
     private jwtService: JwtService,
+    @Optional() private readonly workflow?: WorkflowLegacyBridge,
   ) { }
 
-  private async assertProjectAccess(
-    userId: string,
-    projectId?: string | null,
-  ): Promise<void> {
-    if (!projectId) {
-      throw new BadRequestException(
-        'Không xác định được dự án của hồ sơ thanh toán',
-      );
-    }
-
-    const actor = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-    if (!actor) {
-      throw new ForbiddenException('Tài khoản không còn tồn tại');
-    }
-    if (actor.role === Role.ADMIN) return;
-
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
-      select: {
-        createdBy: true,
-        members: {
-          where: { userId },
-          select: { userId: true },
-        },
-      },
-    });
-    if (!project || (project.createdBy !== userId && project.members.length === 0)) {
-      throw new ForbiddenException(
-        'Bạn không phải thành viên của dự án này',
-      );
-    }
-  }
-
-  private async isAdmin(userId: string): Promise<boolean> {
-    const actor = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-    return actor?.role === Role.ADMIN;
-  }
+  private readonly reads = new DocumentAccess(this.prisma);
 
   // ====================== LIST / GET ======================
 
   /** Get all payments with steps */
   async getAllPayments(userId: string, projectId?: string) {
-    const admin = await this.isAdmin(userId);
-    if (projectId && !admin) {
-      await this.assertProjectAccess(userId, projectId);
-    }
-    const where: any = projectId ? { projectId } : {};
-    if (!projectId && !admin) {
-      where.project = {
-        OR: [{ createdBy: userId }, { members: { some: { userId } } }],
-      };
-    }
+    const where: Prisma.PaymentWhereInput = { AND: [this.reads.payments(await this.reads.reader(userId))], ...(projectId ? { projectId } : {}) };
     return this.prisma.payment.findMany({
       where,
       include: {
@@ -257,18 +212,9 @@ export class PaymentService {
 
   /** Search payments by contract number (maSoHD) */
   async searchByContractNumber(userId: string, query: string, projectId?: string) {
-    const admin = await this.isAdmin(userId);
-    if (projectId && !admin) {
-      await this.assertProjectAccess(userId, projectId);
-    }
-    const where: any = { maSoHD: { contains: query, mode: 'insensitive' } };
-    if (projectId) {
-      where.projectId = projectId;
-    } else if (!admin) {
-      where.project = {
-        OR: [{ createdBy: userId }, { members: { some: { userId } } }],
-      };
-    }
+    const where: Prisma.PaymentWhereInput = {
+      AND: [this.reads.payments(await this.reads.reader(userId))], maSoHD: { contains: query, mode: 'insensitive' }, ...(projectId ? { projectId } : {}),
+    };
     return this.prisma.payment.findMany({
       where,
       include: {
@@ -301,7 +247,7 @@ export class PaymentService {
       },
     });
     if (!payment) throw new NotFoundException('Không tìm thấy hồ sơ thanh toán');
-    if (userId) await this.assertProjectAccess(userId, payment.projectId);
+    if (userId) await this.reads.requirePayment(userId, payment.id);
     return payment;
   }
 
@@ -325,7 +271,7 @@ export class PaymentService {
       },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước thanh toán');
-    if (userId) await this.assertProjectAccess(userId, step.payment.projectId);
+    if (userId) await this.reads.requirePayment(userId, step.paymentId);
     return step;
   }
 
@@ -334,22 +280,14 @@ export class PaymentService {
    * indexed soHopDong column; legacy aliases in hop_dong JSON are still read.
    */
   async getCompletedContractsForPayment(userId: string, projectId?: string, query?: string) {
-    const admin = await this.isAdmin(userId);
-    if (projectId && !admin) {
-      await this.assertProjectAccess(userId, projectId);
-    }
+    const who = await this.reads.reader(userId);
     const normalizedQuery = (query || '').trim();
-    const where: any = {
+    const where: Prisma.ContractorSelectionWhereInput = {
+      AND: [this.reads.selections(who)],
       contractPackageType: { not: null },
       steps: { some: { stepKey: 'hop_dong', status: 'COMPLETED' } },
+      ...(projectId ? { projectId } : {}),
     };
-    if (projectId) {
-      where.projectId = projectId;
-    } else if (!admin) {
-      where.project = {
-        OR: [{ createdBy: userId }, { members: { some: { userId } } }],
-      };
-    }
     if (normalizedQuery) {
       where.soHopDong = {
         contains: normalizedQuery,
@@ -386,7 +324,9 @@ export class PaymentService {
       );
     }
     const resolvedProjectId = projectId || selection.projectId;
-    await this.assertProjectAccess(userId, resolvedProjectId);
+    if (!resolvedProjectId) throw new BadRequestException('Không xác định được dự án của hồ sơ thanh toán');
+    await this.reads.requireMember(userId, resolvedProjectId);
+    await this.reads.requireSelection(userId, selection.id);
 
     const existingPayment = await this.prisma.payment.findFirst({
       where: { contractorSelectionId },
@@ -396,6 +336,7 @@ export class PaymentService {
       },
     });
     if (existingPayment) {
+      await this.reads.requirePayment(userId, existingPayment.id);
       return existingPayment;
     }
 
@@ -422,7 +363,7 @@ export class PaymentService {
     const packageType = selection.contractPackageType as ContractPackageType;
     const stepDefs = getPaymentSteps(packageType);
 
-    const payment = await this.prisma.payment.create({
+    const createdPayment = (tx: Prisma.TransactionClient) => tx.payment.create({
       data: {
         contractorSelectionId,
         projectId: resolvedProjectId,
@@ -444,6 +385,12 @@ export class PaymentService {
         contractorSelection: { select: { id: true, tenGoiThau: true } },
       },
     });
+    const payment = this.workflow
+      ? await this.prisma.$transaction(async (tx) => {
+        await this.workflow!.assertNoDynamic(tx, 'PAYMENT', contractorSelectionId, 'payment');
+        return createdPayment(tx);
+      })
+      : await createdPayment(this.prisma);
 
     if (payment.projectId) {
       await this.prisma.projectLog.create({
@@ -465,10 +412,10 @@ export class PaymentService {
   async updateStepData(stepId: string, data: any, userId: string) {
     const step = await this.prisma.paymentStep.findUnique({
       where: { id: stepId },
-      include: { payment: { select: { projectId: true } } },
+      include: { payment: { select: { projectId: true, createdBy: true } } },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(userId, step.payment.projectId);
+    await this.reads.requireAuthor(userId, step.payment.createdBy);
     if (step.status === 'COMPLETED') {
       throw new BadRequestException('Bước đã hoàn thành');
     }
@@ -498,7 +445,7 @@ export class PaymentService {
       include: { payment: { include: { contractorSelection: true } } },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(userId, step.payment.projectId);
+    await this.reads.requireAuthor(userId, step.payment.createdBy);
 
     // Verify previous steps completed
     const allSteps = await this.prisma.paymentStep.findMany({
@@ -531,10 +478,10 @@ export class PaymentService {
   async reopenStep(stepId: string, userId: string) {
     const step = await this.prisma.paymentStep.findUnique({
       where: { id: stepId },
-      include: { payment: { select: { projectId: true } } },
+      include: { payment: { select: { projectId: true, createdBy: true } } },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(userId, step.payment.projectId);
+    await this.reads.requireAuthor(userId, step.payment.createdBy);
     if (step.status !== 'COMPLETED') {
       throw new BadRequestException('Bước chưa hoàn thành');
     }
@@ -704,6 +651,7 @@ export class PaymentService {
       stepKey: step.stepKey,
       contractPackageType: step.payment.contractPackageType,
       ...template,
+      labels: templateLabels(template.fields),
     };
   }
 
@@ -716,7 +664,7 @@ export class PaymentService {
       include: { payment: true },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(userId, step.payment.projectId);
+    await this.reads.requireAuthor(userId, step.payment.createdBy);
 
     const buffer = await this.generateStepDocx(stepId);
     const objectName = `payment/${step.payment.id}/${step.stepKey}/document.docx`;
@@ -763,7 +711,7 @@ export class PaymentService {
       include: { payment: true },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(userId, step.payment.projectId);
+    await this.reads.requireAuthor(userId, step.payment.createdBy);
     if (step.status === 'COMPLETED') {
       throw new BadRequestException('Bước đã hoàn thành, không thể đính kèm thêm tài liệu');
     }
@@ -792,10 +740,10 @@ export class PaymentService {
   async deleteAttachment(stepId: string, objectPath: string, userId: string) {
     const step = await this.prisma.paymentStep.findUnique({
       where: { id: stepId },
-      include: { payment: { select: { projectId: true } } },
+      include: { payment: { select: { projectId: true, createdBy: true } } },
     });
     if (!step) throw new NotFoundException('Không tìm thấy bước');
-    await this.assertProjectAccess(userId, step.payment.projectId);
+    await this.reads.requireAuthor(userId, step.payment.createdBy);
     if (step.status === 'COMPLETED') {
       throw new BadRequestException('Bước đã hoàn thành, không thể xóa tài liệu đính kèm');
     }
@@ -819,8 +767,7 @@ export class PaymentService {
   async assertAttachmentAccess(path: string, userId: string) {
     const [source, id] = (path || '').split('/');
     if (source !== 'payment' || !id) throw new NotFoundException('Không tìm thấy tệp');
-    const payment = await this.getPayment(id);
-    await this.assertProjectAccess(userId, payment.projectId);
+    const payment = await this.getPayment(id, userId);
     const attached = payment.steps.some(step => {
       const data = step.data as { _attachments?: unknown } | null;
       return step.attachmentPath === path || asAttachmentArray(data?._attachments).some(
@@ -859,13 +806,10 @@ export class PaymentService {
         key: docKey,
         title: filename,
         url: `${appUrl}/api/payment/file/download-public?token=${encodeURIComponent(downloadToken)}`,
+        permissions: VIEW_ONLY,
       },
       documentType: fileType,
-      editorConfig: {
-        mode: 'view',
-        lang: 'vi',
-        customization: {},
-      },
+      ...OFFICE_VIEWER,
     };
 
     const token = this.jwtService.sign(editorConfig, {
@@ -1059,7 +1003,7 @@ export class PaymentService {
             action,
             message,
             userId,
-            data: data || {},
+            data: { ...data, paymentId },
           }
         });
       }

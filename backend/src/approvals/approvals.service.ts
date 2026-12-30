@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   ApprovalRequestStatus,
@@ -14,7 +15,9 @@ import {
   Prisma,
 } from '@prisma/client';
 import { NotificationService } from '../notifications/notification.service';
+import { DocumentAccess } from '../auth/document-access';
 import { PrismaService } from '../prisma/prisma.service';
+import { WorkflowAccess } from '../workflow-engine/services/access.service';
 import { EffectivePermissionsService } from '../auth/effective-permissions.service';
 import { ApprovalDossiersService } from './approval-dossiers.service';
 import { validateDatSachDecisionData } from '../dat-sach/dat-sach-validation';
@@ -117,6 +120,7 @@ export class ApprovalsService {
     private readonly notificationService: NotificationService,
     private readonly effectivePermissions?: EffectivePermissionsService,
     private readonly dossiers?: ApprovalDossiersService,
+    @Optional() private readonly workflowAccess?: WorkflowAccess,
   ) { }
 
   async getApprovers(requesterId: string, query?: string) {
@@ -205,9 +209,10 @@ export class ApprovalsService {
   }
 
   async pendingCount(approverId: string) {
-    return this.prisma.approvalRequest.count({
+    const dossiers = await this.prisma.approvalRequest.count({
       where: { approverId, status: ApprovalRequestStatus.PENDING },
     });
+    return dossiers + ((await this.workflowAccess?.pendingTasks(approverId))?.length ?? 0);
   }
 
   async createDossierDraft(userId: string, input: CreateApprovalDossierDto) {
@@ -232,15 +237,12 @@ export class ApprovalsService {
     if (input.workflowType === DossierWorkflowType.KHLCNT && input.context?.parentDecisionId) {
       const parent = await this.prisma.document.findUnique({
         where: { id: String(input.context.parentDecisionId) },
-        select: { type: true, status: true, createdBy: true, projectId: true },
+        select: { type: true, status: true, projectId: true },
       });
       if (!parent || parent.type !== DocType.QD_DUTOAN || parent.status !== DocStatus.APPROVED) {
         throw new BadRequestException('KHLCNT phải tham chiếu Quyết định dự toán đã duyệt');
       }
-      const user = await this.prisma.user.findUniqueOrThrow({
-        where: { id: userId }, select: { role: true },
-      });
-      await this.assertCanSubmit(userId, user.role, parent.createdBy, parent.projectId);
+      await new DocumentAccess(this.prisma).requireDocument(userId, String(input.context.parentDecisionId));
       if (input.projectId && input.projectId !== parent.projectId) {
         throw new BadRequestException('Quyết định dự toán nguồn không thuộc dự án đã chọn');
       }
@@ -645,12 +647,7 @@ export class ApprovalsService {
       if (!document || !DECISION_DOCUMENT_TYPES.has(document.type)) {
         throw new BadRequestException('Chỉ Quyết định mới được gửi phê duyệt');
       }
-      await this.assertCanSubmit(
-        requesterId,
-        requester.role,
-        document.createdBy,
-        document.projectId,
-      );
+      this.assertCanSubmit(requesterId, requester.role, document.createdBy);
       if (
         document.status !== DocStatus.DRAFT
         && document.status !== DocStatus.REJECTED
@@ -685,12 +682,7 @@ export class ApprovalsService {
         },
       });
       if (!project) throw new NotFoundException('Không tìm thấy hồ sơ Đặt sách');
-      await this.assertCanSubmit(
-        requesterId,
-        requester.role,
-        project.createdBy,
-        project.projectId,
-      );
+      this.assertCanSubmit(requesterId, requester.role, project.createdBy);
       if (
         project.reviewStatus === 'PENDING'
         || project.reviewStatus === 'APPROVED'
@@ -728,12 +720,7 @@ export class ApprovalsService {
     if (!step || !DECISION_STEP_KEYS.has(step.stepKey)) {
       throw new BadRequestException('Chỉ bước Quyết định mới được gửi phê duyệt');
     }
-    await this.assertCanSubmit(
-      requesterId,
-      requester.role,
-      step.contractorSelection.createdBy,
-      step.contractorSelection.projectId,
-    );
+    this.assertCanSubmit(requesterId, requester.role, step.contractorSelection.createdBy);
     if (
       !['NO_APPROVAL_REQUIRED', 'REJECTED'].includes(step.approvalStatus)
       || step.status === 'COMPLETED'
@@ -757,20 +744,9 @@ export class ApprovalsService {
     return { label: step.title, requesterName: requester.name };
   }
 
-  private async assertCanSubmit(
-    userId: string,
-    role: string,
-    creatorId: string,
-    projectId?: string | null,
-  ) {
+  /** Chỉ người lập trình hồ sơ của mình; quản trị viên trình thay được. */
+  private assertCanSubmit(userId: string, role: string, creatorId: string) {
     if (creatorId === userId || role === 'ADMIN') return;
-    if (projectId) {
-      const member = await this.prisma.projectMember.findUnique({
-        where: { projectId_userId: { projectId, userId } },
-        select: { id: true },
-      });
-      if (member) return;
-    }
     throw new ForbiddenException('Bạn không có quyền gửi hồ sơ này');
   }
 

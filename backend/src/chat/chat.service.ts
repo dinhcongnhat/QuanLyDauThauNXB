@@ -18,7 +18,7 @@ import { Namespace } from 'socket.io';
 import { MinioService } from '../minio/minio.service';
 import { NotificationService } from '../notifications/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { getOnlyOfficeAppUrl } from '../utils/onlyoffice-url';
+import { getOnlyOfficeAppUrl, OFFICE_VIEWER, VIEW_ONLY } from '../utils/onlyoffice-url';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const OFFICE_EXTENSIONS = new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']);
@@ -639,18 +639,10 @@ export class ChatService {
         key: `${attachment.id}-${attachment.createdAt.getTime()}`,
         title: attachment.originalName,
         url,
-        permissions: {
-          edit: false,
-          download: true,
-          print: true,
-          review: false,
-        },
+        permissions: VIEW_ONLY,
       },
       documentType,
-      editorConfig: {
-        mode: 'view',
-        lang: 'vi',
-      },
+      ...OFFICE_VIEWER,
     };
     const secret = requiredEnv('ONLYOFFICE_JWT_SECRET');
     editorConfig.token = this.jwtService.sign(editorConfig, {

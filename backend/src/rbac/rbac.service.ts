@@ -18,7 +18,7 @@ export class RbacService {
       include: {
         _count: { select: { permissions: true, userRoles: true } },
       },
-      orderBy: [{ isActive: 'desc' }, { priority: 'desc' }, { name: 'asc' }],
+      orderBy: [{ isActive: 'desc' }, { displayName: 'asc' }],
     });
     return roles.map((role) => ({
       ...role,
@@ -51,7 +51,6 @@ export class RbacService {
         name: dto.name,
         displayName: dto.displayName,
         description: dto.description,
-        priority: dto.priority ?? 0,
       },
     });
   }
@@ -65,7 +64,6 @@ export class RbacService {
       data: {
         displayName: dto.displayName ?? role.displayName,
         description: dto.description ?? role.description,
-        priority: dto.priority ?? role.priority,
         isActive: dto.isActive ?? role.isActive,
       },
     });

@@ -1,0 +1,128 @@
+# Wazuh và OpenDLP cho QLDT. Dự án Compose riêng, không đụng tới các container của QLDT.
+# Chạy ./setup.sh trước, rồi:
+#   docker compose -f deploy/dlp/docker-compose.yml --env-file runtime/dlp/secrets.env up -d
+name: ${DLP_PROJECT:-qldt-dlp}
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  opendlp:
+    build: { context: ../opendlp }
+    image: qldt-opendlp:0.5.1-qldt.1
+    environment: { OPENDLP_TOKEN: "${OPENDLP_TOKEN:?Chạy setup.sh trước}" }
+    read_only: true
+    tmpfs: [ "/tmp:size=512m" ]
+    cap_drop: [ ALL ]
+    security_opt: [ "no-new-privileges:true" ]
+    mem_limit: 1g
+    pids_limit: 100
+    networks: [ dlp ]
+    logging: *logging
+    restart: unless-stopped
+
+  wazuh.indexer:
+    image: wazuh/wazuh-indexer:4.14.12
+    hostname: wazuh.indexer
+    environment: { OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g" }
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    mem_limit: 2500m
+    volumes:
+      - indexer-data:/var/lib/wazuh-indexer
+      - ${DLP_STATE:?Chạy setup.sh trước}/certs/root-ca.pem:/usr/share/wazuh-indexer/config/certs/root-ca.pem:ro
+      - ${DLP_STATE}/certs/wazuh.indexer-key.pem:/usr/share/wazuh-indexer/config/certs/wazuh.indexer.key:ro
+      - ${DLP_STATE}/certs/wazuh.indexer.pem:/usr/share/wazuh-indexer/config/certs/wazuh.indexer.pem:ro
+      - ${DLP_STATE}/certs/admin.pem:/usr/share/wazuh-indexer/config/certs/admin.pem:ro
+      - ${DLP_STATE}/certs/admin-key.pem:/usr/share/wazuh-indexer/config/certs/admin-key.pem:ro
+      - ./config/opensearch.yml:/usr/share/wazuh-indexer/config/opensearch.yml:ro
+      - ${DLP_STATE}/security/internal_users.yml:/usr/share/wazuh-indexer/config/opensearch-security/internal_users.yml:ro
+      - ${DLP_STATE}/security/roles.yml:/usr/share/wazuh-indexer/config/opensearch-security/roles.yml:ro
+      - ${DLP_STATE}/security/roles_mapping.yml:/usr/share/wazuh-indexer/config/opensearch-security/roles_mapping.yml:ro
+    networks: [ dlp ]
+    logging: *logging
+    restart: unless-stopped
+
+  wazuh.manager:
+    image: wazuh/wazuh-manager:4.14.12
+    hostname: wazuh.manager
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 655360, hard: 655360 }
+    mem_limit: 2g
+    # Mặc định chỉ mở trong máy. Đặt WAZUH_AGENT_BIND=0.0.0.0 khi muốn nối máy trạm.
+    ports:
+      - "${WAZUH_AGENT_BIND:-127.0.0.1}:${WAZUH_AGENT_PORT:-1514}:1514"
+      - "${WAZUH_AGENT_BIND:-127.0.0.1}:${WAZUH_ENROLL_PORT:-1515}:1515"
+    environment:
+      INDEXER_URL: https://wazuh.indexer:9200
+      INDEXER_USERNAME: admin
+      INDEXER_PASSWORD: ${WAZUH_ADMIN_PASSWORD}
+      FILEBEAT_SSL_VERIFICATION_MODE: full
+      SSL_CERTIFICATE_AUTHORITIES: /etc/ssl/root-ca.pem
+      SSL_CERTIFICATE: /etc/ssl/filebeat.pem
+      SSL_KEY: /etc/ssl/filebeat.key
+      API_USERNAME: wazuh-wui
+      API_PASSWORD: ${WAZUH_API_PASSWORD}
+    volumes:
+      - manager-api:/var/ossec/api/configuration
+      - manager-etc:/var/ossec/etc
+      - manager-logs:/var/ossec/logs
+      - manager-queue:/var/ossec/queue
+      - manager-multigroups:/var/ossec/var/multigroups
+      - manager-filebeat-etc:/etc/filebeat
+      - manager-filebeat:/var/lib/filebeat
+      - ${DLP_STATE}/certs/root-ca-manager.pem:/etc/ssl/root-ca.pem:ro
+      - ${DLP_STATE}/certs/wazuh.manager.pem:/etc/ssl/filebeat.pem:ro
+      - ${DLP_STATE}/certs/wazuh.manager-key.pem:/etc/ssl/filebeat.key:ro
+      - ${DLP_STATE}/manager:/wazuh-config-mount/etc:ro
+      - ${QLDT_AUDIT_LOGS}:/qldt/audit-logs:ro
+      - ${QLDT_NGINX_LOGS}:/qldt/nginx-logs:ro
+    depends_on: [ wazuh.indexer ]
+    networks: [ dlp, edge ]
+    logging: *logging
+    restart: unless-stopped
+
+  # Màn hình gốc của Wazuh, chỉ mở trong máy. Bật bằng --profile dashboard.
+  wazuh.dashboard:
+    profiles: [ dashboard ]
+    image: wazuh/wazuh-dashboard:4.14.12
+    hostname: wazuh.dashboard
+    mem_limit: 1500m
+    ports: [ "127.0.0.1:${WAZUH_DASHBOARD_PORT:-5601}:5601" ]
+    environment:
+      INDEXER_USERNAME: admin
+      INDEXER_PASSWORD: ${WAZUH_ADMIN_PASSWORD}
+      WAZUH_API_URL: https://wazuh.manager
+      DASHBOARD_USERNAME: kibanaserver
+      DASHBOARD_PASSWORD: ${WAZUH_DASHBOARD_PASSWORD}
+      API_USERNAME: wazuh-wui
+      API_PASSWORD: ${WAZUH_API_PASSWORD}
+    volumes:
+      - ${DLP_STATE}/certs/wazuh.dashboard.pem:/usr/share/wazuh-dashboard/certs/wazuh-dashboard.pem:ro
+      - ${DLP_STATE}/certs/wazuh.dashboard-key.pem:/usr/share/wazuh-dashboard/certs/wazuh-dashboard-key.pem:ro
+      - ${DLP_STATE}/certs/root-ca.pem:/usr/share/wazuh-dashboard/certs/root-ca.pem:ro
+      - ./config/opensearch_dashboards.yml:/usr/share/wazuh-dashboard/config/opensearch_dashboards.yml:ro
+      - dashboard-config:/usr/share/wazuh-dashboard/data/wazuh/config
+    depends_on: [ wazuh.indexer ]
+    networks: [ dlp, edge ]
+    logging: *logging
+    restart: unless-stopped
+
+networks:
+  # Không ra được Internet: tệp gửi cho OpenDLP và nhật ký không rời khỏi máy.
+  dlp: { name: "${DLP_NETWORK:-qldt-dlp}", internal: true }
+  edge: {}
+
+volumes:
+  indexer-data:
+  manager-api:
+  manager-etc:
+  manager-logs:
+  manager-queue:
+  manager-multigroups:
+  manager-filebeat-etc:
+  manager-filebeat:
+  dashboard-config:

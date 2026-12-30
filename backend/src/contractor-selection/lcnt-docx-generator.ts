@@ -4,6 +4,7 @@ import {
   prepareWorkflowTemplateData,
   renderDocxTemplate,
   resolveFileMauPath,
+  useLegalBasisList,
 } from '../utils/docx-template-renderer';
 
 /**
@@ -102,6 +103,6 @@ export async function generateContractorSelectionDocx(
   return renderDocxTemplate(
     templatePath,
     prepareWorkflowTemplateData(data || {}),
-    { legalBasisStandaloneOnly: true },
+    { legalBasisStandaloneOnly: 'bulleted', skipPrintedCitations: true, prepareDocumentXml: useLegalBasisList },
   );
 }

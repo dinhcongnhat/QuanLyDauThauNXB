@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as JSZip from 'jszip';
 import { NotFoundException } from '@nestjs/common';
+import { markField, markingFields } from './field-marks';
 
 export type LegalBasisSelection = {
   legalDocumentId?: string | null;
@@ -22,7 +23,10 @@ export interface RenderDocxOptions {
   repeatTableRows?: boolean;
   repeatParagraphs?: ParagraphRepeatRule[];
   /** Render only a paragraph whose complete text is `{{CanCu}}`. */
-  legalBasisStandaloneOnly?: boolean;
+  /** 'bulleted' nhận cả dòng có gạch đầu dòng "- {{CanCu}}". */
+  legalBasisStandaloneOnly?: boolean | 'bulleted';
+  /** Không in lại căn cứ mà mẫu đã viết sẵn cùng số hiệu trong danh sách đó. */
+  skipPrintedCitations?: boolean;
 }
 
 const DATA_ALIASES: Record<string, string[]> = {
@@ -180,6 +184,23 @@ function readAliasedValue(data: Record<string, any>, rawKey: string): any {
   return undefined;
 }
 
+/** Các trường biểu mẫu tạo ra một biến trên mẫu, để màn hình xem trước biết tô sáng chỗ nào. */
+export function placeholderSources(rawKey: string): string[] {
+  const key = rawKey.replace(/\s+/g, '').toLocaleLowerCase('vi');
+  const names = new Set<string>([key]);
+  const add = (...values: string[]) => values.forEach((value) => names.add(value.replace(/\s+/g, '').toLocaleLowerCase('vi')));
+  for (const [target, aliases] of Object.entries(DATA_ALIASES)) {
+    if (target.replace(/\s+/g, '').toLocaleLowerCase('vi') === key) add(target, ...aliases);
+  }
+  if (['ngay', 'thang', 'nam'].includes(key)) add('NgayBanHanh', ...DATA_ALIASES.NgayBanHanh);
+  if (['masohd', 'masohopdong'].includes(key)) add('SoHopDong');
+  if (['cancu', 'cancuvanbanphaply', 'tencacvanbanphaplylienquan'].includes(key)) add('CanCu');
+  if (['tencacgoithau', 'soluonggoithau'].includes(key)) add('TenGoiThau');
+  if (/^(tonggiadutoangoithau|tonggiatricacgoithau|dutoanbang)/.test(key)) add('GiaDuToanGoiThau');
+  if (key.endsWith('bangchu')) { const base = key.slice(0, -'bangchu'.length); add(base, `${base}bangso`); }
+  return [...names];
+}
+
 /**
  * Word commonly splits a placeholder over several runs. Consolidate every
  * `{{...}}` token into the first run while retaining that run's formatting.
@@ -245,8 +266,9 @@ export function normalizeDocxRuns(xml: string): string {
   return current.replace(/\{\{+\s*([^{}]+?)\s*\}\}+/g, '{{$1}}');
 }
 
-function replacePlaceholders(xml: string, data: Record<string, any>): string {
-  return xml.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_token, inner: string) => {
+/** Khi xem trước nhanh, mỗi giá trị điền vào được gắn tên trường và số dòng để tô sáng đúng chỗ. */
+function replacePlaceholders(xml: string, data: Record<string, any>, mark: { key?: string; row?: number } = {}): string {
+  const text = (inner: string): string => {
     const value = readAliasedValue(data, inner);
     const normalizedKey = inner
       .replace(/\s+/g, '')
@@ -258,7 +280,10 @@ function replacePlaceholders(xml: string, data: Record<string, any>): string {
       return escapeXmlText(value.map(formatScalar).filter(Boolean).join(', '));
     }
     return escapeXmlText(formatScalar(value));
-  });
+  };
+  return xml.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_token, inner: string) => (
+    markingFields() ? markField(mark.key ?? inner, text(inner), mark.row) : text(inner)
+  ));
 }
 
 function paragraphText(xml: string): string {
@@ -267,6 +292,25 @@ function paragraphText(xml: string): string {
       .map((item) => item[1])
       .join(''),
   );
+}
+
+const LEGAL_BASIS_LINE = /^([-–+•]\s*)?(?:căn\s+cứ\s+)?\{\{\s*(?:CanCuVanBanPhapLy|TenCacVanBanPhapLyLienQuan)\s*\}\}\s*[;.,]*$/i;
+
+/**
+ * Nhiều mẫu đặt chỗ căn cứ bằng tên biến cũ, có khi viết sẵn chữ "Căn cứ" và gạch
+ * đầu dòng. Đưa về một đoạn {{CanCu}} để mỗi căn cứ in thành một dòng cùng kiểu chữ.
+ */
+export function useLegalBasisList(xml: string): string {
+  return xml.replace(/<w:p\b[^>]*>(?:(?!<w:p\b)[\s\S])*?<\/w:p>/g, (paragraph) => {
+    const match = LEGAL_BASIS_LINE.exec(paragraphText(paragraph).trim());
+    if (!match) return paragraph;
+    let first = true;
+    return paragraph.replace(/(<w:t(?:\s[^>]*)?>)[^<]*(<\/w:t>)/g, (_run, open: string, close: string) => {
+      const text = first ? `${match[1] ? '- ' : ''}{{CanCu}}` : '';
+      first = false;
+      return `${/xml:space/.test(open) ? open : open.replace('<w:t', '<w:t xml:space="preserve"')}${text}${close}`;
+    });
+  });
 }
 
 function normalizeCitation(value: string): string {
@@ -309,22 +353,46 @@ export function getLegalBasisCitations(data: Record<string, any>): string[] {
     .filter(Boolean);
 }
 
+const DOCUMENT_NUMBER = /\d+\/\d{4}\/[A-ZĐ][A-ZĐ0-9-]*/i;
+const documentNumber = (text: string) => DOCUMENT_NUMBER.exec(text)?.[0].toLocaleUpperCase('vi');
+
+/** Số hiệu văn bản mẫu đã viết sẵn trong danh sách "Căn cứ…" liền kề đoạn {{CanCu}}. */
+function printedNumbers(xml: string, start: number, end: number): Set<string> {
+  const numbers = new Set<string>();
+  const collect = (paragraphs: string[]) => {
+    for (const paragraph of paragraphs) {
+      const text = paragraphText(paragraph).trim();
+      if (!/^[-–+•]?\s*căn\s+cứ\s/i.test(text)) break;
+      const number = documentNumber(text);
+      if (number) numbers.add(number);
+    }
+  };
+  collect((xml.slice(0, start).match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) || []).reverse());
+  collect(xml.slice(end).match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) || []);
+  return numbers;
+}
+
 function expandLegalBasisParagraphs(
   xml: string,
   citations: string[],
-  standaloneOnly = false,
+  standaloneOnly: boolean | 'bulleted' = false,
   introCitation = '',
+  skipPrinted = false,
 ): string {
-  return xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (paragraph) => {
+  return xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (paragraph, offset: number) => {
     if (!paragraph.includes('{{CanCu}}')) return paragraph;
-    if (standaloneOnly && paragraphText(paragraph).trim() !== '{{CanCu}}') {
-      return introCitation
-        ? replacePlaceholders(paragraph, { CanCu: introCitation })
+    const line = paragraphText(paragraph).trim();
+    if (standaloneOnly && (standaloneOnly === 'bulleted' ? line.replace(/^- /, '') : line) !== '{{CanCu}}') {
+      return introCitation || markingFields()
+        ? replacePlaceholders(paragraph, { CanCu: introCitation }, { key: 'CanCuMoDau' })
         : '';
     }
-    if (citations.length === 0) return '';
+    if (citations.length === 0) {
+      return markingFields() ? replacePlaceholders(paragraph, {}, { row: 0 }) : '';
+    }
+    const printed = skipPrinted ? printedNumbers(xml, offset, offset + paragraph.length) : new Set<string>();
     return citations
-      .map((citation) => replacePlaceholders(paragraph, { CanCu: citation }))
+      .map((citation, row) => (printed.has(documentNumber(citation) || '') ? '' : replacePlaceholders(paragraph, { CanCu: citation }, { row })))
       .join('');
   });
 }
@@ -398,7 +466,7 @@ function readVietnameseMoneyGroup(value: number, full = false): string {
   return words.join(' ');
 }
 
-function numberToVietnameseMoney(value: any): string {
+export function numberToVietnameseMoney(value: any): string {
   let amount = parseMoney(value);
   if (amount === 0n) return 'Không đồng';
   const negative = amount < 0n;
@@ -611,6 +679,7 @@ function expandPackageRows(xml: string, packages: ProcurementPackageData[], glob
       .map((item, index) => replacePlaceholders(
         renumberPrototypeRow(row, index + 1),
         { ...globalData, ...item, STT: index + 1 },
+        { row: index },
       ))
       .join('');
     edits.push({
@@ -642,7 +711,7 @@ function expandPackageParagraphs(
         ...globalData,
         ...item,
         STT: index + 1,
-      }))
+      }, { row: index }))
       .join('');
   });
 }
@@ -692,6 +761,7 @@ export async function renderDocxTemplate(
   const zip = await JSZip.loadAsync(template);
   const data = prepareWorkflowTemplateData(rawData);
   const packages = getProcurementPackages(data);
+  if (!packages.length && markingFields()) packages.push({}); // giữ một dòng trống để thấy chỗ sẽ điền
   const citations = getLegalBasisCitations(data);
   const introCitation = normalizeIntroCitation(
     data.CanCuMoDau ?? data.canCuMoDau,
@@ -712,6 +782,7 @@ export async function renderDocxTemplate(
         citations,
         options.legalBasisStandaloneOnly,
         introCitation,
+        options.skipPrintedCitations,
       );
       xml = xml.replace(/gồm\s+04\s+gói thầu/g, `gồm ${packages.length} gói thầu`);
     } else {
@@ -720,6 +791,7 @@ export async function renderDocxTemplate(
         citations,
         options.legalBasisStandaloneOnly,
         introCitation,
+        options.skipPrintedCitations,
       );
     }
 

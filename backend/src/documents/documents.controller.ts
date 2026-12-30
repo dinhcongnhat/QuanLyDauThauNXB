@@ -13,8 +13,11 @@ import { DocumentsService } from './documents.service';
 import { ApprovalTargetType, DocType, ProcurementType } from '@prisma/client';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { convertDocxToPdf } from '../utils/docx-to-pdf';
+import { withFieldMarks } from '../utils/field-marks';
+import { toLivePreview } from '../workflow-engine/docx/live-preview';
 import {
   appendDocxAttachment,
+  placeholderSources,
   validateDocxAttachmentForMerge,
 } from '../utils/docx-template-renderer';
 import * as JSZip from 'jszip';
@@ -126,6 +129,17 @@ export class DocumentsController {
     res.end(buffer);
   }
 
+  /** Xem nhanh khi đang nhập: trả nội dung kèm vị trí từng trường, không tạo PDF và không lưu gì. */
+  @Post('preview-live')
+  async previewLive(@Body() dto: PreviewDocumentDto, @Res({ passthrough: true }) res: Response) {
+    res.set('Cache-Control', 'no-store, max-age=0');
+    return toLivePreview(await withFieldMarks(() => this.svc.generatePreviewDocx(dto.type, dto.data)), (key) => {
+      // Ô "Số văn bản" chính là số của văn bản đang soạn.
+      const own = dto.type.startsWith('TT_') ? 'SoToTrinh' : dto.type.startsWith('QD_') ? 'SoQuyetDinh' : '';
+      return [...placeholderSources(key), ...(own && key.toLowerCase() === own.toLowerCase() ? ['SoVanBan'] : [])];
+    });
+  }
+
   @Post('preview-pdf')
   async previewPdf(@Body() dto: PreviewDocumentDto, @Res() res: Response) {
     const docxBuffer = await this.svc.generatePreviewDocx(dto.type, dto.data);
@@ -178,13 +192,13 @@ export class DocumentsController {
   }
 
   @Get('stats')
-  async getStats() {
-    return this.svc.getStats();
+  async getStats(@Request() req: any) {
+    return this.svc.getStats(req.user.sub);
   }
 
   @Get('approved')
-  async getApproved(@Query('projectId') projectId?: string) {
-    return this.svc.getApprovedDecisions(projectId);
+  async getApproved(@Request() req: any, @Query('projectId') projectId?: string) {
+    return this.svc.getApprovedDecisions(req.user.sub, projectId);
   }
 
   @Get('by-type')
@@ -202,7 +216,6 @@ export class DocumentsController {
     return this.svc.findByType(
       typeList,
       req.user.sub,
-      req.user.role,
       projectId,
       pageNum,
       limitNum,
@@ -211,13 +224,13 @@ export class DocumentsController {
   }
 
   @Get('by-project/:projectId')
-  async findByProject(@Param('projectId') projectId: string) {
-    return this.svc.findByProject(projectId);
+  async findByProject(@Param('projectId') projectId: string, @Request() req: any) {
+    return this.svc.findByProject(projectId, req.user.sub);
   }
 
   @Get('by-parent/:parentId')
-  async findByParent(@Param('parentId') parentId: string) {
-    return this.svc.findByParent(parentId);
+  async findByParent(@Param('parentId') parentId: string, @Request() req: any) {
+    return this.svc.findByParent(parentId, req.user.sub);
   }
 
   @Get('template-fields')
@@ -226,12 +239,13 @@ export class DocumentsController {
   }
 
   @Get(':id')
-  async findOne(@Param('id') id: string) {
-    return this.svc.findOne(id);
+  async findOne(@Param('id') id: string, @Request() req: any) {
+    return this.svc.findOne(id, req.user.sub);
   }
 
   @Get(':id/download')
-  async download(@Param('id') id: string, @Res() res: Response) {
+  async download(@Param('id') id: string, @Request() req: any, @Res() res: Response) {
+    await this.svc.reads.requireDocument(req.user.sub, id);
     const doc = await this.svc.findOne(id);
     const buffer = await this.svc.generateDocx(id);
     const filename = this.svc.getDocFilename(doc.type, doc.data as any);
@@ -245,7 +259,8 @@ export class DocumentsController {
   }
 
   @Get(':id/download-pdf')
-  async downloadPdf(@Param('id') id: string, @Res() res: Response) {
+  async downloadPdf(@Param('id') id: string, @Request() req: any, @Res() res: Response) {
+    await this.svc.reads.requireDocument(req.user.sub, id);
     const doc = await this.svc.findOne(id);
     const docxBuffer = await this.svc.generateDocx(id);
     const pdfBuffer = await convertDocxToPdf(docxBuffer);
@@ -260,7 +275,8 @@ export class DocumentsController {
   }
 
   @Get(':id/download-bundle')
-  async downloadBundle(@Param('id') id: string, @Res() res: Response) {
+  async downloadBundle(@Param('id') id: string, @Request() req: any, @Res() res: Response) {
+    await this.svc.reads.requireDocument(req.user.sub, id);
     const bundle = await this.svc.generateDocumentBundle(id);
     const zip = new JSZip();
     bundle.files.forEach((file) => zip.file(file.filename, file.buffer));
@@ -275,7 +291,8 @@ export class DocumentsController {
   }
 
   @Get(':id/download-cover')
-  async downloadCover(@Param('id') id: string, @Res() res: Response) {
+  async downloadCover(@Param('id') id: string, @Request() req: any, @Res() res: Response) {
+    await this.svc.reads.requireDocument(req.user.sub, id);
     const { filename, buffer } = await this.svc.generateCoverDocx(id);
     const encoded = encodeURIComponent(filename);
     res.set({
@@ -288,7 +305,8 @@ export class DocumentsController {
   }
 
   @Get(':id/preview-cover-pdf')
-  async previewCoverPdf(@Param('id') id: string, @Res() res: Response) {
+  async previewCoverPdf(@Param('id') id: string, @Request() req: any, @Res() res: Response) {
+    await this.svc.reads.requireDocument(req.user.sub, id);
     const { buffer } = await this.svc.generateCoverDocx(id);
     const pdfBuffer = await convertDocxToPdf(buffer);
     res.set({
@@ -317,8 +335,8 @@ export class DocumentsController {
   }
 
   @Get(':id/onlyoffice-config')
-  async getOnlyofficeConfig(@Param('id') id: string) {
-    return this.svc.getOnlyofficeConfig(id);
+  async getOnlyofficeConfig(@Param('id') id: string, @Request() req: any) {
+    return this.svc.getOnlyofficeConfig(id, req.user.sub);
   }
 
   @Post(':id/khai-toan-attachment')

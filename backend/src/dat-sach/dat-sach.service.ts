@@ -4,7 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ProcurementType, NotificationType } from '@prisma/client';
 import { NotificationService } from '../notifications/notification.service';
 import { JwtService } from '@nestjs/jwt';
-import { getOnlyOfficeAppUrl } from '../utils/onlyoffice-url';
+import { DocumentAccess } from '../auth/document-access';
+import { getOnlyOfficeAppUrl, OFFICE_VIEWER, VIEW_ONLY } from '../utils/onlyoffice-url';
 
 @Injectable()
 export class DatSachService {
@@ -14,32 +15,18 @@ export class DatSachService {
     private jwtService: JwtService,
   ) {}
 
+  private readonly reads = new DocumentAccess(this.prisma);
+
+  /** Sửa: người lập bộ hồ sơ, người lập văn bản hoặc quản trị viên. Đọc: theo quy tắc chung. */
   async assertProjectAccess(id: string, userId: string, write = false, sourceCreatorId?: string, assignedGdnId?: string) {
-    const project = await this.prisma.datSachProject.findUnique({
-      where: { id },
-      select: { createdBy: true, projectId: true, reviewerId: true },
-    });
-    if (!project) throw new NotFoundException('Không tìm thấy dự án đặt sách');
-    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-    if (actor?.role === 'ADMIN' || project.createdBy === userId || sourceCreatorId === userId) return;
-    if (project.projectId) {
-      const member = await this.prisma.projectMember.findUnique({
-        where: { projectId_userId: { projectId: project.projectId, userId } },
-        select: { id: true },
-      });
-      if (member) return;
+    if (sourceCreatorId === userId) return;
+    if (write) {
+      const project = await this.prisma.datSachProject.findUnique({ where: { id }, select: { createdBy: true } });
+      if (!project) throw new NotFoundException('Không tìm thấy dự án đặt sách');
+      return this.reads.requireAuthor(userId, project.createdBy);
     }
-    if (!write) {
-      if (project.reviewerId === userId) return;
-      if (assignedGdnId) {
-        const assignment = await this.prisma.gDNAssignment.findUnique({
-          where: { gdnInSachId_userId: { gdnInSachId: assignedGdnId, userId } },
-          select: { id: true },
-        });
-        if (assignment) return;
-      }
-    }
-    throw new ForbiddenException('Bạn không có quyền truy cập hồ sơ đặt sách này');
+    if (assignedGdnId && await this.prisma.gDNInSach.count({ where: { AND: [{ id: assignedGdnId }, this.reads.bookRequests(await this.reads.reader(userId))] } })) return;
+    await this.reads.requireBook(userId, id);
   }
 
   async createProject(
@@ -148,13 +135,15 @@ export class DatSachService {
   }
 
   async getProject(id: string, userId: string) {
-    await this.assertProjectAccess(id, userId);
+    const who = await this.reads.reader(userId);
+    if (!(await this.prisma.datSachProject.count({ where: { AND: [{ id }, this.reads.anyBook(who)] } }))) await this.reads.requireBook(userId, id);
     const project = await this.prisma.datSachProject.findUnique({
       where: { id },
       include: {
         creator: { select: { id: true, name: true, email: true, role: true } },
         reviewer: { select: { id: true, name: true, email: true } },
         gdnDocuments: {
+          where: this.reads.bookRequests(who),
           include: {
             creator: { select: { id: true, name: true, email: true } },
             reviewer: { select: { id: true, name: true, email: true } },
@@ -164,6 +153,7 @@ export class DatSachService {
           },
         },
         pcdiDocuments: {
+          where: this.reads.bookPrints(who),
           include: {
             creator: { select: { id: true, name: true, email: true } },
             reviewer: { select: { id: true, name: true, email: true } },
@@ -172,27 +162,24 @@ export class DatSachService {
       },
     });
     if (!project) throw new NotFoundException('Không tìm thấy dự án');
+    if (!(await this.prisma.datSachProject.count({ where: { AND: [{ id }, this.reads.books(who)] } }))) project.qdData = {};
     return project;
   }
 
   async getProjectsByParent(parentId: string, userId: string) {
-    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-    return this.prisma.datSachProject.findMany({
+    const who = await this.reads.reader(userId);
+    const projects = await this.prisma.datSachProject.findMany({
       where: {
         AND: [
           ...(parentId ? [{ OR: [{ parentId }, { projectId: parentId }] }] : []),
-          ...(actor?.role === 'ADMIN' ? [] : [{
-            OR: [
-              { createdBy: userId }, { reviewerId: userId },
-              { project: { members: { some: { userId } } } },
-            ],
-          }]),
+          this.reads.anyBook(who),
         ],
       },
       include: {
         creator: { select: { id: true, name: true, email: true, role: true } },
         reviewer: { select: { id: true, name: true, email: true } },
         gdnDocuments: {
+          where: this.reads.bookRequests(who),
           include: {
             creator: { select: { id: true, name: true, email: true } },
             reviewer: { select: { id: true, name: true, email: true } },
@@ -200,6 +187,7 @@ export class DatSachService {
           },
         },
         pcdiDocuments: {
+          where: this.reads.bookPrints(who),
           include: {
             creator: { select: { id: true, name: true, email: true } },
             reviewer: { select: { id: true, name: true, email: true } },
@@ -208,6 +196,9 @@ export class DatSachService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    // Người chỉ được giao một văn bản trong bộ thì không thấy nội dung quyết định.
+    const whole = new Set((await this.prisma.datSachProject.findMany({ where: { AND: [{ id: { in: projects.map((item) => item.id) } }, this.reads.books(who)] }, select: { id: true } })).map((item) => item.id));
+    return projects.map((item) => (whole.has(item.id) ? item : { ...item, qdData: {} }));
   }
 
   // ─── GDN In Sách ────────────────────────────────────────────
@@ -628,6 +619,7 @@ export class DatSachService {
         projectId,
         type: 'QD_DUTOAN',
         status: 'APPROVED',
+        AND: [this.reads.documents(await this.reads.reader(userId))],
       },
     });
     const duToanData: any = dutoan ? (dutoan.data as object) : {};
@@ -713,12 +705,10 @@ export class DatSachService {
         key: docKey,
         title: `GiayDeNghiIn_${gdn.id.slice(0, 8)}.docx`,
         url: `${appUrl}/api/dat-sach/gdn/${gdnId}/download-public?token=${downloadToken}`,
+        permissions: VIEW_ONLY,
       },
       documentType: 'word',
-      editorConfig: {
-        mode: 'view',
-        lang: 'vi',
-      },
+      ...OFFICE_VIEWER,
     };
 
     const token = this.jwtService.sign(editorConfig, {
@@ -751,12 +741,10 @@ export class DatSachService {
         key: docKey,
         title: `PhieuChiDinhCoSoIn_${pcdi.id.slice(0, 8)}.docx`,
         url: `${appUrl}/api/dat-sach/pcdi/${pcdiId}/download-public?token=${downloadToken}`,
+        permissions: VIEW_ONLY,
       },
       documentType: 'word',
-      editorConfig: {
-        mode: 'view',
-        lang: 'vi',
-      },
+      ...OFFICE_VIEWER,
     };
 
     const token = this.jwtService.sign(editorConfig, {
@@ -791,12 +779,10 @@ export class DatSachService {
         key: docKey,
         title: `QuyetDinhDatSach_${project.tenDuAn.replace(/[^a-zA-Z0-9]/g, '_')}.docx`,
         url: `${appUrl}/api/dat-sach/project/${projectId}/download-qd-public?token=${downloadToken}`,
+        permissions: VIEW_ONLY,
       },
       documentType: 'word',
-      editorConfig: {
-        mode: 'view',
-        lang: 'vi',
-      },
+      ...OFFICE_VIEWER,
     };
 
     const token = this.jwtService.sign(editorConfig, {

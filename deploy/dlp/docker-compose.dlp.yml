@@ -1,0 +1,22 @@
+# Nối máy chủ QLDT với OpenDLP và Wazuh. Chạy deploy/dlp/setup.sh và dựng cụm qldt-dlp trước, rồi:
+#   docker compose --env-file .env --env-file runtime/dlp/secrets.env -f docker-compose.yml -f docker-compose.tls.yml -f deploy/dlp/docker-compose.dlp.yml up -d backend
+services:
+  backend:
+    environment:
+      OPERATION_LOG_DIR: /app/audit-logs
+      DLP_ALERT_FILES_PER_HOUR: ${DLP_ALERT_FILES_PER_HOUR:-40}
+      DLP_BLOCK_FILES_PER_HOUR: ${DLP_BLOCK_FILES_PER_HOUR:-0}
+      OPENDLP_URL: http://opendlp:8090
+      OPENDLP_TOKEN: ${OPENDLP_TOKEN:?Chạy deploy/dlp/setup.sh trước}
+      OPENDLP_SCAN_MINUTES: ${OPENDLP_SCAN_MINUTES:-60}
+      WAZUH_INDEXER_URL: https://wazuh.indexer:9200
+      WAZUH_READER_PASSWORD: ${WAZUH_READER_PASSWORD:?Chạy deploy/dlp/setup.sh trước}
+      WAZUH_CA_FILE: /run/wazuh/root-ca.pem
+    volumes:
+      - ./runtime/audit-logs:/app/audit-logs
+      - ./runtime/dlp/certs/root-ca.pem:/run/wazuh/root-ca.pem:ro
+    networks: [default, qldt-dlp]
+
+networks:
+  qldt-dlp:
+    external: true

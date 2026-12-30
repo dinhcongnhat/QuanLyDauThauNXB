@@ -176,7 +176,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                         <div className="flex items-center gap-1.5 text-sm text-gray-600 bg-gray-50 px-2 py-1 rounded-lg">
                           <span className="font-semibold text-gray-700">{log.user.name}</span>
                           <span className="text-sm bg-slate-50 text-slate-600 px-1.5 py-0.2 rounded font-medium">
-                            {log.user.role === 'ADMIN' ? 'QLDA' : log.user.role === 'HEAD_OF_DEPARTMENT' ? 'Trưởng phòng' : log.user.role === 'DIRECTOR' ? 'Giám đốc' : 'Nhân viên'}
+                            {log.user.role === 'ADMIN' ? 'Quản trị viên' : 'Người dùng'}
                           </span>
                         </div>
                       )}
